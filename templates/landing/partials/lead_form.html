@@ -1,0 +1,57 @@
+{% load i18n %}
+<form id="lead-form"
+      hx-post="{% url 'lead_create' %}"
+      hx-target="#lead-form-wrap"
+      hx-swap="innerHTML"
+      hx-disabled-elt="find button[type=submit]"
+      class="rounded-card border border-grid bg-surface p-5 md:p-6">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <p class="mb-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">
+      {{ form.non_field_errors|join:" " }}
+    </p>
+  {% endif %}
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    {% for field in form %}
+      {% if field.name != "consent" %}
+        <div class="{% if field.name == 'goal' %}sm:col-span-2{% endif %}">
+          <label for="{{ field.id_for_label }}" class="mb-1 block text-small text-ink-soft">
+            {{ field.label }}{% if field.field.required %} <span class="text-pen" aria-hidden="true">*</span>{% endif %}
+          </label>
+          {{ field }}
+          {% if field.help_text %}
+            <p id="{{ field.auto_id }}_helptext" class="mt-1 text-small text-ink-soft">{{ field.help_text }}</p>
+          {% endif %}
+          {% if field.errors %}
+            <p class="mt-1 text-small text-pen">{{ field.errors|join:" " }}</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <div class="mt-5">
+    <label for="{{ form.consent.id_for_label }}" class="flex items-start gap-3 text-small text-ink-soft">
+      {{ form.consent }}
+      <span>
+        {{ form.consent.label }} —
+        <a href="{% url 'privacy' %}" class="text-ink underline decoration-grid underline-offset-2 hover:decoration-ink">
+          {% translate "политика конфиденциальности" %}
+        </a>
+      </span>
+    </label>
+    {% if form.consent.help_text %}
+      <p id="{{ form.consent.auto_id }}_helptext" class="mt-1 text-small text-ink-soft">{{ form.consent.help_text }}</p>
+    {% endif %}
+    {% if form.consent.errors %}
+      <p class="mt-1 text-small text-pen">{{ form.consent.errors|join:" " }}</p>
+    {% endif %}
+  </div>
+
+  <button type="submit"
+          class="mt-6 w-full rounded-ctl bg-ink px-5 py-3 text-base font-medium text-surface hover:bg-ink/90 disabled:opacity-60 sm:w-auto">
+    {% translate "Отправить заявку" %}
+  </button>
+</form>

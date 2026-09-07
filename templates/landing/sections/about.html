@@ -1,0 +1,58 @@
+{% load i18n landing %}
+<section id="about" class="border-t border-grid">
+  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+
+    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
+      {% firstof settings|loc:"about_title" _("Обо мне") %}
+    </h2>
+
+    {% with about=settings|loc:"about_text" %}
+      {% comment %}
+        Когда рассказа о себе ещё нет, список опыта занимает всю ширину —
+        иначе половина экрана остаётся пустой. Разметку различает
+        data-about-layout, по нему же проверяет тест.
+      {% endcomment %}
+      {% if about or settings.about_photo %}
+        <div data-about-layout="split" class="mt-6 grid gap-8 md:grid-cols-2 md:gap-12">
+      {% else %}
+        <div data-about-layout="wide" class="mt-6 grid gap-8">
+      {% endif %}
+
+        {% if about or settings.about_photo %}
+          <div>
+            {% if about %}
+              <div class="max-w-measure space-y-4 text-base text-ink-soft">
+                {% for paragraph in about.splitlines %}
+                  {% if paragraph.strip %}<p>{{ paragraph }}</p>{% endif %}
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            {% if settings.about_photo %}
+              <img src="{{ settings.about_photo.url }}" alt="{{ settings.owner_name }}"
+                   class="mt-6 w-full rounded-card border border-grid object-cover">
+            {% endif %}
+          </div>
+        {% endif %}
+
+        {% if credentials %}
+          <div class="rounded-card border border-grid bg-surface p-5 md:p-6">
+            <h3 class="font-head text-lead font-semibold text-ink">
+              {% translate "Образование и опыт" %}
+            </h3>
+            <ul class="mt-4 space-y-3 {% if not about and not settings.about_photo %}sm:grid sm:grid-cols-2 sm:gap-x-8 sm:space-y-0{% endif %}">
+              {% for item in credentials %}
+                <li class="flex flex-col gap-0.5 border-b border-grid py-3 first:pt-0 last:border-0 last:pb-0">
+                  <span class="text-base text-ink">{{ item|loc:"text" }}</span>
+                  {% if item.period %}
+                    <span class="text-small text-ink-soft">{{ item.period }}</span>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </div>
+    {% endwith %}
+  </div>
+</section>

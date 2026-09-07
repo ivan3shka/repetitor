@@ -1,0 +1,104 @@
+{% load i18n landing %}<!doctype html>
+<html lang="{% current_language %}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ settings.owner_name|default:_("Репетитор по математике") }}{% endblock %}</title>
+<meta name="description" content="{% block description %}{% translate "Репетитор по математике: школьная программа, экзамены, поступление. Онлайн и очно." %}{% endblock %}">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Golos+Text:wght@400;500&display=swap" rel="stylesheet">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.12/htmx.min.js"></script>
+<script>
+  // Токены дизайн-системы из §11 ТЗ. Держим их в одном месте: и Tailwind,
+  // и обычный CSS ниже берут цвета отсюда.
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          paper: '#FBFAF7',
+          grid: '#E4E7EE',
+          ink: '#14203A',
+          'ink-soft': '#5A6478',
+          pen: '#D9463E',
+          surface: '#FFFFFF',
+        },
+        fontFamily: {
+          head: ['Onest', 'system-ui', 'sans-serif'],
+          body: ['"Golos Text"', 'system-ui', 'sans-serif'],
+        },
+        fontSize: {
+          // Шкала 48 / 32 / 24 / 18 / 16 / 14
+          'd1': ['48px', { lineHeight: '1.1', letterSpacing: '-0.02em' }],
+          'd2': ['32px', { lineHeight: '1.15', letterSpacing: '-0.015em' }],
+          'd3': ['24px', { lineHeight: '1.25', letterSpacing: '-0.01em' }],
+          'lead': ['18px', { lineHeight: '1.55' }],
+          'base': ['16px', { lineHeight: '1.6' }],
+          'small': ['14px', { lineHeight: '1.5' }],
+        },
+        borderRadius: {
+          'ctl': '10px',
+          'card': '16px',
+        },
+        maxWidth: {
+          'measure': '70ch',
+        },
+      },
+    },
+  };
+</script>
+<style>
+  :root {
+    --paper: #FBFAF7;
+    --grid: #E4E7EE;
+    --ink: #14203A;
+    --ink-soft: #5A6478;
+    --pen: #D9463E;
+    --surface: #FFFFFF;
+  }
+
+  /* Бумага в клетку: два линейных градиента, без единой картинки.
+     На мобильном шаг 20px, с планшета — 24px. */
+  body {
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-position: -1px -1px;
+  }
+
+  @media (min-width: 768px) {
+    body { background-size: 24px 24px; }
+  }
+
+  /* Единственное движение на странице — раскрытие FAQ. */
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .faq-sign { transform: rotate(45deg); }
+  .faq-sign { transition: transform 150ms ease; }
+
+  html { scroll-behavior: smooth; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .faq-sign { transition: none; }
+  }
+</style>
+{% block extra_head %}{% endblock %}
+</head>
+<body class="bg-paper font-body text-base text-ink antialiased">
+
+{% include "landing/sections/header.html" %}
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+{% include "landing/sections/footer.html" %}
+
+</body>
+</html>

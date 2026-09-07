@@ -1,0 +1,29 @@
+{% load i18n landing %}
+<section id="faq" class="border-t border-grid">
+  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+
+    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
+      {% translate "Частые вопросы" %}
+    </h2>
+
+    {% if faq_items %}
+      <div class="mt-6 max-w-measure divide-y divide-grid rounded-card border border-grid bg-surface">
+        {% for item in faq_items %}
+          <details class="group px-5 py-4">
+            <summary class="flex items-start justify-between gap-4">
+              <span class="text-base font-medium text-ink">{{ item|loc:"question" }}</span>
+              <span class="faq-sign mt-0.5 select-none text-lead leading-none text-ink-soft" aria-hidden="true">+</span>
+            </summary>
+            <div class="mt-3 max-w-measure text-base text-ink-soft">
+              {{ item|loc:"answer"|linebreaksbr }}
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="mt-4 text-base text-ink-soft">
+        {% translate "Вопросы и ответы пока не заполнены." %}
+      </p>
+    {% endif %}
+  </div>
+</section>

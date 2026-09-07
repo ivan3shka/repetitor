@@ -20,6 +20,13 @@ class SortableItem(models.Model):
 class SiteSettings(models.Model):
     """Настройки сайта в единственном экземпляре."""
 
+    owner_name = models.CharField(
+        _("Имя в шапке"),
+        max_length=100,
+        blank=True,
+        help_text=_("Показывается в шапке сайта и в футере"),
+    )
+
     hero_title_ru = models.CharField(_("Заголовок обложки (RU)"), max_length=200)
     hero_title_es = models.CharField(
         _("Заголовок обложки (ES)"), max_length=200, blank=True

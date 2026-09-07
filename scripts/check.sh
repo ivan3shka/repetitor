@@ -41,20 +41,35 @@ docker compose exec -T web python manage.py test --noinput || fail "тесты"
 
 echo "==> Жду web на :$PORT"
 for i in $(seq 1 30); do
-    if curl -fsS "http://localhost:$PORT/" -o /dev/null 2>/dev/null; then
+    if curl -fsSL "http://localhost:$PORT/" -o /dev/null 2>/dev/null; then
         break
     fi
     [ "$i" = "30" ] && fail "web не отвечает на http://localhost:$PORT/"
     sleep 1
 done
 
-echo "==> curl /"
-body="$(curl -fsS "http://localhost:$PORT/")" || fail "curl вернул ошибку"
-echo "$body"
-case "$body" in
-    *работает*) ;;
-    *) fail "на / нет текста «работает»" ;;
-esac
+# Корень уводит на язык по браузеру, поэтому проверяем оба префикса явно.
+for lang in ru es; do
+    echo "==> curl /$lang/"
+    code="$(curl -fsS -o /dev/null -w '%{http_code}' "http://localhost:$PORT/$lang/")" \
+        || fail "лендинг /$lang/ не отдался"
+    [ "$code" = "200" ] || fail "лендинг /$lang/ ответил $code вместо 200"
+done
+
+echo "==> curl / (редирект на язык)"
+curl -fsSL "http://localhost:$PORT/" -o /dev/null || fail "с / не получилось попасть на лендинг"
+
+echo "==> Проверяю разделы лендинга"
+body="$(curl -fsS "http://localhost:$PORT/ru/")" || fail "curl вернул ошибку"
+for anchor in about directions price reviews faq lead; do
+    case "$body" in
+        *"id=\"$anchor\""*) ;;
+        *) fail "на лендинге нет секции #$anchor" ;;
+    esac
+done
+
+echo "==> curl /ru/privacy/"
+curl -fsS "http://localhost:$PORT/ru/privacy/" -o /dev/null || fail "политика не открылась"
 
 echo "==> Проверяю, что bot жив"
 [ "$(docker compose ps -q bot | xargs -r docker inspect -f '{{.State.Running}}')" = "true" ] || fail "bot не запущен"

@@ -1,0 +1,59 @@
+{% load i18n landing %}
+<header class="sticky top-0 z-20 border-b border-grid bg-paper/95 backdrop-blur-sm">
+  <div class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 md:px-6">
+
+    <a href="{% url 'index' %}" class="font-head text-lead font-semibold tracking-tight text-ink">
+      {{ settings.owner_name|default:_("Репетитор по математике") }}
+    </a>
+
+    <nav class="ml-auto hidden items-center gap-6 lg:flex" aria-label="{% translate 'Разделы страницы' %}">
+      <a href="#about" class="text-small text-ink-soft hover:text-ink">{% translate "Обо мне" %}</a>
+      <a href="#directions" class="text-small text-ink-soft hover:text-ink">{% translate "Направления" %}</a>
+      <a href="#price" class="text-small text-ink-soft hover:text-ink">{% translate "Цены" %}</a>
+      <a href="#reviews" class="text-small text-ink-soft hover:text-ink">{% translate "Отзывы" %}</a>
+      <a href="#faq" class="text-small text-ink-soft hover:text-ink">{% translate "FAQ" %}</a>
+    </nav>
+
+    <div class="ml-auto flex items-center gap-3 lg:ml-0">
+
+      {# Переключатель языка: тот же адрес, другой префикс #}
+      <div class="flex items-center gap-1 text-small">
+        {% get_current_language as current %}
+        {% for code, name in LANGUAGES %}
+          {% if code == current %}
+            <span class="rounded-ctl border border-ink px-2 py-1 font-medium text-ink">{{ code|upper }}</span>
+          {% else %}
+            {% switch_language_url code as target %}
+            <a href="{{ target }}" hreflang="{{ code }}" class="rounded-ctl border border-transparent px-2 py-1 text-ink-soft hover:border-grid hover:text-ink">{{ code|upper }}</a>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      {% if settings.whatsapp_number %}
+        <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener"
+           class="text-ink-soft hover:text-ink" aria-label="WhatsApp" title="WhatsApp">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.7-5.2A8.5 8.5 0 1 1 21 11.5z"/>
+            <path d="M8.6 9.2c.3-.7.6-.7.9-.7h.7c.2 0 .5 0 .7.6l.8 1.9c.1.3 0 .5-.1.7l-.4.5c-.1.2-.2.3 0 .6.5.8 1.3 1.5 2.2 1.9.3.1.4 0 .6-.1l.5-.6c.2-.2.4-.2.6-.1l1.8.9c.3.2.4.3.4.5 0 .8-.5 1.5-1.2 1.7-.6.2-1.3.2-3.3-.7-2.4-1.1-4-3.4-4.1-3.6-.1-.2-.9-1.2-.9-2.3 0-1.1.5-1.6.8-1.9z"/>
+          </svg>
+        </a>
+      {% endif %}
+
+      {% if settings.telegram_username %}
+        <a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" target="_blank" rel="noopener"
+           class="text-ink-soft hover:text-ink" aria-label="Telegram" title="Telegram">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21.5 4.5 2.8 11.3c-.6.2-.6 1 0 1.2l4.6 1.5 1.8 5.2c.2.5.8.6 1.1.2l2.4-2.5 4.6 3.4c.4.3 1 .1 1.1-.4l3.5-14.6c.1-.6-.4-1-.9-.8z"/>
+            <path d="m7.4 14 11-7.4-8.2 8.5"/>
+          </svg>
+        </a>
+      {% endif %}
+
+      {# Шаг 3 заменит эту ссылку на вход в кабинет ученика. #}
+      <a href="{% url 'admin:login' %}"
+         class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink">
+        {% translate "Войти" %}
+      </a>
+    </div>
+  </div>
+</header>

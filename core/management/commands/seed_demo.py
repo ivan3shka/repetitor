@@ -315,6 +315,7 @@ class Command(BaseCommand):
     def _create_site_content(self):
         settings_obj = SiteSettings.load()
         if not settings_obj.hero_title_ru:
+            settings_obj.owner_name = TUTOR["full_name"]
             settings_obj.hero_title_ru = "Математика без зубрёжки"
             settings_obj.hero_title_es = "Matemática sin memorizar"
             settings_obj.hero_subtitle_ru = (
@@ -328,6 +329,16 @@ class Command(BaseCommand):
             settings_obj.hero_cta_text_es = "Reservar la primera clase"
             settings_obj.about_title_ru = "Обо мне"
             settings_obj.about_title_es = "Sobre mí"
+            settings_obj.about_text_ru = (
+                "Преподаю математику школьникам в России и Аргентине.\n"
+                "Начинаю с диагностики: почти всегда проблема не в теме, "
+                "на которой человек застрял, а в пробеле парой лет раньше."
+            )
+            settings_obj.about_text_es = (
+                "Enseño matemática a chicos en Rusia y en Argentina.\n"
+                "Empiezo con un diagnóstico: casi siempre el problema no está "
+                "en el tema actual, sino en un hueco de un par de años antes."
+            )
             settings_obj.price_hour_usd = 25
             settings_obj.price_note_ru = (
                 "За 60 минут очно. Онлайн и длительность обсуждаем лично."
@@ -336,6 +347,7 @@ class Command(BaseCommand):
                 "Por 60 minutos presencial. Online y duración los charlamos."
             )
             settings_obj.telegram_username = "demo_tutor"
+            settings_obj.whatsapp_number = "+5491100000000"
             settings_obj.save()
 
         credentials = [

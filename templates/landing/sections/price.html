@@ -1,0 +1,21 @@
+{% load i18n landing %}
+<section id="price" class="border-t border-grid">
+  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+
+    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
+      {% translate "Цена" %}
+    </h2>
+
+    <div class="mt-6 max-w-measure rounded-card border border-grid bg-surface p-6 md:p-8">
+      <p class="font-head text-d2 font-semibold text-ink md:text-d1">
+        {{ settings.price_hour_usd|floatformat:"0" }}&nbsp;USD
+        <span class="font-body text-lead font-normal text-ink-soft">/ {% translate "час" %}</span>
+      </p>
+      {% with note=settings|loc:"price_note" %}
+        {% if note %}
+          <p class="mt-3 text-base text-ink-soft">{{ note }}</p>
+        {% endif %}
+      {% endwith %}
+    </div>
+  </div>
+</section>

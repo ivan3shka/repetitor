@@ -1,0 +1,184 @@
+from django.test import TestCase
+from django.urls import reverse
+
+from core.choices import ContactType, Language, PreferredMode
+from core.models import Direction, FaqItem, Lead, Review, SiteSettings
+from core.tests.factories import make_student
+
+
+class LandingPageTests(TestCase):
+    def setUp(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.owner_name = "Алексей Демидов"
+        settings_obj.hero_title_ru = "Математика без зубрёжки"
+        settings_obj.hero_title_es = "Matemática sin memorizar"
+        settings_obj.price_hour_usd = 25
+        settings_obj.save()
+
+    def test_landing_answers_200_in_russian(self):
+        response = self.client.get("/ru/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Математика без зубрёжки")
+
+    def test_landing_answers_200_in_spanish(self):
+        response = self.client.get("/es/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Matemática sin memorizar")
+
+    def test_root_redirects_to_a_language(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(response["Location"], ["/ru/", "/es/"])
+
+    def test_all_sections_are_on_the_page(self):
+        response = self.client.get("/ru/")
+        for anchor in ["about", "directions", "price", "reviews", "faq", "lead"]:
+            self.assertContains(response, f'id="{anchor}"')
+
+    def test_content_comes_from_the_database(self):
+        Direction.objects.create(title_ru="Олимпиады", title_es="Olimpiadas", order=0)
+        FaqItem.objects.create(
+            question_ru="Как проходит первое занятие?",
+            question_es="¿Cómo es la primera clase?",
+            answer_ru="Час на диагностику.",
+            answer_es="Una hora de diagnóstico.",
+            order=0,
+        )
+
+        russian = self.client.get("/ru/")
+        self.assertContains(russian, "Олимпиады")
+        self.assertContains(russian, "Как проходит первое занятие?")
+
+        spanish = self.client.get("/es/")
+        self.assertContains(spanish, "Olimpiadas")
+        self.assertContains(spanish, "¿Cómo es la primera clase?")
+
+    def test_only_published_reviews_are_shown(self):
+        student = make_student()
+        Review.objects.create(
+            student=student,
+            rating=5,
+            text="Виден на сайте",
+            is_published=True,
+            display_signature="Мама Ани",
+        )
+        Review.objects.create(
+            student=student, rating=4, text="Ещё не проверен", is_published=False
+        )
+
+        response = self.client.get("/ru/")
+        self.assertContains(response, "Виден на сайте")
+        self.assertNotContains(response, "Ещё не проверен")
+        # Оценка на сайте не показывается.
+        self.assertNotContains(response, "5/5")
+
+    def test_form_hides_when_enrollment_is_closed(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.is_accepting_students = False
+        settings_obj.save()
+
+        response = self.client.get("/ru/")
+        self.assertNotContains(response, 'id="lead-form"')
+
+    def test_language_switcher_points_to_the_other_language(self):
+        response = self.client.get("/ru/")
+        self.assertContains(response, 'href="/es/"')
+
+
+class PrivacyPageTests(TestCase):
+    def test_privacy_opens_in_both_languages(self):
+        for url in ["/ru/privacy/", "/es/privacy/"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_spanish_version_has_spanish_text(self):
+        response = self.client.get("/es/privacy/")
+        self.assertContains(response, "Qué datos recogemos")
+        self.assertNotContains(response, "Какие данные собираем")
+
+
+class LeadFormTests(TestCase):
+    def setUp(self):
+        self.url = reverse("lead_create")
+        self.payload = {
+            "name": "Мария",
+            "contact_type": ContactType.TELEGRAM,
+            "contact": "@maria",
+            "grade": "9 класс",
+            "goal": "Подтянуть геометрию",
+            "preferred_mode": PreferredMode.ONLINE,
+            "consent": "on",
+        }
+
+    def test_lead_is_saved_to_the_database(self):
+        response = self.client.post(self.url, self.payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Lead.objects.count(), 1)
+
+        lead = Lead.objects.get()
+        self.assertEqual(lead.name, "Мария")
+        self.assertEqual(lead.contact, "@maria")
+        self.assertEqual(lead.contact_type, ContactType.TELEGRAM)
+        self.assertTrue(lead.consent)
+        self.assertFalse(lead.is_processed)
+
+    def test_answer_is_a_thank_you_without_a_full_page(self):
+        response = self.client.post(self.url, self.payload)
+        self.assertContains(response, "Заявка отправлена")
+        # Ответ — кусок страницы для HTMX, а не целый документ.
+        self.assertNotContains(response, "<html")
+
+    def test_language_is_taken_from_the_interface(self):
+        self.client.post("/es/zayavka/", self.payload)
+        self.assertEqual(Lead.objects.get().language, Language.ES)
+
+    def test_lead_without_consent_is_rejected(self):
+        payload = dict(self.payload)
+        payload.pop("consent")
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(Lead.objects.count(), 0)
+        self.assertContains(response, "id=\"lead-form\"")
+
+    def test_lead_without_name_is_rejected(self):
+        payload = dict(self.payload, name="")
+        self.client.post(self.url, payload)
+        self.assertEqual(Lead.objects.count(), 0)
+
+
+class AboutSectionTests(TestCase):
+    """Секция «Обо мне» должна выглядеть целой и без заполненного текста."""
+
+    def setUp(self):
+        from core.models import CredentialItem
+
+        CredentialItem.objects.create(text_ru="ИТБА", period="2018–2023", order=0)
+
+    def test_without_about_text_the_list_takes_full_width(self):
+        response = self.client.get("/ru/")
+        self.assertContains(response, "ИТБА")
+        # Двухколоночной сетки нет — колонке с текстом нечего показывать.
+        self.assertContains(response, 'data-about-layout="wide"')
+        self.assertNotContains(response, 'data-about-layout="split"')
+
+    def test_with_about_text_the_section_splits_in_two(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.about_text_ru = "Преподаю математику школьникам."
+        settings_obj.save()
+
+        response = self.client.get("/ru/")
+        self.assertContains(response, "Преподаю математику школьникам.")
+        self.assertContains(response, 'data-about-layout="split"')
+
+
+class TemplateHygieneTests(TestCase):
+    """Многострочный {# … #} в Django не работает и утекает в HTML как текст."""
+
+    def test_no_template_comments_leak_into_the_page(self):
+        for url in ["/ru/", "/es/", "/ru/privacy/", "/es/privacy/"]:
+            with self.subTest(url=url):
+                body = self.client.get(url).content.decode()
+                self.assertNotIn("{#", body)
+                self.assertNotIn("{%", body)

@@ -1,0 +1,20 @@
+{% load i18n %}
+<footer class="mt-16 border-t border-grid">
+  <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-small text-ink-soft md:flex-row md:items-center md:justify-between md:px-6">
+
+    <p class="text-ink">{{ settings.owner_name|default:_("Репетитор по математике") }}</p>
+
+    <div class="flex flex-wrap items-center gap-4">
+      {% if settings.whatsapp_number %}
+        <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener" class="hover:text-ink">WhatsApp</a>
+      {% endif %}
+      {% if settings.telegram_username %}
+        <a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" target="_blank" rel="noopener" class="hover:text-ink">Telegram</a>
+      {% endif %}
+      {% if settings.instagram_url %}
+        <a href="{{ settings.instagram_url }}" target="_blank" rel="noopener" class="hover:text-ink">Instagram</a>
+      {% endif %}
+      <a href="{% url 'privacy' %}" class="hover:text-ink">{% translate "Политика конфиденциальности" %}</a>
+    </div>
+  </div>
+</footer>

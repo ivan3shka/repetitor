@@ -1,0 +1,33 @@
+{% load i18n %}
+<section id="reviews" class="border-t border-grid">
+  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+
+    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
+      {% translate "Отзывы" %}
+    </h2>
+
+    {% if reviews %}
+      {# Оценка на сайте не показывается — только текст и подпись. #}
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        {% for review in reviews %}
+          <figure class="rounded-card border border-grid bg-surface p-5">
+            <blockquote class="max-w-measure text-base text-ink">{{ review.text }}</blockquote>
+            <figcaption class="mt-4 text-small text-ink-soft">
+              {% if review.display_signature %}
+                {{ review.display_signature }}
+              {% elif review.is_anonymous %}
+                {% translate "Анонимный отзыв" %}
+              {% else %}
+                {{ review.student.full_name }}
+              {% endif %}
+            </figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="mt-4 text-base text-ink-soft">
+        {% translate "Отзывы появятся здесь, когда ученики их оставят." %}
+      </p>
+    {% endif %}
+  </div>
+</section>
