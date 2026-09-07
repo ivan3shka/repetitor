@@ -1,0 +1,45 @@
+"""Модели проекта, разложенные по разделам ТЗ.
+
+Импортировать как обычно: ``from core.models import Lesson``.
+"""
+
+from core.models.content import (
+    CredentialItem,
+    Direction,
+    FaqItem,
+    GalleryPhoto,
+    SiteSettings,
+)
+from core.models.feedback import Attachment, Homework, Message, Thread
+from core.models.leads import Lead
+from core.models.reviews import Review
+from core.models.schedule import (
+    Availability,
+    AvailabilityException,
+    Lesson,
+    LessonSeries,
+    RescheduleRequest,
+)
+from core.models.users import StudentProfile, TelegramLinkCode, User
+
+__all__ = [
+    "Attachment",
+    "Availability",
+    "AvailabilityException",
+    "CredentialItem",
+    "Direction",
+    "FaqItem",
+    "GalleryPhoto",
+    "Homework",
+    "Lead",
+    "Lesson",
+    "LessonSeries",
+    "Message",
+    "RescheduleRequest",
+    "Review",
+    "SiteSettings",
+    "StudentProfile",
+    "TelegramLinkCode",
+    "Thread",
+    "User",
+]
