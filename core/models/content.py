@@ -1,10 +1,6 @@
 """Редактируемый контент лендинга. Раздел 4 ТЗ.
 
 Переводы — явными полями _ru / _es, отдельную библиотеку не подключаем.
-
-Картинки пока FileField, а не ImageField: ImageField требует Pillow, а новые
-библиотеки без спроса не тяну. На уровне базы это одна и та же колонка,
-перевести на ImageField можно в любой момент.
 """
 
 from django.db import models
@@ -30,7 +26,7 @@ class SiteSettings(models.Model):
     )
     hero_subtitle_ru = models.TextField(_("Подзаголовок обложки (RU)"), blank=True)
     hero_subtitle_es = models.TextField(_("Подзаголовок обложки (ES)"), blank=True)
-    hero_photo = models.FileField(
+    hero_photo = models.ImageField(
         _("Фото на обложке"), upload_to="site/", blank=True
     )
     hero_cta_text_ru = models.CharField(
@@ -44,7 +40,7 @@ class SiteSettings(models.Model):
     about_title_es = models.CharField(_("Заголовок «Обо мне» (ES)"), max_length=200, blank=True)
     about_text_ru = models.TextField(_("Текст «Обо мне» (RU)"), blank=True)
     about_text_es = models.TextField(_("Текст «Обо мне» (ES)"), blank=True)
-    about_photo = models.FileField(_("Фото в «Обо мне»"), upload_to="site/", blank=True)
+    about_photo = models.ImageField(_("Фото в «Обо мне»"), upload_to="site/", blank=True)
 
     price_hour_usd = models.DecimalField(
         _("Цена за час, USD"), max_digits=8, decimal_places=2, default=0
@@ -147,7 +143,7 @@ class FaqItem(SortableItem):
 class GalleryPhoto(SortableItem):
     """Фото для галереи. Раздел необязательный."""
 
-    image = models.FileField(_("Изображение"), upload_to="gallery/")
+    image = models.ImageField(_("Изображение"), upload_to="gallery/")
     caption_ru = models.CharField(_("Подпись (RU)"), max_length=255, blank=True)
     caption_es = models.CharField(_("Подпись (ES)"), max_length=255, blank=True)
 
