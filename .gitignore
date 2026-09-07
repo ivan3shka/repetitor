@@ -1,0 +1,6 @@
+.env
+pgdata/
+media/
+__pycache__/
+*.py[cod]
+staticfiles/

@@ -1,0 +1,7 @@
+.git
+.gitignore
+pgdata
+media
+.env
+__pycache__
+*.pyc
