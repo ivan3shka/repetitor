@@ -4,7 +4,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from core.access import own_object_or_404
-from core.models import Lesson
+from core.models import Lesson, TelegramLinkCode
 from core.tests.base import TestCase
 from core.tests.factories import make_lesson, make_student
 
@@ -158,3 +158,37 @@ class OwnObjectHelperTests(TestCase):
         self.assertEqual(found, lesson)
         with self.assertRaises(Http404):
             own_object_or_404(self.boris, Lesson.objects.all(), pk=lesson.pk)
+
+
+class TelegramConnectTests(TestCase):
+    """Кнопка «Подключить Telegram» в профиле. §3 ТЗ."""
+
+    def setUp(self):
+        super().setUp()
+        self.student = make_student(email="anna@test.local")
+        self.client.force_login(self.student)
+        self.url = reverse("telegram_connect")
+
+    def test_button_is_on_the_profile_page(self):
+        response = self.client.get(reverse("profile"))
+        self.assertContains(response, "Подключить Telegram")
+
+    def test_post_issues_a_code_and_shows_it(self):
+        response = self.client.post(self.url, follow=True)
+
+        link = TelegramLinkCode.objects.get(user=self.student)
+        self.assertTrue(link.is_valid())
+        self.assertContains(response, link.code)
+
+    def test_get_is_not_allowed(self):
+        """Выдача кода меняет состояние, ссылкой её дёргать нельзя."""
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+    def test_unlink_clears_the_chat(self):
+        self.student.telegram_id = 100
+        self.student.save()
+
+        self.client.post(self.url, {"action": "unlink"}, follow=True)
+
+        self.student.refresh_from_db()
+        self.assertIsNone(self.student.telegram_id)

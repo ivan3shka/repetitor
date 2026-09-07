@@ -121,4 +121,11 @@ X_FRAME_OPTIONS = "DENY"
 # Подробности — в core/ip.py.
 TRUST_PROXY_IP = env("TRUST_PROXY_IP")
 
+# Бот. Токен — секрет и живёт только в .env. Имя нужно, чтобы кабинет мог
+# дать ссылку на чат, адрес сайта — чтобы бот открыл кабинет кнопкой Mini App
+# (Telegram принимает там только https, на localhost кнопка станет обычной).
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
+TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", default="")
+SITE_URL = env("SITE_URL", default="http://localhost:8000")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

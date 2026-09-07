@@ -29,7 +29,7 @@ services:
 
   bot:
     build: .
-    command: ["sleep", "infinity"]
+    command: python manage.py run_bot
     env_file: .env
     depends_on:
       db:

@@ -1,10 +1,11 @@
 """Кабинет ученика. Всё под логином, каждый объект — только свой (§13 ТЗ)."""
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, TemplateView, UpdateView
@@ -74,6 +75,12 @@ class ProfileView(LoginRequiredMixin, UpdateView):
     def get_object(self, queryset=None):
         # Правим только себя. Никакого pk в адресе нет и быть не должно.
         return self.request.user
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Ссылка на чат с ботом. Пусто — значит, бот ещё не заведён.
+        context["bot_username"] = settings.TELEGRAM_BOT_USERNAME
+        return context
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -178,3 +185,29 @@ def attachment_download(request, pk):
         content_type=attachment.mime or "application/octet-stream",
         filename=attachment.original_name,
     )
+
+
+@login_required
+def telegram_connect(request):
+    """Выдать код привязки Telegram или отвязать чат.
+
+    Кнопка в профиле. POST, а не ссылка: и выдача кода, и отвязка меняют
+    состояние, по GET такое делать нельзя.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    if request.POST.get("action") == "unlink":
+        services.unlink_telegram(request.user)
+        messages.success(request, _("Telegram отключён."))
+        return redirect("profile")
+
+    link = services.issue_telegram_code(request.user)
+    # Код показывается один раз, на той же странице профиля: хранить его
+    # в сессии дольше незачем — просроченный всё равно не подойдёт.
+    messages.success(
+        request,
+        _("Код для бота: %(code)s. Отправьте его боту в течение 15 минут.")
+        % {"code": link.code},
+    )
+    return redirect("profile")

@@ -47,7 +47,41 @@
     </a>
   </div>
 
-  {# Привязка Telegram появится на шаге 6. #}
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <p class="font-head text-lead font-semibold text-ink">Telegram</p>
+
+    {% if user.telegram_id %}
+      <p class="mt-1 text-small text-ink-soft">
+        {% translate "Бот подключён." %}
+        {% if user.telegram_username %}@{{ user.telegram_username }}{% endif %}
+      </p>
+      <form method="post" action="{% url 'telegram_connect' %}" class="mt-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="unlink">
+        <button type="submit" class="rounded-ctl border border-grid px-4 py-2 text-small text-ink hover:border-ink">
+          {% translate "Отключить" %}
+        </button>
+      </form>
+    {% else %}
+      <p class="mt-1 text-small text-ink-soft">
+        {% translate "Напоминания об уроках и ответы репетитора можно получать в Telegram. Возьмите код и отправьте его боту." %}
+      </p>
+      <div class="mt-3 flex flex-wrap items-center gap-3">
+        <form method="post" action="{% url 'telegram_connect' %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-ctl bg-ink px-4 py-2 text-small font-medium text-white">
+            {% translate "Подключить Telegram" %}
+          </button>
+        </form>
+        {% if bot_username %}
+          <a href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener"
+             class="text-small text-ink underline decoration-grid underline-offset-4">
+            {% blocktranslate %}Открыть чат с ботом{% endblocktranslate %}
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
 
 </section>
 {% endblock %}

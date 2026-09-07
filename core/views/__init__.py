@@ -14,6 +14,7 @@ from core.views.cabinet import (
     ScheduleView,
     attachment_download,
     detect_timezone,
+    telegram_connect,
 )
 from core.views.language import set_language
 from core.views.landing import index, lead_create, privacy
@@ -35,4 +36,5 @@ __all__ = [
     "lead_create",
     "privacy",
     "set_language",
+    "telegram_connect",
 ]

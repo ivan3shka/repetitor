@@ -14,8 +14,10 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import get_random_string
+from django.utils.translation import gettext_lazy as _
 
 from core.choices import (
+    AuthorRole,
     AvailabilityMode,
     Duration,
     ExceptionType,
@@ -36,6 +38,8 @@ from core.models import (
     LoginAttempt,
     Message,
     RescheduleRequest,
+    Review,
+    TelegramLinkCode,
     Thread,
     User,
 )
@@ -120,6 +124,97 @@ def remember_timezone(user, tz_name):
     user.timezone_detected = True
     user.save(update_fields=["timezone", "timezone_detected"])
     return True
+
+
+# --- Привязка Telegram. §3 ТЗ -----------------------------------------------
+
+# Код короткий: его переписывают руками в чат с телефона. Пятнадцать минут
+# жизни и одноразовость — это и есть его защита, а не длина.
+TELEGRAM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TELEGRAM_CODE_LENGTH = 6
+TELEGRAM_CODE_TTL = timedelta(minutes=15)
+
+
+@transaction.atomic
+def issue_telegram_code(user):
+    """Выдать одноразовый код привязки. Старые невыданные коды гасим.
+
+    Иначе у ученика на руках оказывается несколько живых кодов сразу, и он
+    присылает боту тот, который нашёл первым. Возвращает TelegramLinkCode.
+    """
+    TelegramLinkCode.objects.filter(user=user, used_at__isnull=True).update(
+        used_at=timezone.now()
+    )
+    return TelegramLinkCode.objects.create(
+        user=user,
+        code=get_random_string(TELEGRAM_CODE_LENGTH, TELEGRAM_CODE_ALPHABET),
+        expires_at=timezone.now() + TELEGRAM_CODE_TTL,
+    )
+
+
+class TelegramLinkError(Exception):
+    """Код не подошёл. В тексте — что именно сказать человеку."""
+
+
+@transaction.atomic
+def link_telegram(code, telegram_id, telegram_username=""):
+    """Привязать чат к пользователю по коду из кабинета. Возвращает User.
+
+    Не подошёл код — TelegramLinkError с готовым текстом: бот его просто
+    пересылает, решать за него тут нечего.
+    """
+    code = (code or "").strip().upper()
+    link = (
+        TelegramLinkCode.objects.select_for_update()
+        .filter(code=code, used_at__isnull=True, expires_at__gt=timezone.now())
+        .select_related("user")
+        .first()
+    )
+    if link is None:
+        raise TelegramLinkError(
+            _("Код не подошёл. Возьмите новый в кабинете — он живёт 15 минут.")
+        )
+
+    # Один и тот же чат не может быть двумя учениками сразу. Отвязываем
+    # прежнего владельца молча: обычно это тот же человек с новым аккаунтом.
+    User.objects.filter(telegram_id=telegram_id).exclude(pk=link.user_id).update(
+        telegram_id=None, telegram_username=""
+    )
+
+    user = link.user
+    user.telegram_id = telegram_id
+    user.telegram_username = (telegram_username or "")[:64]
+    user.save(update_fields=["telegram_id", "telegram_username"])
+
+    link.used_at = timezone.now()
+    link.save(update_fields=["used_at"])
+    return user
+
+
+def unlink_telegram(user):
+    """Отвязать Telegram. Уведомления после этого приходят только в кабинет."""
+    if user.telegram_id is None:
+        return False
+    user.telegram_id = None
+    user.telegram_username = ""
+    user.save(update_fields=["telegram_id", "telegram_username"])
+    return True
+
+
+def get_student(pk):
+    """Ученик по номеру. None — такого нет, он в архиве или это не ученик.
+
+    Нужна боту: в реплае репетитора ученик приходит номером из пометки.
+    """
+    return User.objects.filter(pk=pk, role=Role.STUDENT, is_archived=False).first()
+
+
+def user_by_telegram_id(telegram_id):
+    """Кто это пишет боту. None — значит, чат ещё не привязан.
+
+    Архивных не пускаем: у них кабинет закрыт, и бот тоже.
+    """
+    return User.objects.filter(telegram_id=telegram_id, is_archived=False).first()
 
 
 # --- Ограничение частоты входа. §13 ТЗ --------------------------------------
@@ -901,4 +996,46 @@ def homework_choices(student):
         Homework.objects.filter(lesson__student=student)
         .select_related("lesson")
         .order_by("-due_at_utc")
+    )
+
+
+def homework_for_student(student, homework_id):
+    """Домашка этого ученика по номеру. Чужая не найдётся (§13 ТЗ).
+
+    Номер приходит из кнопки в боте, а кнопку можно прислать любую, поэтому
+    выборка всегда сужена по владельцу.
+    """
+    return homework_choices(student).filter(pk=homework_id).first()
+
+
+# --- Отзывы. §7 ТЗ -----------------------------------------------------------
+
+
+@transaction.atomic
+def create_review(student, rating, text, author_role=AuthorRole.STUDENT,
+                  is_anonymous=False, language=None):
+    """Сохранить отзыв ученика. Правки и удаление не предусмотрены (§7 ТЗ).
+
+    Язык берём из профиля, если не сказано иначе: на сайте отзыв показывается
+    как есть, поэтому важно, на каком языке он написан.
+    """
+    review = Review.objects.create(
+        student=student,
+        rating=rating,
+        text=text.strip(),
+        author_role=author_role,
+        is_anonymous=is_anonymous,
+        language=language or student.language,
+    )
+    notify_tutor_about_review(review)
+    return review
+
+
+def notify_tutor_about_review(review):
+    """Сообщить репетитору о новом отзыве.
+
+    ЗАГЛУШКА, как и остальные уведомления: очередь появится на шаге 7 (§10 ТЗ).
+    """
+    logger.info(
+        "Новый отзыв #%s от %s: %s/5", review.pk, review.student.full_name, review.rating
     )
