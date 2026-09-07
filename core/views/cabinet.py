@@ -3,15 +3,16 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, HttpResponseNotAllowed
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotAllowed
+from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import DetailView, TemplateView, UpdateView
+from django.views.generic import DetailView, FormView, TemplateView, UpdateView
 
 from core import services
 from core.access import OwnObjectMixin
-from core.forms import ProfileForm
-from core.models import Lesson
+from core.forms import MessageForm, ProfileForm
+from core.models import Attachment, Homework, Lesson
 from core.views.language import apply_language
 
 
@@ -26,6 +27,8 @@ class CabinetHomeView(LoginRequiredMixin, TemplateView):
         context["next_lesson"] = lesson
         context["location"] = services.lesson_location(lesson) if lesson else ""
         context["homeworks"] = services.current_homework(self.request.user)
+        # Плашка сверху, если репетитор ответил, а ученик ещё не читал (§7 ТЗ).
+        context["unread"] = services.unread_for_student(self.request.user)
         return context
 
 
@@ -89,3 +92,89 @@ def detect_timezone(request):
         return HttpResponseNotAllowed(["POST"])
     services.remember_timezone(request.user, request.POST.get("timezone", ""))
     return HttpResponse(status=204)
+
+
+class HomeworkListView(LoginRequiredMixin, TemplateView):
+    """Домашки списком: что задано, срок, сдано или нет, проверено или нет."""
+
+    template_name = "cabinet/homework_list.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["cards"] = services.homework_cards(self.request.user)
+        return context
+
+
+class HomeworkView(LoginRequiredMixin, OwnObjectMixin, DetailView):
+    """Карточка домашки: текст, файлы от репетитора, что уже отправлено."""
+
+    model = Homework
+    # Домашка принадлежит ученику не напрямую, а через урок.
+    owner_field = "lesson__student"
+    template_name = "cabinet/homework.html"
+    context_object_name = "homework"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["card"] = services.homework_card(self.object)
+        context["messages_list"] = self.object.messages.select_related(
+            "author"
+        ).prefetch_related("attachments")
+        return context
+
+
+class FeedbackView(LoginRequiredMixin, FormView):
+    """Лента обратной связи ученика: одна на всех, и с сайта, и из бота."""
+
+    form_class = MessageForm
+    template_name = "cabinet/feedback.html"
+    success_url = reverse_lazy("feedback")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["student"] = self.request.user
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Открыл ленту — значит, прочитал. Счётчик обнуляем до отрисовки,
+        # иначе плашка «есть ответ» повисит до следующей страницы.
+        services.mark_thread_read(self.request.user, self.request.user)
+        context["thread_messages"] = services.thread_messages(self.request.user)
+        return context
+
+    def form_valid(self, form):
+        services.post_message(
+            student=self.request.user,
+            author=self.request.user,
+            text=form.cleaned_data["text"],
+            files=form.cleaned_data["files"],
+            homework=form.cleaned_data["homework"],
+            # Файл, присланный к конкретной домашке, — это сдача работы.
+            is_submission=bool(
+                form.cleaned_data["homework"] and form.cleaned_data["files"]
+            ),
+        )
+        messages.success(self.request, _("Отправлено."))
+        return super().form_valid(form)
+
+
+@login_required
+def attachment_download(request, pk):
+    """Отдать файл, проверив права. Напрямую из media ничего не отдаётся (§13 ТЗ).
+
+    Файл течёт через Django. Когда перед сайтом встанет nginx, это место
+    заменяется на X-Accel-Redirect: проверка прав остаётся здесь, а байты
+    начинает отдавать nginx.
+    """
+    attachment = get_object_or_404(
+        Attachment.objects.select_related("content_type"), pk=pk
+    )
+    if not services.can_read_attachment(request.user, attachment):
+        # 404, а не 403: существование чужого файла — тоже не наше дело.
+        raise Http404
+    return FileResponse(
+        attachment.file.open("rb"),
+        content_type=attachment.mime or "application/octet-stream",
+        filename=attachment.original_name,
+    )

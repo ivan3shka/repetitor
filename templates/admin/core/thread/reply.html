@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{# Лента ученика глазами репетитора: вся переписка и поле ответа с файлами. #}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Главная" %}</a>
+  &rsaquo; <a href="{% url 'admin:core_thread_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; {{ thread.student.full_name }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+
+  <ul class="messagelist" style="margin-bottom:1em">
+    {% for message in thread_messages %}
+      <li style="background:none;color:inherit;border-bottom:1px solid #eee;padding:.6em 0">
+        <strong>{{ message.author.full_name }}</strong>
+        <span style="color:#666">— {{ message.created_at|date:"j E Y, H:i" }}</span>
+        {% if message.is_submission %}<span style="color:#D9463E">· {% translate "сдача работы" %}</span>{% endif %}
+        {% if message.homework %}
+          <span style="color:#666">
+            · {% blocktranslate with due=message.homework.due_at_utc|date:"j E" %}по домашке со сроком {{ due }}{% endblocktranslate %}
+          </span>
+        {% endif %}
+        {% if message.text %}<div style="white-space:pre-line;margin-top:.3em">{{ message.text }}</div>{% endif %}
+        {% for attachment in message.attachments.all %}
+          <div><a href="{% url 'attachment' attachment.pk %}">{{ attachment.original_name }}</a>
+            <span style="color:#666">{{ attachment.size|filesizeformat }}</span></div>
+        {% endfor %}
+      </li>
+    {% empty %}
+      <li style="background:none;color:#666">{% translate "В этой ленте пока нет сообщений." %}</li>
+    {% endfor %}
+  </ul>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+      <h2>{% translate "Ответить" %}</h2>
+      {{ form.as_div }}
+    </fieldset>
+    <div class="submit-row">
+      <input type="submit" value="{% translate 'Отправить' %}" class="default">
+    </div>
+  </form>
+
+</div>
+{% endblock %}

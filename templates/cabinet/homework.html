@@ -1,0 +1,44 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Домашнее задание" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'homework_list' %}" class="text-small text-ink-soft hover:text-ink">← {% translate "Ко всем заданиям" %}</a>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <p class="font-head text-d3 font-semibold text-ink">
+        {% blocktranslate with due=homework.due_at_utc|date:"j E, H:i" %}Сдать до {{ due }}{% endblocktranslate %}
+      </p>
+      <span class="ml-auto">{% include "cabinet/partials/homework_status.html" %}</span>
+    </div>
+    <p class="mt-1 text-small text-ink-soft">
+      <a href="{% url 'lesson' homework.lesson.pk %}" class="underline decoration-grid underline-offset-4 hover:decoration-ink">
+        {% blocktranslate with day=homework.lesson.starts_at_utc|date:"j E" %}Урок {{ day }}{% endblocktranslate %}
+      </a>
+    </p>
+
+    {% if homework.text %}
+      <p class="mt-4 max-w-measure whitespace-pre-line text-ink">{{ homework.text }}</p>
+    {% endif %}
+    {% include "cabinet/partials/attachments.html" with attachments=homework.attachments.all %}
+  </div>
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Работы и комментарии" %}</h2>
+  <div class="mt-3 grid gap-3">
+    {% for message in messages_list %}
+      {% include "cabinet/partials/message.html" %}
+    {% empty %}
+      <p class="text-ink-soft">{% translate "По этому заданию пока ничего не отправлено." %}</p>
+    {% endfor %}
+  </div>
+
+  <a href="{% url 'feedback' %}" class="mt-6 inline-block rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+    {% translate "Отправить работу или вопрос" %}
+  </a>
+
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% load i18n %}
+{# Список файлов. Ссылки ведут во вьюху с проверкой прав, а не в media. #}
+{% if attachments %}
+  <ul class="mt-3 grid gap-1">
+    {% for attachment in attachments %}
+      <li>
+        <a href="{% url 'attachment' attachment.pk %}"
+           class="inline-flex max-w-full items-baseline gap-2 text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+          <span class="truncate">{{ attachment.original_name }}</span>
+          <span class="shrink-0 text-ink-soft">{{ attachment.size|filesizeformat }}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}

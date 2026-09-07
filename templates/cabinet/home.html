@@ -6,6 +6,13 @@
 {% block content %}
 <section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
 
+  {# Непрочитанный ответ репетитора — плашкой сверху, до всего остального. #}
+  {% if unread %}
+    <a href="{% url 'feedback' %}" class="mb-6 block rounded-ctl border border-pen px-4 py-3 text-small text-pen hover:opacity-80">
+      {% blocktranslate count counter=unread %}Репетитор ответил вам — посмотреть{% plural %}Репетитор оставил {{ counter }} новых сообщения — посмотреть{% endblocktranslate %} →
+    </a>
+  {% endif %}
+
   <h1 class="font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
     {% blocktranslate with name=user.get_short_name %}Здравствуйте, {{ name }}{% endblocktranslate %}
   </h1>
@@ -47,8 +54,8 @@
           {% blocktranslate with due=homework.due_at_utc|date:"j E, H:i" %}Сдать до {{ due }}{% endblocktranslate %}
         </p>
         {% if homework.text %}<p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ homework.text }}</p>{% endif %}
-        <a href="{% url 'lesson' homework.lesson.pk %}" class="mt-3 inline-block text-small text-ink-soft hover:text-ink">
-          {% translate "К уроку" %} →
+        <a href="{% url 'homework' homework.pk %}" class="mt-3 inline-block text-small text-ink-soft hover:text-ink">
+          {% translate "К заданию" %} →
         </a>
       </div>
     {% empty %}
@@ -60,6 +67,14 @@
     <a href="{% url 'schedule' %}" class="rounded-card border border-grid bg-surface p-5 hover:border-ink">
       <span class="font-head text-lead font-semibold text-ink">{% translate "Расписание" %}</span>
       <span class="mt-1 block text-small text-ink-soft">{% translate "Четыре недели вперёд и прошедшие уроки" %}</span>
+    </a>
+    <a href="{% url 'homework_list' %}" class="rounded-card border border-grid bg-surface p-5 hover:border-ink">
+      <span class="font-head text-lead font-semibold text-ink">{% translate "Домашние задания" %}</span>
+      <span class="mt-1 block text-small text-ink-soft">{% translate "Что задано, что сдано, что проверено" %}</span>
+    </a>
+    <a href="{% url 'feedback' %}" class="rounded-card border border-grid bg-surface p-5 hover:border-ink">
+      <span class="font-head text-lead font-semibold text-ink">{% translate "Обратная связь" %}</span>
+      <span class="mt-1 block text-small text-ink-soft">{% translate "Прислать работу или задать вопрос" %}</span>
     </a>
     <a href="{% url 'profile' %}" class="rounded-card border border-grid bg-surface p-5 hover:border-ink">
       <span class="font-head text-lead font-semibold text-ink">{% translate "Профиль" %}</span>

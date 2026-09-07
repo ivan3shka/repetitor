@@ -3,19 +3,33 @@
 from adminsortable2.admin import SortableAdminMixin
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.contrib.contenttypes.admin import GenericTabularInline
+from django.shortcuts import get_object_or_404, redirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from core import services
-from core.forms import StudentCreationForm, UserAdminForm
+from core.forms import (
+    HomeworkAdminForm,
+    StudentCreationForm,
+    TutorReplyForm,
+    UserAdminForm,
+)
 from core.models import (
+    Attachment,
     CredentialItem,
     Direction,
     FaqItem,
     GalleryPhoto,
+    Homework,
     Lead,
+    Lesson,
     LoginAttempt,
     SiteSettings,
     StudentProfile,
+    Thread,
     User,
 )
 
@@ -239,3 +253,128 @@ class LoginAttemptAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+class AttachmentInline(GenericTabularInline):
+    """Уже загруженные файлы. Добавляются они полем «Файлы» в самой форме:
+    так они проходят через проверку размера, типа и конвертацию HEIC.
+    Здесь их можно только посмотреть и удалить лишний."""
+
+    model = Attachment
+    extra = 0
+    can_delete = True
+    fields = ("original_name", "file", "size", "uploaded_by", "created_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Homework)
+class HomeworkAdmin(admin.ModelAdmin):
+    """Домашка к уроку: текст, срок и файлы с заданием одной формой (§8 ТЗ)."""
+
+    form = HomeworkAdminForm
+    inlines = [AttachmentInline]
+
+    list_display = ("student_name", "lesson_at", "due_at_utc", "state")
+    list_filter = ("lesson__student", "due_at_utc")
+    search_fields = ("text", "lesson__student__full_name")
+    date_hierarchy = "due_at_utc"
+    autocomplete_fields = ["lesson"]
+
+    @admin.display(description=_("Ученик"), ordering="lesson__student__full_name")
+    def student_name(self, obj):
+        return obj.lesson.student.full_name
+
+    @admin.display(description=_("Урок"), ordering="lesson__starts_at_utc")
+    def lesson_at(self, obj):
+        return obj.lesson.starts_at_utc
+
+    @admin.display(description=_("Состояние"))
+    def state(self, obj):
+        card = services.homework_card(obj)
+        if card.is_checked:
+            return _("Проверено")
+        return _("Сдано") if card.is_submitted else _("Не сдано")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # Файлы кладём через сервис — он один на сайт, админку и бота.
+        files = form.cleaned_data.get("files")
+        if files:
+            services.save_attachments(obj, files, uploaded_by=request.user)
+
+
+@admin.register(Lesson)
+class LessonAdmin(admin.ModelAdmin):
+    """Список уроков. Нужен домашке: без него нечего искать в поле «Урок»."""
+
+    list_display = ("starts_at_utc", "student", "duration_minutes", "mode", "status")
+    list_filter = ("status", "mode", "student")
+    search_fields = ("student__full_name", "student__email")
+    date_hierarchy = "starts_at_utc"
+    autocomplete_fields = ["student"]
+
+
+@admin.register(Thread)
+class ThreadAdmin(admin.ModelAdmin):
+    """Лента сообщений: список учеников с непрочитанным и ответ с файлом."""
+
+    list_display = ("student", "last_message_at", "unread_for_tutor", "open_link")
+    list_filter = ("unread_for_tutor",)
+    search_fields = ("student__full_name", "student__email")
+    readonly_fields = ("student", "last_message_at", "unread_for_tutor", "unread_for_student")
+
+    def has_add_permission(self, request):
+        # Лента заводится сама при первом сообщении, руками её создавать незачем.
+        return False
+
+    @admin.display(description=_("Лента"))
+    def open_link(self, obj):
+        url = reverse("admin:core_thread_reply", args=[obj.pk])
+        return format_html('<a href="{}">{}</a>', url, _("Открыть и ответить"))
+
+    def get_urls(self):
+        # Свой адрес идёт первым: иначе его перехватит стандартный
+        # "<path:object_id>/" и «reply» уедет в форму правки объекта.
+        own = [
+            path(
+                "<int:thread_id>/reply/",
+                self.admin_site.admin_view(self.reply_view),
+                name="core_thread_reply",
+            )
+        ]
+        return own + super().get_urls()
+
+    def reply_view(self, request, thread_id):
+        thread = get_object_or_404(Thread, pk=thread_id)
+
+        if request.method == "POST":
+            form = TutorReplyForm(
+                request.POST, request.FILES, student=thread.student
+            )
+            if form.is_valid():
+                services.post_message(
+                    student=thread.student,
+                    author=request.user,
+                    text=form.cleaned_data["text"],
+                    files=form.cleaned_data["files"],
+                    homework=form.cleaned_data["homework"],
+                )
+                self.message_user(request, _("Ответ отправлен."))
+                return redirect("admin:core_thread_reply", thread_id=thread.pk)
+        else:
+            form = TutorReplyForm(student=thread.student)
+            # Открыл ленту — значит, прочитал: счётчик непрочитанного гаснет.
+            services.mark_thread_read(thread.student, request.user)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Лента: %(name)s") % {"name": thread.student.full_name},
+            "opts": self.model._meta,
+            "thread": thread,
+            "thread_messages": services.thread_messages(thread.student),
+            "form": form,
+        }
+        return TemplateResponse(request, "admin/core/thread/reply.html", context)

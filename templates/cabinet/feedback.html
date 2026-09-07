@@ -1,0 +1,59 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Обратная связь" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Обратная связь" %}</h1>
+  <p class="mt-2 max-w-measure text-small text-ink-soft">
+    {% translate "Сюда же приходит написанное в бот — лента одна." %}
+  </p>
+
+  <div class="mt-6 grid gap-3">
+    {% for message in thread_messages %}
+      {% include "cabinet/partials/message.html" %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">
+          {% translate "Здесь пока пусто. Напишите вопрос или пришлите решение — репетитор ответит сюда же." %}
+        </p>
+      </div>
+    {% endfor %}
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="mt-8 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <p class="mb-3 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ form.non_field_errors|join:" " }}</p>
+    {% endif %}
+
+    <label for="{{ form.text.id_for_label }}" class="block text-small text-ink-soft">{{ form.text.label }}</label>
+    {{ form.text }}
+    {% if form.text.errors %}<p class="mt-1 text-small text-pen">{{ form.text.errors|join:" " }}</p>{% endif %}
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div>
+        <label for="{{ form.homework.id_for_label }}" class="block text-small text-ink-soft">{{ form.homework.label }}</label>
+        {{ form.homework }}
+        {% if form.homework.errors %}<p class="mt-1 text-small text-pen">{{ form.homework.errors|join:" " }}</p>{% endif %}
+      </div>
+      <div>
+        <label for="{{ form.files.id_for_label }}" class="block text-small text-ink-soft">{{ form.files.label }}</label>
+        {{ form.files }}
+        <p class="mt-1 text-small text-ink-soft">
+          {% translate "jpg, png, heic или pdf. До 10 МБ каждый, не больше 10 за раз." %}
+        </p>
+        {% if form.files.errors %}<p class="mt-1 text-small text-pen">{{ form.files.errors|join:" " }}</p>{% endif %}
+      </div>
+    </div>
+
+    <button type="submit" class="mt-5 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Отправить" %}
+    </button>
+  </form>
+
+</section>
+{% endblock %}

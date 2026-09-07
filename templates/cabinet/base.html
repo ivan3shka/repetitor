@@ -17,6 +17,12 @@
       <a href="{% url 'schedule' %}" class="text-small {% if request.resolver_match.url_name == 'schedule' or request.resolver_match.url_name == 'lesson' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Расписание" %}
       </a>
+      <a href="{% url 'homework_list' %}" class="text-small {% if request.resolver_match.url_name == 'homework_list' or request.resolver_match.url_name == 'homework' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Домашка" %}
+      </a>
+      <a href="{% url 'feedback' %}" class="text-small {% if request.resolver_match.url_name == 'feedback' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Лента" %}
+      </a>
       <a href="{% url 'profile' %}" class="text-small {% if request.resolver_match.url_name == 'profile' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Профиль" %}
       </a>

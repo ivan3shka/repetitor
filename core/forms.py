@@ -9,9 +9,10 @@ from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
 
+from core import files as files_module
 from core import services
 from core.ip import client_ip
-from core.models import Lead, User
+from core.models import Homework, Lead, User
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
 INPUT_CLASSES = (
@@ -184,3 +185,125 @@ class UserAdminForm(DjangoUserChangeForm):
     class Meta(DjangoUserChangeForm.Meta):
         model = User
         fields = "__all__"
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    """Поле выбора нескольких файлов сразу.
+
+    Django намеренно не разрешает `multiple` у обычного FileInput: одиночное
+    поле умеет достать из запроса только последний файл. Разрешаем явно и
+    ниже разбираем список руками — так это и описано в документации.
+    """
+
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """FileField, который возвращает список файлов, а не один."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput())
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        clean_one = super().clean
+        if isinstance(data, (list, tuple)):
+            return [clean_one(item, initial) for item in data if item]
+        return [clean_one(data, initial)] if data else []
+
+
+class AttachmentsMixin:
+    """Общая часть форм с файлами: проверка размера, количества и типа.
+
+    Правила живут в core/files.py — форма их только вызывает, чтобы кабинет,
+    админка и бот отказывали одинаково.
+    """
+
+    def clean_files(self):
+        files = self.cleaned_data.get("files") or []
+        # ValidationError отсюда Django сам покажет рядом с полем.
+        return files_module.validate_uploads(files)
+
+
+class MessageForm(AttachmentsMixin, forms.Form):
+    """Сообщение в ленту от ученика: текст, файлы и необязательная привязка к ДЗ."""
+
+    text = forms.CharField(
+        label=_("Сообщение"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 3,
+                "placeholder": _("Вопрос или комментарий к работе"),
+            }
+        ),
+    )
+    homework = forms.ModelChoiceField(
+        label=_("Это по домашке"),
+        queryset=Homework.objects.none(),
+        required=False,
+        empty_label=_("Просто вопрос"),
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    files = MultipleFileField(label=_("Файлы"), required=False)
+
+    def __init__(self, *args, student=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.student = student
+        # Выбрать можно только свою домашку: подставленный чужой id сюда
+        # не пройдёт — его просто нет в queryset (§13 ТЗ).
+        self.fields["homework"].queryset = services.homework_choices(student)
+        self.fields["files"].widget.attrs["class"] = "w-full text-small text-ink-soft"
+        self.fields["files"].widget.attrs["accept"] = ",".join(
+            sorted(files_module.ALLOWED_TYPES)
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not (cleaned.get("text") or "").strip() and not cleaned.get("files"):
+            raise forms.ValidationError(
+                _("Напишите что-нибудь или приложите файл.")
+            )
+        return cleaned
+
+
+class TutorReplyForm(AttachmentsMixin, forms.Form):
+    """Ответ репетитора в ленту ученика. Живёт на странице ленты в админке."""
+
+    text = forms.CharField(label=_("Ответ"), required=False, widget=forms.Textarea(attrs={"rows": 4, "cols": 60}))
+    homework = forms.ModelChoiceField(
+        label=_("По домашке"),
+        queryset=Homework.objects.none(),
+        required=False,
+        empty_label=_("Без привязки"),
+    )
+    files = MultipleFileField(label=_("Файлы"), required=False)
+
+    def __init__(self, *args, student=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.student = student
+        self.fields["homework"].queryset = services.homework_choices(student)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not (cleaned.get("text") or "").strip() and not cleaned.get("files"):
+            raise forms.ValidationError(_("Пустой ответ отправлять некуда."))
+        return cleaned
+
+
+class HomeworkAdminForm(forms.ModelForm):
+    """Домашка в админке: текст, срок и файлы с заданием одной формой."""
+
+    files = MultipleFileField(
+        label=_("Добавить файлы"),
+        required=False,
+        help_text=_("jpg, png, heic или pdf, до 10 МБ каждый, не больше 10 за раз"),
+    )
+
+    class Meta:
+        model = Homework
+        fields = ["lesson", "text", "due_at_utc"]
+
+    def clean_files(self):
+        return files_module.validate_uploads(self.cleaned_data.get("files") or [])

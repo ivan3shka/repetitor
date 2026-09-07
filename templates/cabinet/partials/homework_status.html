@@ -1,0 +1,9 @@
+{% load i18n %}
+{# Две метки состояния домашки. Красный — только про срок и проверку (§11 ТЗ). #}
+{% if card.is_checked %}
+  <span class="text-small text-pen">{% translate "Проверено" %}</span>
+{% elif card.is_submitted %}
+  <span class="text-small text-ink-soft">{% translate "Сдано, ждёт проверки" %}</span>
+{% else %}
+  <span class="text-small text-ink-soft">{% translate "Не сдано" %}</span>
+{% endif %}

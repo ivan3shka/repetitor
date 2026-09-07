@@ -24,7 +24,9 @@ from core.choices import (
     RequestStatus,
     Role,
 )
+from core.files import prepare_upload, validate_uploads
 from core.models import (
+    Attachment,
     Availability,
     AvailabilityException,
     Homework,
@@ -32,7 +34,9 @@ from core.models import (
     Lesson,
     LessonSeries,
     LoginAttempt,
+    Message,
     RescheduleRequest,
+    Thread,
     User,
 )
 
@@ -691,3 +695,210 @@ def current_homework(student, now=None):
     return Homework.objects.filter(
         lesson__student=student, due_at_utc__gte=now
     ).order_by("due_at_utc")
+
+
+# --- Файлы: сохранение и права доступа. §13 ТЗ -------------------------------
+
+
+def save_attachments(obj, files, uploaded_by):
+    """Проверить пачку файлов и привязать её к объекту. Возвращает Attachment'ы.
+
+    Единственное место, где создаётся Attachment: и кабинет, и админка, и бот
+    заходят сюда, иначе правила «10 МБ, 10 штук, heic в jpg» разъедутся.
+    """
+    prepared = [prepare_upload(uploaded) for uploaded in validate_uploads(files)]
+    return [
+        Attachment.objects.create(
+            content_object=obj,
+            file=item.content,
+            original_name=item.original_name[:255],
+            mime=item.mime,
+            size=item.size,
+            uploaded_by=uploaded_by,
+        )
+        for item in prepared
+    ]
+
+
+def can_read_attachment(user, attachment):
+    """Виден ли файл этому пользователю.
+
+    Репетитору видно всё, ученику — только то, что висит на его домашке или
+    на сообщении из его ленты. Всё остальное недоступно, включая файлы,
+    которые ученик когда-то загрузил сам, но объект уже не его.
+    """
+    if not user.is_authenticated:
+        return False
+    if user.role == Role.TUTOR:
+        return True
+
+    owner = attachment.content_object
+    if isinstance(owner, Homework):
+        return owner.lesson.student_id == user.pk
+    if isinstance(owner, Message):
+        return owner.thread.student_id == user.pk
+    # Незнакомый тип объекта — значит, правил для него ещё нет. Молча
+    # отдавать файл в таком случае нельзя.
+    return False
+
+
+# --- Лента обратной связи. §7 ТЗ --------------------------------------------
+
+
+def get_thread(student):
+    """Лента ученика. Заводится при первом обращении — она всегда одна."""
+    thread, _created = Thread.objects.get_or_create(student=student)
+    return thread
+
+
+@transaction.atomic
+def post_message(
+    student, author, text="", files=(), homework=None, is_submission=False
+):
+    """Положить сообщение в ленту ученика. Отсюда пишут и сайт, и бот.
+
+    `student` — чья лента, `author` — кто пишет: ученик или репетитор.
+    Возвращает созданное сообщение.
+    """
+    thread = get_thread(student)
+    message = Message.objects.create(
+        thread=thread,
+        author=author,
+        text=text.strip(),
+        homework=homework,
+        is_submission=is_submission,
+    )
+    if files:
+        save_attachments(message, files, uploaded_by=author)
+
+    thread.last_message_at = message.created_at
+    # Счётчик растёт у того, кому сообщение адресовано, — у второй стороны.
+    if author.role == Role.TUTOR:
+        thread.unread_for_student += 1
+    else:
+        thread.unread_for_tutor += 1
+    thread.save(
+        update_fields=["last_message_at", "unread_for_student", "unread_for_tutor"]
+    )
+
+    notify_about_message(message)
+    return message
+
+
+def notify_about_message(message):
+    """Сообщить второй стороне о новом сообщении в ленте.
+
+    ЗАГЛУШКА, как и с заявками: настоящая отправка появится на шаге 7 вместе
+    с очередью уведомлений. Слать напрямую отсюда нельзя — при лежащем боте
+    сообщение потеряется молча (§10 ТЗ).
+    """
+    logger.info(
+        "Новое сообщение #%s в ленте %s от %s",
+        message.pk,
+        message.thread.student.full_name,
+        message.author.full_name,
+    )
+
+
+@transaction.atomic
+def mark_thread_read(student, reader):
+    """Отметить ленту прочитанной тем, кто её сейчас открыл.
+
+    Обнуляем счётчик читателя и проставляем read_at чужим сообщениям: своим
+    оно ни к чему, а «прочитано» — это про сообщения собеседника.
+    """
+    thread = get_thread(student)
+    unread = thread.messages.filter(read_at__isnull=True).exclude(author=reader)
+    # update() идёт мимо save(), поэтому время берём явным timezone.now() —
+    # наивному значению тут взяться неоткуда.
+    unread.update(read_at=timezone.now())
+
+    field = "unread_for_tutor" if reader.role == Role.TUTOR else "unread_for_student"
+    if getattr(thread, field):
+        setattr(thread, field, 0)
+        thread.save(update_fields=[field])
+    return thread
+
+
+def thread_messages(student):
+    """Лента целиком, снизу вверх по времени, вместе с файлами."""
+    return (
+        Message.objects.filter(thread__student=student)
+        .select_related("author", "homework", "homework__lesson")
+        .prefetch_related("attachments")
+        .order_by("created_at")
+    )
+
+
+def unread_for_student(student):
+    """Сколько непрочитанных ответов ждёт ученика. Для плашки на главной."""
+    thread = Thread.objects.filter(student=student).first()
+    return thread.unread_for_student if thread else 0
+
+
+# --- Домашние задания. §7 ТЗ -------------------------------------------------
+
+
+@dataclass(frozen=True)
+class HomeworkCard:
+    """Домашка вместе с тем, что о ней нужно знать в списке."""
+
+    homework: object
+    is_submitted: bool
+    is_checked: bool
+
+    @property
+    def lesson(self):
+        return self.homework.lesson
+
+
+def _homework_state(homework):
+    """Сдано ли задание и ответил ли на сдачу репетитор.
+
+    Сдача — сообщение ученика с пометкой is_submission. Проверено — ответ
+    репетитора по этой же домашке, пришедший после последней сдачи: если
+    ученик дослал ещё лист, работа снова ждёт проверки.
+    """
+    submissions = [
+        message
+        for message in homework.messages.all()
+        if message.is_submission and message.author.role == Role.STUDENT
+    ]
+    if not submissions:
+        return False, False
+    last_submitted_at = max(message.created_at for message in submissions)
+    checked = any(
+        message.author.role == Role.TUTOR and message.created_at > last_submitted_at
+        for message in homework.messages.all()
+    )
+    return True, checked
+
+
+def homework_cards(student):
+    """Все домашки ученика: ближайший срок сверху, просроченные и старые ниже."""
+    homeworks = (
+        Homework.objects.filter(lesson__student=student)
+        .select_related("lesson")
+        .prefetch_related("attachments", "messages__author")
+        .order_by("-due_at_utc")
+    )
+    return [
+        HomeworkCard(homework=homework, is_submitted=submitted, is_checked=checked)
+        for homework in homeworks
+        for submitted, checked in [_homework_state(homework)]
+    ]
+
+
+def homework_card(homework):
+    """То же самое для одной домашки — для её карточки."""
+    submitted, checked = _homework_state(homework)
+    return HomeworkCard(homework=homework, is_submitted=submitted, is_checked=checked)
+
+
+def homework_choices(student):
+    """Домашки, к которым ученик может привязать сообщение в ленте."""
+    return (
+        Homework.objects.filter(lesson__student=student)
+        .select_related("lesson")
+        .order_by("-due_at_utc")
+    )

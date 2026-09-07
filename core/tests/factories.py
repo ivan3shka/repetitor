@@ -1,8 +1,11 @@
 """Мелкие помощники, чтобы тесты не повторяли одно и то же."""
 
 from datetime import time, timedelta
+from io import BytesIO
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from PIL import Image
 
 from core.choices import (
     AvailabilityMode,
@@ -17,6 +20,7 @@ from core.choices import (
 from core.models import (
     Availability,
     AvailabilityException,
+    Homework,
     Lesson,
     LessonSeries,
     RescheduleRequest,
@@ -99,5 +103,35 @@ def make_hold(lesson, requested_starts_at_utc, **kwargs):
         requested_starts_at_utc=requested_starts_at_utc,
         status=kwargs.pop("status", RequestStatus.PENDING),
         hold_until=kwargs.pop("hold_until", timezone.now() + timedelta(hours=48)),
+        **kwargs,
+    )
+
+
+# --- Файлы для тестов загрузки ----------------------------------------------
+
+
+def make_image_bytes(image_format="JPEG", size=(200, 150), color=(200, 40, 40)):
+    """Настоящая картинка в байтах: тесты грузят их как обычные файлы."""
+    buffer = BytesIO()
+    Image.new("RGB", size, color).save(buffer, format=image_format)
+    return buffer.getvalue()
+
+
+def make_upload(name="photo.jpg", image_format="JPEG", size=(200, 150)):
+    """Загруженный файл-картинка."""
+    content = make_image_bytes(image_format, size)
+    return SimpleUploadedFile(name, content, content_type="image/jpeg")
+
+
+def make_pdf_upload(name="task.pdf"):
+    return SimpleUploadedFile(name, b"%PDF-1.4 \n1 0 obj\n", content_type="application/pdf")
+
+
+def make_homework(student, **kwargs):
+    lesson = kwargs.pop("lesson", None) or make_lesson(student)
+    return Homework.objects.create(
+        lesson=lesson,
+        text=kwargs.pop("text", "Параграф 12, задачи 4–9"),
+        due_at_utc=kwargs.pop("due_at_utc", timezone.now() + timedelta(days=2)),
         **kwargs,
     )

@@ -1,5 +1,7 @@
 Django==5.1.5
 Pillow==11.1.0
+# Учит Pillow читать HEIC с айфонов: своего декодера HEIF у него нет.
+pillow-heif==1.7.0
 django-admin-sortable2==2.2.4
 django-environ==0.11.2
 gunicorn==23.0.0

@@ -49,6 +49,10 @@
         {% blocktranslate with due=homework.due_at_utc|date:"j E, H:i" %}Сдать до {{ due }}{% endblocktranslate %}
       </p>
       {% if homework.text %}<p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ homework.text }}</p>{% endif %}
+      {% include "cabinet/partials/attachments.html" with attachments=homework.attachments.all %}
+      <a href="{% url 'homework' homework.pk %}" class="mt-3 inline-block text-small text-ink-soft hover:text-ink">
+        {% translate "К заданию" %} →
+      </a>
     </div>
   {% empty %}
     <p class="mt-3 text-ink-soft">{% translate "К этому уроку ничего не задано." %}</p>

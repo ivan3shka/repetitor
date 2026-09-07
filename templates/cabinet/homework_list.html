@@ -1,0 +1,39 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Домашние задания" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Домашние задания" %}</h1>
+  <p class="mt-2 text-small text-ink-soft">{% translate "Сроки — в вашем часовом поясе." %}</p>
+
+  <div class="mt-6 grid gap-2">
+    {% for card in cards %}
+      <a href="{% url 'homework' card.homework.pk %}"
+         class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span class="font-head text-lead font-semibold text-ink">
+            {% blocktranslate with due=card.homework.due_at_utc|date:"j E, H:i" %}Сдать до {{ due }}{% endblocktranslate %}
+          </span>
+          <span class="ml-auto">{% include "cabinet/partials/homework_status.html" %}</span>
+        </div>
+        <p class="mt-1 text-small text-ink-soft">
+          {% blocktranslate with day=card.lesson.starts_at_utc|date:"j E" %}Задано к уроку {{ day }}{% endblocktranslate %}
+        </p>
+        {% if card.homework.text %}
+          <p class="mt-2 max-w-measure truncate text-ink">{{ card.homework.text }}</p>
+        {% endif %}
+      </a>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">
+          {% translate "Пока ничего не задано. Когда появится задание, оно будет здесь." %}
+        </p>
+      </div>
+    {% endfor %}
+  </div>
+
+</section>
+{% endblock %}
