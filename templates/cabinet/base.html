@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load i18n landing %}
+
+{# Кабинет: своя шапка с меню вместо якорей лендинга. #}
+{% block header %}
+<header class="sticky top-0 z-20 border-b border-grid bg-paper/95 backdrop-blur-sm">
+  <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6">
+
+    <a href="{% url 'cabinet' %}" class="font-head text-lead font-semibold tracking-tight text-ink">
+      {% translate "Кабинет" %}
+    </a>
+
+    <nav class="flex items-center gap-4" aria-label="{% translate 'Разделы кабинета' %}">
+      <a href="{% url 'cabinet' %}" class="text-small {% if request.resolver_match.url_name == 'cabinet' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Главная" %}
+      </a>
+      <a href="{% url 'profile' %}" class="text-small {% if request.resolver_match.url_name == 'profile' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Профиль" %}
+      </a>
+    </nav>
+
+    <div class="ml-auto flex items-center gap-3">
+      <a href="{% url 'index' %}" class="text-small text-ink-soft hover:text-ink">{% translate "На сайт" %}</a>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink">
+          {% translate "Выйти" %}
+        </button>
+      </form>
+    </div>
+  </div>
+</header>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block extra_head %}
+{% if user.is_authenticated and not user.timezone_detected %}
+{# Пояс спрашиваем у браузера один раз, при первом входе. Дальше — руками
+   в профиле, поэтому этот скрипт больше не отрисовывается (§5 ТЗ). #}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!zone) { return; }
+    fetch("{% url 'detect_timezone' %}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-CSRFToken": "{{ csrf_token }}",
+      },
+      body: "timezone=" + encodeURIComponent(zone),
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}

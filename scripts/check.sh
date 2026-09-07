@@ -71,6 +71,18 @@ done
 echo "==> curl /ru/privacy/"
 curl -fsS "http://localhost:$PORT/ru/privacy/" -o /dev/null || fail "политика не открылась"
 
+echo "==> curl /ru/login/"
+curl -fsS "http://localhost:$PORT/ru/login/" -o /dev/null || fail "страница входа не открылась"
+
+echo "==> Кабинет закрыт для неавторизованных"
+code="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/ru/cabinet/")"
+[ "$code" = "302" ] || fail "/ru/cabinet/ ответил $code вместо редиректа на вход"
+location="$(curl -s -o /dev/null -w '%{redirect_url}' "http://localhost:$PORT/ru/cabinet/")"
+case "$location" in
+    *"/login/"*) ;;
+    *) fail "кабинет увёл на $location вместо страницы входа" ;;
+esac
+
 echo "==> Проверяю, что bot жив"
 [ "$(docker compose ps -q bot | xargs -r docker inspect -f '{{.State.Running}}')" = "true" ] || fail "bot не запущен"
 

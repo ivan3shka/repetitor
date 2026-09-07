@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load i18n landing %}
+
+{% block title %}{% translate "Вход" %}{% endblock %}
+
+{# На странице входа шапка лендинга не нужна: только логотип и языки. #}
+{% block header %}
+<header class="border-b border-grid">
+  <div class="mx-auto flex max-w-2xl items-center gap-4 px-4 py-3 md:px-6">
+    <a href="{% url 'index' %}" class="font-head text-lead font-semibold tracking-tight text-ink">
+      {% translate "На сайт" %}
+    </a>
+    <div class="ml-auto flex items-center gap-1 text-small">
+      {% get_current_language as current %}
+      {% for code, name in LANGUAGES %}
+        {% if code == current %}
+          <span class="rounded-ctl border border-ink px-2 py-1 font-medium text-ink">{{ code|upper }}</span>
+        {% else %}
+          {% switch_language_url code as target %}
+          <a href="{{ target }}" hreflang="{{ code }}" class="rounded-ctl border border-transparent px-2 py-1 text-ink-soft hover:border-grid hover:text-ink">{{ code|upper }}</a>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</header>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-md px-4 py-12 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Вход в кабинет" %}</h1>
+
+  <form method="post" class="mt-6 rounded-card border border-grid bg-surface p-6">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      {% for error in form.non_field_errors %}
+        <p class="mb-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ error }}</p>
+      {% endfor %}
+    {% endif %}
+
+    {% for field in form %}
+      <div class="mb-4">
+        <label for="{{ field.id_for_label }}" class="mb-1 block text-small text-ink-soft">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<p class="mt-1 text-small text-pen">{{ error }}</p>{% endfor %}
+      </div>
+    {% endfor %}
+
+    <button type="submit" class="w-full rounded-ctl bg-ink px-4 py-2 text-base font-medium text-white">
+      {% translate "Войти" %}
+    </button>
+  </form>
+
+  <p class="mt-4 max-w-measure text-small text-ink-soft">
+    {% translate "Пароль выдаёт репетитор. Забыли — напишите ему, и он выдаст новый." %}
+  </p>
+
+</section>
+{% endblock %}

@@ -62,6 +62,14 @@ class User(AbstractUser):
         default="UTC",
         help_text=_('Строкой, например "America/Argentina/Buenos_Aires"'),
     )
+    timezone_detected = models.BooleanField(
+        _("Пояс определён"),
+        default=False,
+        help_text=_(
+            "Пока False, кабинет один раз спрашивает пояс у браузера. "
+            "Дальше пояс меняется только вручную в профиле."
+        ),
+    )
     telegram_id = models.BigIntegerField(
         _("Telegram ID"), null=True, blank=True, unique=True
     )

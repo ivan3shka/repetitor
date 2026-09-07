@@ -1,9 +1,12 @@
-"""Админка репетитора. Пока только контент лендинга и заявки — §8 ТЗ."""
+"""Админка репетитора: пользователи, контент лендинга, заявки — §8 ТЗ."""
 
 from adminsortable2.admin import SortableAdminMixin
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.utils.translation import gettext_lazy as _
 
+from core import services
+from core.forms import StudentCreationForm, UserAdminForm
 from core.models import (
     CredentialItem,
     Direction,
@@ -11,6 +14,8 @@ from core.models import (
     GalleryPhoto,
     Lead,
     SiteSettings,
+    StudentProfile,
+    User,
 )
 
 admin.site.site_header = _("Панель репетитора")
@@ -126,3 +131,96 @@ class LeadAdmin(admin.ModelAdmin):
         self.message_user(request, _("Обработано заявок: %(count)d") % {"count": updated})
 
     actions = ["mark_processed"]
+
+
+class StudentProfileInline(admin.StackedInline):
+    """Профиль ученика правится там же, где сам ученик."""
+
+    model = StudentProfile
+    can_delete = False
+    verbose_name_plural = _("Профиль ученика")
+    extra = 0
+
+
+@admin.register(User)
+class UserAdmin(DjangoUserAdmin):
+    """Ученики и репетитор. Пароль не вводим — он выдаётся сгенерированным."""
+
+    form = UserAdminForm
+    add_form = StudentCreationForm
+    inlines = [StudentProfileInline]
+
+    list_display = ("full_name", "email", "role", "language", "is_archived", "created_at")
+    list_filter = ("role", "language", "is_archived", "must_change_password")
+    search_fields = ("full_name", "email", "telegram_username")
+    ordering = ("full_name",)
+    filter_horizontal = ("groups", "user_permissions")
+    readonly_fields = ("created_at", "last_login")
+
+    fieldsets = (
+        (None, {"fields": ("email", "password", "full_name", "role")}),
+        (_("Настройки"), {"fields": ("language", "timezone", "timezone_detected")}),
+        (_("Telegram"), {"fields": ("telegram_id", "telegram_username")}),
+        (
+            _("Доступ"),
+            {
+                "fields": (
+                    "must_change_password",
+                    "is_archived",
+                    "is_active",
+                    "is_staff",
+                    "is_superuser",
+                    "groups",
+                    "user_permissions",
+                )
+            },
+        ),
+        (_("Служебное"), {"fields": ("last_login", "created_at")}),
+    )
+
+    add_fieldsets = (
+        (
+            None,
+            {
+                "description": _(
+                    "Пароль сгенерируется сам и покажется один раз после сохранения."
+                ),
+                "fields": ("email", "full_name", "role", "language", "timezone"),
+            },
+        ),
+    )
+
+    def get_inline_instances(self, request, obj=None):
+        # На форме создания профиля ещё нет — сначала заводим сам аккаунт,
+        # а класс, цель и ссылку на созвон заполняем на следующем шаге.
+        if obj is None:
+            return []
+        return super().get_inline_instances(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            super().save_model(request, obj, form, change)
+            return
+
+        # Новому пользователю выдаём пароль и требуем сменить его при входе.
+        # Открытым текстом он существует ровно здесь и ровно один раз:
+        # в базе только хеш, посмотреть пароль ещё раз нельзя.
+        raw_password = services.issue_password(obj)
+        self.message_user(
+            request,
+            _(
+                "Пароль для %(email)s: %(password)s — запишите его сейчас и передайте "
+                "ученику. Второй раз он не покажется. При первом входе ученик "
+                "обязан сменить его."
+            )
+            % {"email": obj.email, "password": raw_password},
+            level=messages.WARNING,
+        )
+
+    @admin.action(description=_("Отправить в архив"))
+    def archive(self, request, queryset):
+        # Данные несовершеннолетних не удаляем, а архивируем (§13 ТЗ).
+        updated = queryset.update(is_archived=True)
+        self.message_user(request, _("В архиве: %(count)d") % {"count": updated})
+
+    actions = ["archive"]

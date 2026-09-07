@@ -49,11 +49,17 @@
         </a>
       {% endif %}
 
-      {# Шаг 3 заменит эту ссылку на вход в кабинет ученика. #}
-      <a href="{% url 'admin:login' %}"
+      {% if user.is_authenticated %}
+      <a href="{% url 'cabinet' %}"
+         class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink">
+        {% translate "Кабинет" %}
+      </a>
+      {% else %}
+      <a href="{% url 'login' %}"
          class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink">
         {% translate "Войти" %}
       </a>
+      {% endif %}
     </div>
   </div>
 </header>

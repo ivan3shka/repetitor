@@ -1,0 +1,32 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Кабинет" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+    {% blocktranslate with name=user.get_short_name %}Здравствуйте, {{ name }}{% endblocktranslate %}
+  </h1>
+
+  {# Пока здесь пусто: ближайший урок и домашка появятся на шаге 4 и 5. #}
+  <div class="mt-8 rounded-card border border-grid bg-surface p-6">
+    <p class="max-w-measure text-ink-soft">
+      {% translate "Расписание и домашние задания появятся здесь, как только начнутся занятия." %}
+    </p>
+  </div>
+
+  <div class="mt-6 grid gap-3 sm:grid-cols-2">
+    <a href="{% url 'profile' %}" class="rounded-card border border-grid bg-surface p-5 hover:border-ink">
+      <span class="font-head text-lead font-semibold text-ink">{% translate "Профиль" %}</span>
+      <span class="mt-1 block text-small text-ink-soft">{% translate "Имя, язык, часовой пояс, пароль" %}</span>
+    </a>
+    <a href="{% url 'password_change' %}" class="rounded-card border border-grid bg-surface p-5 hover:border-ink">
+      <span class="font-head text-lead font-semibold text-ink">{% translate "Сменить пароль" %}</span>
+      <span class="mt-1 block text-small text-ink-soft">{% translate "Не меньше 8 символов" %}</span>
+    </a>
+  </div>
+
+</section>
+{% endblock %}

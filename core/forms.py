@@ -1,9 +1,13 @@
-"""Формы публичной части."""
+"""Формы сайта: заявка с лендинга, вход, профиль, заведение ученика."""
+
+from zoneinfo import available_timezones
 
 from django import forms
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
+from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
 from django.utils.translation import gettext_lazy as _
 
-from core.models import Lead
+from core.models import Lead, User
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
 INPUT_CLASSES = (
@@ -62,3 +66,88 @@ class LeadForm(forms.ModelForm):
                 _("Без согласия на обработку данных заявку принять не можем")
             )
         return consent
+
+
+class EmailAuthenticationForm(AuthenticationForm):
+    """Вход по email. Логина-псевдонима у нас нет — им и является email."""
+
+    username = forms.EmailField(
+        label=_("Email"),
+        widget=forms.EmailInput(
+            attrs={"class": INPUT_CLASSES, "autofocus": True, "autocomplete": "email"}
+        ),
+    )
+    password = forms.CharField(
+        label=_("Пароль"),
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={"class": INPUT_CLASSES, "autocomplete": "current-password"}
+        ),
+    )
+
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        "invalid_login": _("Не подходит email или пароль."),
+    }
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        # Архив вместо удаления (§13 ТЗ), но входить архивный уже не должен.
+        if user.is_archived:
+            raise forms.ValidationError(
+                _("Этот аккаунт в архиве. Напишите репетитору, если это ошибка."),
+                code="archived",
+            )
+
+
+class StyledPasswordChangeForm(PasswordChangeForm):
+    """Стандартная смена пароля, только поля выглядят как остальные наши."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = INPUT_CLASSES
+
+
+class ProfileForm(forms.ModelForm):
+    """Что ученик правит у себя сам. Роль, архив и telegram_id сюда не входят."""
+
+    timezone = forms.ChoiceField(label=_("Часовой пояс"))
+
+    class Meta:
+        model = User
+        fields = ["full_name", "language", "timezone"]
+        widgets = {
+            "full_name": forms.TextInput(attrs={"class": INPUT_CLASSES}),
+            "language": forms.Select(attrs={"class": INPUT_CLASSES}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Список поясов берём у системы, а не держим свой: он меняется.
+        self.fields["timezone"].choices = [(tz, tz) for tz in sorted(available_timezones())]
+        self.fields["timezone"].widget.attrs["class"] = INPUT_CLASSES
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        # Пояс выбрали руками — больше у браузера не спрашиваем.
+        user.timezone_detected = True
+        if commit:
+            user.save()
+        return user
+
+
+class StudentCreationForm(forms.ModelForm):
+    """Заведение ученика в админке. Пароль не спрашиваем — генерируем сами."""
+
+    class Meta:
+        model = User
+        fields = ["email", "full_name", "role", "language", "timezone"]
+
+
+class UserAdminForm(DjangoUserChangeForm):
+    """Правка пользователя в админке: пароль показывается только хешем."""
+
+    class Meta(DjangoUserChangeForm.Meta):
+        model = User
+        fields = "__all__"

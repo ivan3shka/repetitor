@@ -92,13 +92,26 @@
 </head>
 <body class="bg-paper font-body text-base text-ink antialiased">
 
-{% include "landing/sections/header.html" %}
+{% block header %}{% include "landing/sections/header.html" %}{% endblock %}
+
+{% block messages %}
+  {% if messages %}
+    <div class="mx-auto max-w-6xl px-4 pt-4 md:px-6">
+      {% for message in messages %}
+        <p class="mb-2 rounded-ctl border px-3 py-2 text-small
+                  {% if message.tags == 'error' %}border-pen text-pen{% else %}border-grid text-ink{% endif %}">
+          {{ message }}
+        </p>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}
 
 <main>
   {% block content %}{% endblock %}
 </main>
 
-{% include "landing/sections/footer.html" %}
+{% block footer %}{% include "landing/sections/footer.html" %}{% endblock %}
 
 </body>
 </html>

@@ -1,0 +1,20 @@
+"""Вьюхи, разложенные по частям сайта.
+
+Импортировать как обычно: ``from core import views`` и ``views.index``.
+"""
+
+from core.views.auth import LoginView, LogoutView, PasswordChangeView
+from core.views.cabinet import CabinetHomeView, ProfileView, detect_timezone
+from core.views.landing import index, lead_create, privacy
+
+__all__ = [
+    "CabinetHomeView",
+    "LoginView",
+    "LogoutView",
+    "PasswordChangeView",
+    "ProfileView",
+    "detect_timezone",
+    "index",
+    "lead_create",
+    "privacy",
+]
