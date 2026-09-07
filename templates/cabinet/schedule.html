@@ -1,0 +1,39 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Расписание" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Расписание" %}</h1>
+  <p class="mt-2 text-small text-ink-soft">{% translate "Ближайшие четыре недели. Время — в вашем часовом поясе." %}</p>
+
+  {% for week in weeks %}
+    <h2 class="mt-8 font-head text-d3 font-semibold text-ink">
+      {% blocktranslate with monday=week.monday|date:"j E" %}Неделя с {{ monday }}{% endblocktranslate %}
+    </h2>
+    <div class="mt-3 grid gap-2">
+      {% for lesson in week.lessons %}
+        {% include "cabinet/partials/lesson_row.html" %}
+      {% endfor %}
+    </div>
+  {% empty %}
+    <div class="mt-8 rounded-card border border-grid bg-surface p-6">
+      <p class="max-w-measure text-ink-soft">
+        {% translate "На ближайшие четыре недели уроков не назначено." %}
+      </p>
+    </div>
+  {% endfor %}
+
+  {% if past %}
+    <h2 class="mt-12 font-head text-d3 font-semibold text-ink">{% translate "Прошедшие уроки" %}</h2>
+    <div class="mt-3 grid gap-2">
+      {% for lesson in past %}
+        {% include "cabinet/partials/lesson_row.html" with show_status=True %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+</section>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Урок" %} {{ lesson.starts_at_utc|date:"j E" }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'schedule' %}" class="text-small text-ink-soft hover:text-ink">← {% translate "К расписанию" %}</a>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <p class="text-small text-ink-soft">{{ lesson.starts_at_utc|date:"l, j E Y" }}</p>
+    <p class="mt-1 font-head text-d2 font-semibold tracking-tight text-ink">
+      {{ lesson.starts_at_utc|date:"H:i" }}–{{ lesson.ends_at_utc|date:"H:i" }}
+    </p>
+
+    <dl class="mt-6 grid gap-3 text-base">
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% translate "Формат" %}:</dt>
+        <dd class="text-ink">{{ lesson.get_mode_display }}</dd>
+      </div>
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% translate "Статус" %}:</dt>
+        <dd class="{% if lesson.status == 'cancelled' %}text-pen{% else %}text-ink{% endif %}">{{ lesson.get_status_display }}</dd>
+      </div>
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% if lesson.mode == "online" %}{% translate "Ссылка" %}{% else %}{% translate "Адрес" %}{% endif %}:</dt>
+        <dd class="max-w-measure break-words text-ink">
+          {% if location %}
+            {% if lesson.mode == "online" %}<a href="{{ location }}" class="underline decoration-grid underline-offset-4 hover:decoration-ink">{{ location }}</a>{% else %}{{ location }}{% endif %}
+          {% else %}
+            <span class="text-ink-soft">{% translate "Пока не указан" %}</span>
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+
+    {% if lesson.mode == "online" and location and lesson.status == "planned" %}
+      <a href="{{ location }}" class="mt-6 inline-block rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+        {% translate "Подключиться" %}
+      </a>
+    {% endif %}
+  </div>
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашнее задание" %}</h2>
+  {% for homework in homeworks %}
+    <div class="mt-3 rounded-card border border-grid bg-surface p-5">
+      <p class="text-small text-pen">
+        {% blocktranslate with due=homework.due_at_utc|date:"j E, H:i" %}Сдать до {{ due }}{% endblocktranslate %}
+      </p>
+      {% if homework.text %}<p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ homework.text }}</p>{% endif %}
+    </div>
+  {% empty %}
+    <p class="mt-3 text-ink-soft">{% translate "К этому уроку ничего не задано." %}</p>
+  {% endfor %}
+
+</section>
+{% endblock %}

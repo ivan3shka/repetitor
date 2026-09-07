@@ -17,6 +17,8 @@ urlpatterns = [
     ),
     # Кабинет
     path("cabinet/", views.CabinetHomeView.as_view(), name="cabinet"),
+    path("cabinet/schedule/", views.ScheduleView.as_view(), name="schedule"),
+    path("cabinet/lesson/<int:pk>/", views.LessonView.as_view(), name="lesson"),
     path("cabinet/profile/", views.ProfileView.as_view(), name="profile"),
     path("cabinet/timezone/", views.detect_timezone, name="detect_timezone"),
 ]

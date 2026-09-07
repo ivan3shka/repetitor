@@ -1,6 +1,12 @@
 """Middleware проекта."""
 
+import logging
+from zoneinfo import ZoneInfoNotFoundError
+
 from django.shortcuts import redirect
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 # Куда можно ходить, пока пароль не сменён. Всё остальное уводит на смену.
 # Имена без пространства имён: у админки url_name тоже "login"/"logout".
@@ -39,3 +45,33 @@ class PasswordChangeRequiredMiddleware:
             return None
 
         return redirect("password_change")
+
+
+class UserTimezoneMiddleware:
+    """Показывать время в поясе пользователя. В базе оно всегда UTC (§5 ТЗ).
+
+    Django рисует дату и время в «текущем» поясе, а он один на весь поток,
+    поэтому переводить время во вьюхе бесполезно: шаблон всё равно покажет
+    UTC. Достаточно один раз за запрос включить нужный пояс.
+
+    Гостю пояс не включаем: у него его нет, а лендинг и так живёт без дат.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        # Пояс — состояние потока, а поток переиспользуется под следующий
+        # запрос. Сбрасываем на входе, иначе чужой пояс протечёт к гостю.
+        timezone.deactivate()
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            try:
+                timezone.activate(user.timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                # В базе оказался мусор. Показать UTC хуже, чем правильное
+                # время, но лучше, чем пятисотка на каждой странице.
+                logger.warning(
+                    "У пользователя %s непонятный пояс %r", user.pk, user.timezone
+                )
+        return self.get_response(request)

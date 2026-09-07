@@ -75,13 +75,16 @@ echo "==> curl /ru/login/"
 curl -fsS "http://localhost:$PORT/ru/login/" -o /dev/null || fail "страница входа не открылась"
 
 echo "==> Кабинет закрыт для неавторизованных"
-code="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/ru/cabinet/")"
-[ "$code" = "302" ] || fail "/ru/cabinet/ ответил $code вместо редиректа на вход"
-location="$(curl -s -o /dev/null -w '%{redirect_url}' "http://localhost:$PORT/ru/cabinet/")"
-case "$location" in
-    *"/login/"*) ;;
-    *) fail "кабинет увёл на $location вместо страницы входа" ;;
-esac
+for page in cabinet cabinet/schedule cabinet/profile; do
+    url="http://localhost:$PORT/ru/$page/"
+    code="$(curl -s -o /dev/null -w '%{http_code}' "$url")"
+    [ "$code" = "302" ] || fail "/ru/$page/ ответил $code вместо редиректа на вход"
+    location="$(curl -s -o /dev/null -w '%{redirect_url}' "$url")"
+    case "$location" in
+        *"/login/"*) ;;
+        *) fail "/ru/$page/ увёл на $location вместо страницы входа" ;;
+    esac
+done
 
 echo "==> Проверяю, что bot жив"
 [ "$(docker compose ps -q bot | xargs -r docker inspect -f '{{.State.Running}}')" = "true" ] || fail "bot не запущен"

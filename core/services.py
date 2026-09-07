@@ -6,7 +6,7 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -27,6 +27,7 @@ from core.choices import (
 from core.models import (
     Availability,
     AvailabilityException,
+    Homework,
     Lead,
     Lesson,
     LessonSeries,
@@ -600,3 +601,93 @@ def get_free_slots(
                 starts_at += SLOT_STEP
 
     return sorted(slots, key=lambda slot: slot.starts_at)
+
+
+# --- Расписание глазами ученика. §7 ТЗ ---------------------------------------
+
+
+@dataclass(frozen=True)
+class ScheduleWeek:
+    """Одна неделя списка: её понедельник в календаре ученика и уроки."""
+
+    monday: date
+    lessons: list
+
+
+def upcoming_lessons(student, now=None, until=None):
+    """Запланированные уроки ученика, которые ещё впереди, по возрастанию.
+
+    Выборка всегда сужена по владельцу — это то самое правило из §13 ТЗ.
+    """
+    now = now or timezone.now()
+    lessons = Lesson.objects.filter(
+        student=student, status=LessonStatus.PLANNED, starts_at_utc__gte=now
+    )
+    if until is not None:
+        lessons = lessons.filter(starts_at_utc__lt=until)
+    return lessons.order_by("starts_at_utc")
+
+
+def next_lesson(student, now=None):
+    """Ближайший урок или None, если впереди пусто."""
+    return upcoming_lessons(student, now=now).first()
+
+
+def past_lessons(student, now=None, limit=None):
+    """Уроки, которые уже прошли: свежие сверху.
+
+    Перенесённые не показываем: на их месте в списке стоит новый урок, а две
+    строки об одном и том же занятии только путают.
+    """
+    now = now or timezone.now()
+    lessons = (
+        Lesson.objects.filter(student=student, starts_at_utc__lt=now)
+        .exclude(status=LessonStatus.MOVED)
+        .order_by("-starts_at_utc")
+    )
+    return lessons[:limit] if limit else lessons
+
+
+def schedule_weeks(student, now=None, weeks=None):
+    """Ближайшие уроки, разложенные по неделям календаря ученика.
+
+    Неделя считается от понедельника местной даты ученика: он видит расписание
+    своей недели, а не недели по UTC, где вечер воскресенья — уже понедельник.
+    """
+    now = now or timezone.now()
+    horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
+    student_tz = ZoneInfo(student.timezone)
+
+    by_monday = {}
+    for lesson in upcoming_lessons(student, now=now, until=now + horizon):
+        local_date = lesson.starts_at_utc.astimezone(student_tz).date()
+        monday = local_date - timedelta(days=local_date.weekday())
+        by_monday.setdefault(monday, []).append(lesson)
+
+    return [
+        ScheduleWeek(monday=monday, lessons=lessons)
+        for monday, lessons in sorted(by_monday.items())
+    ]
+
+
+def lesson_location(lesson):
+    """Куда подключаться или куда идти. Пустая строка, если не задано.
+
+    У урока есть своё место, только если оно отличается от обычного, — тогда
+    оно и главнее. В остальных случаях берём из профиля то, что подходит
+    формату: ссылку на созвон для онлайна, адрес для очного.
+    """
+    if lesson.location_override:
+        return lesson.location_override
+    profile = getattr(lesson.student, "student_profile", None)
+    if profile is None:
+        return ""
+    return profile.meet_link if lesson.mode == Mode.ONLINE else profile.offline_note
+
+
+def current_homework(student, now=None):
+    """Домашка, срок которой ещё не вышел. Ближайшая по сроку — первая."""
+    now = now or timezone.now()
+    return Homework.objects.filter(
+        lesson__student=student, due_at_utc__gte=now
+    ).order_by("due_at_utc")

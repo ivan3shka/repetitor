@@ -43,6 +43,9 @@ MIDDLEWARE = [
     # После auth: смотрит на request.user. После locale: сравнивает имена
     # маршрутов, а они появляются только после разбора языкового префикса.
     "core.middleware.PasswordChangeRequiredMiddleware",
+    # Тоже после auth: включает пояс пользователя, чтобы шаблоны рисовали
+    # время в его часах, а не в UTC.
+    "core.middleware.UserTimezoneMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

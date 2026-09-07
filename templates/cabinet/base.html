@@ -14,6 +14,9 @@
       <a href="{% url 'cabinet' %}" class="text-small {% if request.resolver_match.url_name == 'cabinet' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Главная" %}
       </a>
+      <a href="{% url 'schedule' %}" class="text-small {% if request.resolver_match.url_name == 'schedule' or request.resolver_match.url_name == 'lesson' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Расписание" %}
+      </a>
       <a href="{% url 'profile' %}" class="text-small {% if request.resolver_match.url_name == 'profile' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Профиль" %}
       </a>
