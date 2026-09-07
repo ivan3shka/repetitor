@@ -1,9 +1,9 @@
 from django.core.management import call_command
-from django.test import TestCase
 from django.utils import timezone
 
 from core.choices import Role
 from core.models import Homework, Lesson, Review, SiteSettings, User
+from core.tests.base import TestCase
 
 
 class SeedDemoTests(TestCase):

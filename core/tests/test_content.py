@@ -1,7 +1,7 @@
-from django.test import TestCase
 
 from core.choices import ContactType, Language
 from core.models import Direction, FaqItem, Lead, Review, SiteSettings
+from core.tests.base import TestCase
 from core.tests.factories import make_student
 
 

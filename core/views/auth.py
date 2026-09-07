@@ -8,7 +8,7 @@ from django.utils.translation import gettext_lazy as _
 from core import services
 from core.ip import client_ip
 from core.forms import EmailAuthenticationForm, StyledPasswordChangeForm
-from core.views.language import redirect_in_user_language
+from core.views.language import apply_language
 
 
 class LoginView(auth_views.LoginView):
@@ -26,7 +26,7 @@ class LoginView(auth_views.LoginView):
         services.reset_login_attempts(client_ip(self.request))
         # Дальше сайт говорит с человеком на его языке, а не на языке той
         # страницы, с которой он пришёл входить.
-        return redirect_in_user_language(response, self.request.user)
+        return apply_language(response, self.request.user.language)
 
 
 class LogoutView(auth_views.LogoutView):

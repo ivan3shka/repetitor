@@ -1,0 +1,20 @@
+{% load i18n %}
+{% comment %}
+  Один переключатель языка на весь сайт: лендинг, вход, кабинет, профиль.
+  У авторизованного выбор уходит в профиль, у гостя — в куку. POST, а не
+  ссылка: переключение меняет состояние.
+{% endcomment %}
+<form method="post" action="{% url 'set_language' %}" class="flex items-center gap-1 text-small">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  {% get_current_language as current %}
+  {% for code, name in LANGUAGES %}
+    {% if code == current %}
+      <span class="rounded-ctl border border-ink px-2 py-1 font-medium text-ink" aria-current="true">{{ code|upper }}</span>
+    {% else %}
+      <button type="submit" name="language" value="{{ code }}" lang="{{ code }}"
+              class="rounded-ctl border border-transparent px-2 py-1 text-ink-soft hover:border-grid hover:text-ink"
+              title="{{ name }}">{{ code|upper }}</button>
+    {% endif %}
+  {% endfor %}
+</form>

@@ -1,7 +1,7 @@
-from django.test import TestCase
 from django.urls import reverse
 
 from core.models import Direction, FaqItem, Lead, SiteSettings
+from core.tests.base import TestCase
 from core.tests.factories import make_tutor
 
 

@@ -8,6 +8,7 @@ import logging
 from datetime import timedelta
 from zoneinfo import available_timezones
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import get_random_string
@@ -158,3 +159,24 @@ def purge_login_attempts(older_than):
         created_at__lt=timezone.now() - older_than
     ).delete()
     return deleted
+
+
+# --- Язык интерфейса --------------------------------------------------------
+
+
+def is_supported_language(language):
+    return any(code == language for code, _name in settings.LANGUAGES)
+
+
+def set_language(user, language):
+    """Запомнить выбранный язык в профиле.
+
+    Единственное место, где меняется User.language: и переключатель в шапке,
+    и поле в профиле зовут эту функцию. Возвращает True, если язык записан.
+    """
+    if not is_supported_language(language):
+        return False
+    if user.language != language:
+        user.language = language
+        user.save(update_fields=["language"])
+    return True

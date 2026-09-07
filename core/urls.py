@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.index, name="index"),
     path("zayavka/", views.lead_create, name="lead_create"),
     path("privacy/", views.privacy, name="privacy"),
+    path("language/", views.set_language, name="set_language"),
     # Вход и пароль
     path("login/", views.LoginView.as_view(), name="login"),
     path("logout/", views.LogoutView.as_view(), name="logout"),

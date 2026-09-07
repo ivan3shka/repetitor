@@ -1,8 +1,8 @@
-from django.test import TestCase
 from django.urls import reverse
 
 from core.choices import ContactType, Language, PreferredMode
 from core.models import Direction, FaqItem, Lead, Review, SiteSettings
+from core.tests.base import TestCase
 from core.tests.factories import make_student
 
 
@@ -80,9 +80,12 @@ class LandingPageTests(TestCase):
         response = self.client.get("/ru/")
         self.assertNotContains(response, 'id="lead-form"')
 
-    def test_language_switcher_points_to_the_other_language(self):
+    def test_language_switcher_offers_the_other_language(self):
+        """Переключатель — форма: у гостя выбор уходит в куку, у своего в профиль."""
         response = self.client.get("/ru/")
-        self.assertContains(response, 'href="/es/"')
+        self.assertContains(response, 'action="/ru/language/"')
+        self.assertContains(response, 'name="language" value="es"')
+        self.assertContains(response, 'name="next" value="/ru/"')
 
 
 class PrivacyPageTests(TestCase):
@@ -177,7 +180,18 @@ class TemplateHygieneTests(TestCase):
     """Многострочный {# … #} в Django не работает и утекает в HTML как текст."""
 
     def test_no_template_comments_leak_into_the_page(self):
-        for url in ["/ru/", "/es/", "/ru/privacy/", "/es/privacy/"]:
+        for url in ["/ru/", "/es/", "/ru/privacy/", "/es/privacy/", "/ru/login/"]:
+            with self.subTest(url=url):
+                body = self.client.get(url).content.decode()
+                self.assertNotIn("{#", body)
+                self.assertNotIn("{%", body)
+
+    def test_cabinet_pages_are_clean_too(self):
+        """Кабинет проверяем отдельно: он под логином и в список выше не попадал."""
+        from core.tests.factories import make_student
+
+        self.client.force_login(make_student())
+        for url in ["/ru/cabinet/", "/ru/cabinet/profile/", "/ru/password/change/"]:
             with self.subTest(url=url):
                 body = self.client.get(url).content.decode()
                 self.assertNotIn("{#", body)

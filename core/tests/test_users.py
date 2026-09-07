@@ -2,11 +2,11 @@ from datetime import timedelta
 
 from django.contrib.auth import authenticate, get_user_model
 from django.db.utils import IntegrityError
-from django.test import TestCase
 from django.utils import timezone
 
 from core.choices import Role
 from core.models import StudentProfile, TelegramLinkCode
+from core.tests.base import TestCase
 from core.tests.factories import PASSWORD, make_student, make_tutor
 
 User = get_user_model()

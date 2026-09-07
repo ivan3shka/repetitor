@@ -148,10 +148,11 @@ class ProfileForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["full_name", "language", "timezone"]
+        # Языка здесь нет намеренно: он меняется тем же переключателем, что
+        # в шапке. Два разных способа выбрать язык неизбежно разъезжаются.
+        fields = ["full_name", "timezone"]
         widgets = {
             "full_name": forms.TextInput(attrs={"class": INPUT_CLASSES}),
-            "language": forms.Select(attrs={"class": INPUT_CLASSES}),
         }
 
     def __init__(self, *args, **kwargs):

@@ -1,10 +1,10 @@
 from datetime import timedelta
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
 from django.utils import timezone
 
 from core.models import Attachment, Homework, Message, Thread
+from core.tests.base import TestCase
 from core.tests.factories import make_lesson, make_student, make_tutor
 
 

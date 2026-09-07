@@ -3,11 +3,11 @@ from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.utils import IntegrityError
-from django.test import TestCase
 from django.utils import timezone
 
 from core.choices import Duration, LessonStatus, RequestKind
 from core.models import Lesson, RescheduleRequest
+from core.tests.base import TestCase
 from core.tests.factories import make_lesson, make_series, make_student
 
 

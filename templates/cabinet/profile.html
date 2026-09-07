@@ -34,6 +34,12 @@
   </form>
 
   <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <p class="font-head text-lead font-semibold text-ink">{% translate "Язык" %}</p>
+    <p class="mt-1 text-small text-ink-soft">{% translate "Тот же переключатель, что в шапке. Выбор запоминается в профиле — на этом языке пишет и бот." %}</p>
+    <div class="mt-3">{% include "partials/language_switcher.html" %}</div>
+  </div>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
     <p class="font-head text-lead font-semibold text-ink">{% translate "Пароль" %}</p>
     <p class="mt-1 text-small text-ink-soft">{% translate "Меняется отдельно, чтобы не сохранить его случайно вместе с именем." %}</p>
     <a href="{% url 'password_change' %}" class="mt-3 inline-block rounded-ctl border border-grid px-4 py-2 text-small text-ink hover:border-ink">

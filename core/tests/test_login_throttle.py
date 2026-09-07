@@ -4,13 +4,14 @@ from datetime import timedelta
 from io import StringIO
 
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from core import services
 from core.ip import client_ip
 from core.models import LoginAttempt
+from core.tests.base import TestCase
 from core.tests.factories import PASSWORD, make_student
 
 MY_IP = "203.0.113.10"

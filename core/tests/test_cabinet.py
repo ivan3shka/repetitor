@@ -1,10 +1,11 @@
 """Кабинет: пускаем только своих и только к своему. §13 ТЗ."""
 
-from django.test import TestCase, override_settings
+from django.test import override_settings
 from django.urls import reverse
 
 from core.access import own_object_or_404
 from core.models import Lesson
+from core.tests.base import TestCase
 from core.tests.factories import make_lesson, make_student
 
 CABINET_PAGES = ["cabinet", "profile"]
@@ -49,27 +50,28 @@ class CabinetPagesTests(TestCase):
         self.assertContains(response, "Анна Соколова")
         self.assertNotContains(response, "Борис Петров")
 
-    def test_profile_saves_name_language_and_timezone(self):
+    def test_profile_saves_name_and_timezone(self):
         response = self.client.post(
             reverse("profile"),
-            {
-                "full_name": "Анна С.",
-                "language": "es",
-                "timezone": "America/Argentina/Buenos_Aires",
-            },
+            {"full_name": "Анна С.", "timezone": "America/Argentina/Buenos_Aires"},
         )
         self.assertEqual(response.status_code, 302)
         self.student.refresh_from_db()
         self.assertEqual(self.student.full_name, "Анна С.")
-        self.assertEqual(self.student.language, "es")
         self.assertEqual(self.student.timezone, "America/Argentina/Buenos_Aires")
+
+    def test_profile_shows_the_same_language_switcher(self):
+        """Язык на странице профиля — не второй список, а тот же переключатель."""
+        response = self.client.get(reverse("profile"))
+        self.assertContains(response, reverse("set_language"))
+        self.assertNotContains(response, 'name="language" id="id_language"')
 
     def test_profile_edits_only_its_owner(self):
         """Форма профиля работает от request.user, чужой pk подсунуть некуда."""
         other = make_student(email="boris@test.local", full_name="Борис Петров")
         self.client.post(
             reverse("profile"),
-            {"full_name": "Взломал", "language": "ru", "timezone": "UTC", "pk": other.pk},
+            {"full_name": "Взломал", "timezone": "UTC", "pk": other.pk},
         )
         other.refresh_from_db()
         self.assertEqual(other.full_name, "Борис Петров")

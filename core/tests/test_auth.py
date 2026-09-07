@@ -1,10 +1,10 @@
 """Вход, выход, смена пароля и принудительная смена. §13 ТЗ."""
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
 from django.urls import reverse
 
 from core import services
+from core.tests.base import TestCase
 from core.tests.factories import PASSWORD, make_student, make_tutor
 
 User = get_user_model()

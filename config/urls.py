@@ -4,10 +4,11 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
-# Вне языковых префиксов: админка и переключатель языка.
+# Вне языковых префиксов только админка. Переключатель языка у нас свой,
+# он живёт в core.urls: стандартный django.conf.urls.i18n умеет менять лишь
+# куку и не знает про поле языка в профиле.
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("i18n/", include("django.conf.urls.i18n")),
 ]
 
 # Публичные страницы живут под /ru/ и /es/.

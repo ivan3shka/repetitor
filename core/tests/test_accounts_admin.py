@@ -4,10 +4,10 @@ import re
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
 from django.urls import reverse
 
 from core.choices import Role
+from core.tests.base import TestCase
 from core.tests.factories import make_student, make_tutor
 
 User = get_user_model()

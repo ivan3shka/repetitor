@@ -5,6 +5,7 @@
 
 from core.views.auth import LoginView, LogoutView, PasswordChangeView
 from core.views.cabinet import CabinetHomeView, ProfileView, detect_timezone
+from core.views.language import set_language
 from core.views.landing import index, lead_create, privacy
 
 __all__ = [
@@ -17,4 +18,5 @@ __all__ = [
     "index",
     "lead_create",
     "privacy",
+    "set_language",
 ]

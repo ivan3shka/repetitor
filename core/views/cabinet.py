@@ -10,7 +10,7 @@ from django.views.generic import TemplateView, UpdateView
 
 from core import services
 from core.forms import ProfileForm
-from core.views.language import redirect_in_user_language
+from core.views.language import apply_language
 
 
 class CabinetHomeView(LoginRequiredMixin, TemplateView):
@@ -33,7 +33,7 @@ class ProfileView(LoginRequiredMixin, UpdateView):
     def form_valid(self, form):
         response = super().form_valid(form)
         messages.success(self.request, _("Сохранено."))
-        return redirect_in_user_language(response, self.object)
+        return apply_language(response, self.object.language)
 
 
 @login_required

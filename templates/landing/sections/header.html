@@ -16,18 +16,7 @@
 
     <div class="ml-auto flex items-center gap-3 lg:ml-0">
 
-      {# Переключатель языка: тот же адрес, другой префикс #}
-      <div class="flex items-center gap-1 text-small">
-        {% get_current_language as current %}
-        {% for code, name in LANGUAGES %}
-          {% if code == current %}
-            <span class="rounded-ctl border border-ink px-2 py-1 font-medium text-ink">{{ code|upper }}</span>
-          {% else %}
-            {% switch_language_url code as target %}
-            <a href="{{ target }}" hreflang="{{ code }}" class="rounded-ctl border border-transparent px-2 py-1 text-ink-soft hover:border-grid hover:text-ink">{{ code|upper }}</a>
-          {% endif %}
-        {% endfor %}
-      </div>
+      {% include "partials/language_switcher.html" %}
 
       {% if settings.whatsapp_number %}
         <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener"
