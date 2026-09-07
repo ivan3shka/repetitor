@@ -5,12 +5,14 @@
 3. student  — кнопки меню: они работают всегда и отменяют начатый шаг;
 4. review   — шаги отзыва, пока он не дописан;
 5. link     — всё от непривязанного чата: это попытка прислать код;
-6. feedback — всё остальное от ученика уходит в ленту.
+6. feedback — работа и вопрос от ученика уходят в ленту;
+7. fallback — всё, что не разобрали: бот переспрашивает, а не молчит.
 
-feedback стоит последним не случайно: он ловит любое сообщение, и всё, что
-должно иметь свой смысл, обязано разобраться раньше.
+Порядок и есть приоритет: чем важнее смысл сообщения, тем раньше роутер.
+fallback стоит последним и ловит остаток.
 """
 
+from bot.handlers.fallback import router as fallback_router
 from bot.handlers.feedback import router as feedback_router
 from bot.handlers.review import router as review_router
 from bot.handlers.start import link_router, router as start_router
@@ -24,6 +26,7 @@ ROUTERS = [
     review_router,
     link_router,
     feedback_router,
+    fallback_router,
 ]
 
 __all__ = ["ROUTERS"]

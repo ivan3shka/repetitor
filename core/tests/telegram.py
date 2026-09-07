@@ -20,6 +20,7 @@ from aiogram.types import (
     Document,
     Message,
     PhotoSize,
+    Sticker,
     Update,
     User as TelegramUser,
     Video,
@@ -102,6 +103,18 @@ def make_document(file_id="doc-1", file_name="task.pdf", mime_type="application/
     )
 
 
+def make_sticker(file_id="sticker-1"):
+    return Sticker(
+        file_id=file_id,
+        file_unique_id=file_id,
+        type="regular",
+        width=512,
+        height=512,
+        is_animated=False,
+        is_video=False,
+    )
+
+
 def make_video(file_id="video-1"):
     return Video(
         file_id=file_id,
@@ -119,6 +132,7 @@ def make_message(
     photo=None,
     document=None,
     video=None,
+    sticker=None,
     caption=None,
     media_group_id=None,
     reply_to_message=None,
@@ -136,6 +150,7 @@ def make_message(
         photo=[photo] if photo else None,
         document=document,
         video=video,
+        sticker=sticker,
         media_group_id=media_group_id,
         reply_to_message=reply_to_message,
     )

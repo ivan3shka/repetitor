@@ -1,6 +1,7 @@
 """Отправить работу или вопрос. Всё уходит в ту же ленту, что и на сайте. §9 ТЗ."""
 
 from aiogram import F, Router
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
@@ -18,15 +19,29 @@ router.message.middleware(AlbumMiddleware())
 # Сколько домашек предлагаем в кнопках. Больше — и список не помещается.
 CHOICE_LIMIT = 5
 
+# Вложение любого вида. Файл и фотография уходят в ленту всегда: с ними
+# понятно, что человек прислал работу. Остальное не примем, но скажем об этом.
+MEDIA = F.photo | F.document | F.video | F.voice | F.audio | F.video_note | F.animation
+
+
+class Sending(StatesGroup):
+    """Ученик нажал «Отправить работу или вопрос» и мы ждём, что он пришлёт.
+
+    Без этого состояния бот не отличает «вот моя работа» от «а когда урок?» —
+    и молча кладёт в ленту любую случайную фразу.
+    """
+
+    waiting = State()
+
 
 @router.message(MenuButton(menu.SEND))
 async def ask(message, user, state):
     """Спросить, к чему отнести отправку: к домашке или это просто вопрос."""
-    await state.clear()
+    await state.set_state(Sending.waiting)
     options = await queries.homework_options(user)
     if not options:
         await message.answer(
-            gettext("Пришлите фото, файл или текст — всё уйдёт репетитору в ленту.")
+            gettext("Пришлите фото, файл или текст — всё уйдёт репетитору.")
         )
         return
 
@@ -47,6 +62,7 @@ async def ask(message, user, state):
 async def pick(callback, state):
     """Запомнить выбор до следующего сообщения."""
     value = callback.data.split(":", 1)[1]
+    await state.set_state(Sending.waiting)
     if value == "none":
         await state.update_data(homework_id=None)
         answer = gettext("Пришлите фото, файл или текст — всё уйдёт репетитору.")
@@ -59,13 +75,14 @@ async def pick(callback, state):
     await callback.answer()
 
 
-@router.message()
+@router.message(Sending.waiting)
+@router.message(MEDIA)
 async def receive(message, user, state, album, bot):
-    """Всё, что не разобрали раньше, — сообщение в ленту."""
-    if (message.text or "").startswith("/"):
-        await message.answer(gettext("Такой команды нет. Пользуйтесь кнопками внизу."))
-        return
+    """Сообщение в ленту: либо ученик сам нажал «отправить», либо прислал файл.
 
+    Всё остальное сюда не попадает и достаётся общему хендлеру, который
+    переспрашивает: случайная фраза не должна молча уйти репетитору.
+    """
     downloaded = await attachments.download(bot, album)
     text = attachments.texts_of(album)
     if not text and not downloaded.files:
@@ -87,9 +104,9 @@ async def receive(message, user, state, album, bot):
         await message.answer("\n".join(str(item) for item in error.messages))
         return
 
-    # Привязка к домашке действует на одну отправку — дальше это снова
-    # обычный вопрос, иначе к домашке прилипнет вся будущая переписка.
-    await state.update_data(homework_id=None)
+    # Отправили — и ждать от человека больше нечего. Следующая фраза снова
+    # будет вопросом «что с этим делать?», а не молча уедет репетитору.
+    await state.clear()
 
     lines = [gettext("Отправлено репетитору.")]
     if posted.files:

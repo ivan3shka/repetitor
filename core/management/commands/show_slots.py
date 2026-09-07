@@ -20,8 +20,8 @@ from django.utils import timezone as django_timezone, translation
 from django.utils.formats import date_format
 
 from core import services
-from core.choices import ExceptionType, Role
-from core.models import Availability, AvailabilityException, User
+from core.choices import ExceptionType
+from core.models import Availability, AvailabilityException
 
 # Ширина колонки с временем ученика, чтобы столбцы не разъезжались.
 TIME_COLUMN = 15
@@ -163,7 +163,7 @@ class Command(BaseCommand):
     # --- мелочи --------------------------------------------------------------
 
     def _students(self, emails):
-        students = User.objects.filter(role=Role.STUDENT, is_archived=False)
+        students = services.active_students()
         if emails:
             students = students.filter(email__in=emails)
             missing = set(emails) - set(students.values_list("email", flat=True))

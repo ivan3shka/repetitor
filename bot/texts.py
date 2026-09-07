@@ -72,3 +72,63 @@ def files_added(count):
 def homework_label(item):
     """Как домашка называется в кнопке выбора."""
     return gettext("Домашка до %(due)s") % {"due": day(item.due_at_utc)}
+
+
+# --- Что видит репетитор -----------------------------------------------------
+
+# Сколько букв последнего сообщения показываем в списке непрочитанных.
+PREVIEW = 200
+
+
+def unread_card(item):
+    """Одна лента, ждущая ответа. С пометкой «#42» — на неё и отвечают реплаем."""
+    lines = [f"{item.student.full_name} · #{item.student.pk}"]
+    lines.append(
+        ngettext("%(count)d новое сообщение", "%(count)d новых сообщений", item.count)
+        % {"count": item.count}
+    )
+    if item.last is not None:
+        preview = (item.last.text or "").strip()[:PREVIEW]
+        lines.append(preview if preview else gettext("(файл)"))
+    lines += ["", gettext("Ответьте на это сообщение, чтобы написать ученику.")]
+    return "\n".join(lines)
+
+
+def no_unread():
+    return gettext("Непрочитанных нет — всем ответили.")
+
+
+def tutor_days(days):
+    """Расписание репетитора на ближайшие дни, по дням."""
+    blocks = []
+    for number, day in enumerate(days):
+        if number == 0:
+            title = gettext("Сегодня")
+        elif number == 1:
+            title = gettext("Завтра")
+        else:
+            title = date_format(day.date, "l")
+        lines = [f"{title}, {date_format(day.date, DAY)}:"]
+        if not day.lessons:
+            lines.append(gettext("  уроков нет"))
+        for lesson in day.lessons:
+            lines.append(
+                f"  {date_format(localtime(lesson.starts_at_utc), 'H:i')} — "
+                f"{lesson.student.full_name}"
+            )
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def students(rows):
+    """Список учеников: имя и ближайший урок. rows: [(имя, урок или None)]."""
+    if not rows:
+        return gettext("Учеников пока нет.")
+
+    lines = [gettext("Ученики:"), ""]
+    for name, lesson in rows:
+        if lesson is None:
+            lines.append(gettext("• %(name)s — уроков не запланировано") % {"name": name})
+        else:
+            lines.append(f"• {name} — {when(lesson.starts_at_utc)}")
+    return "\n".join(lines)

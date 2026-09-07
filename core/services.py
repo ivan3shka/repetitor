@@ -705,6 +705,51 @@ def get_free_slots(
 # --- Расписание глазами ученика. §7 ТЗ ---------------------------------------
 
 
+def active_students():
+    """Ученики, с которыми занимаемся сейчас. Архивные не в счёт."""
+    return User.objects.filter(role=Role.STUDENT, is_archived=False).order_by(
+        "full_name"
+    )
+
+
+@dataclass(frozen=True)
+class TutorDay:
+    """Один день репетитора: дата в его календаре и уроки всех учеников."""
+
+    date: date
+    lessons: list
+
+
+def tutor_schedule(days=2, now=None):
+    """Уроки репетитора на ближайшие дни, разложенные по его календарю.
+
+    День считается по поясу репетитора, а не по UTC: иначе вечерний урок
+    уезжает во «вчера» или «завтра» — смотря куда смотреть (§15 ТЗ).
+    Показываем день целиком, включая уже прошедшие уроки: репетитору полезно
+    видеть, что было с утра.
+    """
+    now = now or timezone.now()
+    tz_name = tutor_timezone()
+    today = now.astimezone(ZoneInfo(tz_name)).date()
+
+    schedule = []
+    for offset in range(days):
+        day = today + timedelta(days=offset)
+        starts = local_to_utc(day, time(0, 0), tz_name)
+        ends = local_to_utc(day + timedelta(days=1), time(0, 0), tz_name)
+        lessons = list(
+            Lesson.objects.filter(
+                status=LessonStatus.PLANNED,
+                starts_at_utc__gte=starts,
+                starts_at_utc__lt=ends,
+            )
+            .select_related("student")
+            .order_by("starts_at_utc")
+        )
+        schedule.append(TutorDay(date=day, lessons=lessons))
+    return schedule
+
+
 @dataclass(frozen=True)
 class ScheduleWeek:
     """Одна неделя списка: её понедельник в календаре ученика и уроки."""
@@ -929,6 +974,36 @@ def unread_for_student(student):
     """Сколько непрочитанных ответов ждёт ученика. Для плашки на главной."""
     thread = Thread.objects.filter(student=student).first()
     return thread.unread_for_student if thread else 0
+
+
+@dataclass(frozen=True)
+class UnreadThread:
+    """Лента, в которой ждут ответа репетитора."""
+
+    student: object
+    count: int
+    last: object
+
+
+def unread_threads(limit=10):
+    """Кому репетитор ещё не ответил: кто, сколько сообщений и о чём последнее.
+
+    Свежие сверху. Больше десяти лент в очереди — это уже не список, а повод
+    сесть и разобрать всё разом, поэтому длину ограничиваем.
+    """
+    threads = (
+        Thread.objects.filter(unread_for_tutor__gt=0)
+        .select_related("student")
+        .order_by("-last_message_at")[:limit]
+    )
+    return [
+        UnreadThread(
+            student=thread.student,
+            count=thread.unread_for_tutor,
+            last=thread.messages.order_by("created_at").last(),
+        )
+        for thread in threads
+    ]
 
 
 # --- Домашние задания. §7 ТЗ -------------------------------------------------

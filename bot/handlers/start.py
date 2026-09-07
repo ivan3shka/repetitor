@@ -1,13 +1,14 @@
-"""/start и привязка чата к аккаунту по коду из кабинета. §9 ТЗ."""
+"""/start, /menu и привязка чата к аккаунту по коду из кабинета. §9 ТЗ."""
 
-from aiogram import Router
-from aiogram.filters import CommandStart
+from aiogram import F, Router
+from aiogram.filters import Command, CommandStart
 from aiogram.types import ReplyKeyboardRemove
 from django.utils.translation import gettext
 
 from bot import menu, queries
-from bot.filters import NotLinked
 from bot.context import user_context
+from bot.filters import Linked, MenuButton, NotLinked
+from core import services
 from core.services import TelegramLinkError
 
 router = Router(name="start")
@@ -17,6 +18,27 @@ link_router = Router(name="link")
 link_router.message.filter(NotLinked())
 
 
+def ask_for_code():
+    """Что сказать тому, кого мы не знаем. Всегда одно и то же — так понятнее."""
+    return gettext(
+        "Я вас пока не знаю.\n\n"
+        "Откройте кабинет → Профиль → «Подключить Telegram» и пришлите мне код. "
+        "Он живёт 15 минут."
+    )
+
+
+def menu_text(user):
+    """Короткая подсказка над клавиатурой."""
+    if user.is_tutor:
+        return gettext("Что показать?")
+    return gettext("Что дальше?")
+
+
+async def show_menu_to(message, user):
+    with user_context(user):
+        await message.answer(menu_text(user), reply_markup=menu.for_user(user))
+
+
 async def greet(message, user):
     """Поздороваться так, как этому человеку положено по роли."""
     with user_context(user):
@@ -24,16 +46,15 @@ async def greet(message, user):
             text = gettext(
                 "Здравствуйте! Это бот кабинета.\n\n"
                 "Сюда придут работы и вопросы учеников. Чтобы ответить, "
-                "ответьте реплаем на сообщение о письме ученика."
+                "нажмите на сообщение ученика и выберите «Ответить»."
             )
-            await message.answer(text, reply_markup=ReplyKeyboardRemove())
-            return
-
-        text = gettext(
-            "Здравствуйте, %(name)s! Всё на месте.\n\n"
-            "Здесь расписание, домашка и связь с репетитором."
-        ) % {"name": user.get_short_name()}
-        await message.answer(text, reply_markup=menu.main_menu())
+        else:
+            text = gettext(
+                "Здравствуйте, %(name)s! Всё на месте.\n\n"
+                "Здесь расписание, домашка и связь с репетитором. "
+                "Если запутались — нажмите «Меню»."
+            ) % {"name": user.get_short_name()}
+        await message.answer(text, reply_markup=menu.for_user(user))
 
 
 @router.message(CommandStart())
@@ -41,25 +62,50 @@ async def start(message, user, state):
     """Привязан — меню, не привязан — просим код из кабинета."""
     await state.clear()
     if user is None:
-        await message.answer(
-            gettext(
-                "Здравствуйте! Чтобы я узнал вас, пришлите код из кабинета.\n\n"
-                "Кабинет → Профиль → «Подключить Telegram». Код живёт 15 минут."
-            ),
-            reply_markup=ReplyKeyboardRemove(),
-        )
+        await message.answer(ask_for_code(), reply_markup=ReplyKeyboardRemove())
         return
     await greet(message, user)
 
 
+@router.message(Command("menu"), Linked())
+@router.message(MenuButton(menu.MENU), Linked())
+async def show_menu(message, user, state):
+    """Выход из любого тупика: работает в любом состоянии и у любой роли.
+
+    Начатый шаг (отзыв, отправка работы) при этом отменяется — человек
+    попросил меню, значит, передумал.
+    """
+    await state.clear()
+    await show_menu_to(message, user)
+
+
+@router.message(F.text.startswith("/"), Linked())
+async def unknown_command(message, user, state):
+    """Команда, которой нет. Отвечаем меню, а не молчанием.
+
+    Стоит после /start и /menu, поэтому забирает только остальные команды.
+    """
+    await state.clear()
+    await message.answer(gettext("Такой команды нет. Вот что я умею:"))
+    await show_menu_to(message, user)
+
+
+def _looks_like_code(text):
+    """Похоже на код привязки, а не на обычное сообщение.
+
+    Нужно только чтобы выбрать текст ответа: на «привет» отвечать «код не
+    подошёл» — значит запутать человека ещё сильнее.
+    """
+    text = text.strip()
+    return len(text) == services.TELEGRAM_CODE_LENGTH and text.isalnum()
+
+
 @link_router.message()
 async def try_link(message, state):
-    """Любое сообщение от непривязанного чата считаем кодом привязки."""
+    """Всё от непривязанного чата — это либо код, либо просьба о помощи."""
     await state.clear()
-    if not message.text:
-        await message.answer(
-            gettext("Сначала пришлите код из кабинета — он живёт 15 минут.")
-        )
+    if not message.text or not _looks_like_code(message.text):
+        await message.answer(ask_for_code(), reply_markup=ReplyKeyboardRemove())
         return
 
     telegram_user = message.from_user

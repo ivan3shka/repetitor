@@ -104,3 +104,30 @@ def create_review(student, rating, text, author_role, is_anonymous):
 # Репетитор целиком, а не только его telegram_id: уведомление ему пишется
 # на его языке, и язык берётся из того же профиля.
 get_tutor = sync_to_async(services.get_tutor)
+
+
+# --- Что показываем репетитору ----------------------------------------------
+
+
+@sync_to_async
+def unread_cards():
+    """Ленты, ждущие ответа: каждая — отдельным сообщением, чтобы на неё
+    можно было ответить реплаем."""
+    return [texts.unread_card(item) for item in services.unread_threads()]
+
+
+@sync_to_async
+def tutor_schedule_text():
+    """Уроки репетитора на сегодня и завтра, в его поясе."""
+    return texts.tutor_days(services.tutor_schedule())
+
+
+@sync_to_async
+def students_text():
+    """Ученики и ближайший урок каждого."""
+    return texts.students(
+        [
+            (student.full_name, services.next_lesson(student))
+            for student in services.active_students()
+        ]
+    )

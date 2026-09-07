@@ -10,6 +10,7 @@ import asyncio
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from aiogram.methods import SendMessage
 from asgiref.sync import async_to_sync
 from django.utils import timezone, translation
 from django.utils.formats import date_format
@@ -33,6 +34,7 @@ from core.tests.telegram import (
     make_document,
     make_message,
     make_photo,
+    make_sticker,
     make_video,
     message_update,
     shared_dispatcher,
@@ -144,10 +146,28 @@ class BotTestCase(MediaTestCase):
 
         return async_to_sync(run)()
 
-    def press(self, source):
-        """Нажать кнопку меню — по её подписи на языке пользователя."""
-        with translation.override(self.student.language):
-            return self.feed(message_update(text=menu.label(source)))
+    def press(self, source, telegram_id=STUDENT_CHAT):
+        """Нажать кнопку меню — по её подписи."""
+        with translation.override(Language.RU):
+            return self.feed(
+                message_update(
+                    text=menu.label(source),
+                    telegram_id=telegram_id,
+                    chat_id=telegram_id,
+                )
+            )
+
+    def press_as_tutor(self, source):
+        return self.press(source, telegram_id=TUTOR_CHAT)
+
+    def send_to_feed(self, **kwargs):
+        """Нажать «Отправить работу или вопрос» и прислать сообщение.
+
+        Просто написать текст теперь мало: бот переспрашивает, вопрос это
+        или случайная фраза.
+        """
+        self.press(menu.SEND)
+        return self.feed(message_update(**kwargs))
 
 
 class ContextMiddlewareTests(BotTestCase):
@@ -199,7 +219,7 @@ class LinkFlowTests(BotTestCase):
 
     def test_unknown_chat_is_asked_for_the_code(self):
         self.feed(message_update(text="/start", telegram_id=999, chat_id=999))
-        self.assertIn("код из кабинета", self.bot.last_text)
+        self.assertIn("Подключить Telegram", self.bot.last_text)
 
     def test_wrong_code_is_refused(self):
         self.feed(message_update(text="XXXXXX", telegram_id=999, chat_id=999))
@@ -256,8 +276,6 @@ class MenuTests(BotTestCase):
         self.assertIn("Пока ничего не задано", self.bot.last_text)
 
     def test_cabinet_button_leads_to_the_site(self):
-        from aiogram.methods import SendMessage
-
         self.press(menu.CABINET)
         sent = [call for call in self.bot.calls if isinstance(call, SendMessage)][-1]
         button = sent.reply_markup.inline_keyboard[0][0]
@@ -268,7 +286,7 @@ class FeedbackTests(BotTestCase):
     """Всё, что прислали боту, попадает в ту же ленту, что и на сайте."""
 
     def test_text_lands_in_the_thread(self):
-        self.feed(message_update(text="Не понимаю задачу 9"))
+        self.send_to_feed(text="Не понимаю задачу 9")
 
         message = Message.objects.get()
         self.assertEqual(message.author, self.student)
@@ -333,7 +351,8 @@ class FeedbackTests(BotTestCase):
         self.press(menu.SEND)
         self.feed(callback_update(f"send:{homework.pk}"))
         self.feed(message_update(photo=make_photo(), caption="Готово"))
-        self.feed(message_update(text="а это уже вопрос"))
+
+        self.send_to_feed(text="а это уже вопрос")
 
         last = Message.objects.order_by("created_at").last()
         self.assertIsNone(last.homework)
@@ -354,14 +373,14 @@ class FeedbackTests(BotTestCase):
     def test_unknown_command_does_not_become_a_message(self):
         self.feed(message_update(text="/tomorrow"))
         self.assertEqual(Message.objects.count(), 0)
-        self.assertIn("Такой команды нет", self.bot.last_text)
+        self.assertIn("Такой команды нет", " ".join(self.bot.texts))
 
 
 class TutorReplyTests(BotTestCase):
     """Репетитор отвечает ученику реплаем прямо в чате. §9 ТЗ."""
 
     def test_tutor_is_notified_with_a_mark(self):
-        self.feed(message_update(text="Не понимаю задачу 9"))
+        self.send_to_feed(text="Не понимаю задачу 9")
 
         to_tutor = self.bot.texts_to(TUTOR_CHAT)
         self.assertTrue(to_tutor)
@@ -397,7 +416,7 @@ class TutorReplyTests(BotTestCase):
         )
 
         self.assertEqual(Message.objects.count(), 0)
-        self.assertIn("реплаем", self.bot.last_text)
+        self.assertIn("#42", self.bot.last_text)
 
 
 class ReviewTests(BotTestCase):
@@ -426,5 +445,200 @@ class ReviewTests(BotTestCase):
         self.feed(message_update(text="а когда следующий урок?"))
 
         self.assertEqual(Review.objects.count(), 0)
-        # Текст ушёл в ленту, а не в недописанный отзыв.
-        self.assertEqual(Message.objects.get().text, "а когда следующий урок?")
+        # Текст не стал ни отзывом, ни молчанием: бот переспросил.
+        self.assertIn("Отправить это репетитору?", self.bot.last_text)
+
+
+class LostMessageTests(BotTestCase):
+    """Бот не молчит никогда: на непонятное он переспрашивает."""
+
+    def test_stray_text_is_not_sent_silently(self):
+        self.feed(message_update(text="а когда каникулы"))
+
+        self.assertEqual(Message.objects.count(), 0, "случайная фраза не уходит в ленту")
+        self.assertIn("Отправить это репетитору?", self.bot.last_text)
+
+    def test_stray_text_offers_buttons(self):
+        self.feed(message_update(text="а когда каникулы"))
+
+        sent = [call for call in self.bot.calls if isinstance(call, SendMessage)][-1]
+        data = [
+            button.callback_data
+            for row in sent.reply_markup.inline_keyboard
+            for button in row
+        ]
+        self.assertEqual(data, ["ask:send", "ask:schedule", "ask:menu"])
+
+    def test_yes_sends_what_was_typed(self):
+        """Переспросили — но переписывать вопрос заново не надо."""
+        self.feed(message_update(text="а когда каникулы"))
+        self.feed(callback_update("ask:send"))
+
+        message = Message.objects.get()
+        self.assertEqual(message.text, "а когда каникулы")
+        self.assertEqual(message.author, self.student)
+        self.assertTrue(self.bot.texts_to(TUTOR_CHAT), "репетитор узнал о вопросе")
+
+    def test_schedule_button_shows_the_schedule(self):
+        self.feed(message_update(text="а когда каникулы"))
+        self.feed(callback_update("ask:schedule"))
+
+        self.assertIn("Ближайших уроков пока нет", self.bot.last_text)
+
+    def test_menu_button_shows_the_menu(self):
+        self.feed(message_update(text="а когда каникулы"))
+        self.feed(callback_update("ask:menu"))
+
+        sent = [call for call in self.bot.calls if isinstance(call, SendMessage)][-1]
+        labels = [
+            button.text for row in sent.reply_markup.keyboard for button in row
+        ]
+        self.assertIn("Домашка", labels)
+
+    def test_sticker_gets_an_answer_too(self):
+        self.feed(message_update(sticker=make_sticker()))
+
+        self.assertEqual(Message.objects.count(), 0)
+        self.assertIn("Не понял", self.bot.last_text)
+
+    def test_tutor_is_reminded_how_to_answer(self):
+        self.feed(
+            message_update(text="ага", telegram_id=TUTOR_CHAT, chat_id=TUTOR_CHAT)
+        )
+
+        self.assertIn("«Ответить»", self.bot.last_text)
+        self.assertEqual(Message.objects.count(), 0)
+
+    def test_stale_button_is_explained(self):
+        """Кнопка из старого сообщения после перезапуска бота."""
+        self.feed(callback_update("review:rate:5"))
+
+        self.assertIn("уже не работает", self.bot.last_text)
+
+    def test_stranger_is_reminded_about_the_code(self):
+        self.feed(message_update(text="привет, а это кто", telegram_id=999, chat_id=999))
+
+        self.assertIn("Подключить Telegram", self.bot.last_text)
+
+
+class MenuEverywhereTests(BotTestCase):
+    """/menu и кнопка «Меню» — выход из любого тупика. Любая роль, любой шаг."""
+
+    def test_command_breaks_out_of_the_review(self):
+        self.press(menu.REVIEW)
+        self.feed(callback_update("review:rate:4"))
+
+        self.feed(message_update(text="/menu"))
+        self.feed(message_update(text="Стало понятно"))
+
+        self.assertEqual(Review.objects.count(), 0, "отзыв отменён")
+        # Текст после выхода из отзыва — обычная фраза, о ней и переспросили.
+        self.assertIn("Отправить это репетитору?", self.bot.last_text)
+
+    def test_button_works_while_sending(self):
+        self.press(menu.SEND)
+        self.press(menu.MENU)
+        self.feed(message_update(text="просто мысли вслух"))
+
+        self.assertEqual(Message.objects.count(), 0)
+        self.assertIn("Отправить это репетитору?", self.bot.last_text)
+
+    def test_tutor_has_the_menu_too(self):
+        self.press_as_tutor(menu.MENU)
+
+        sent = [call for call in self.bot.calls if isinstance(call, SendMessage)][-1]
+        labels = [button.text for row in sent.reply_markup.keyboard for button in row]
+        self.assertIn("Непрочитанные", labels)
+        self.assertIn("Меню", labels)
+
+    def test_command_from_a_stranger_asks_for_the_code(self):
+        self.feed(message_update(text="/menu", telegram_id=999, chat_id=999))
+        self.assertIn("Подключить Telegram", self.bot.last_text)
+
+
+class TutorMenuTests(BotTestCase):
+    """Меню репетитора: непрочитанные, сегодня и завтра, ученики."""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor.timezone = "Europe/Madrid"
+        self.tutor.save()
+
+    def test_greeting_shows_the_tutor_keyboard(self):
+        self.feed(message_update(text="/start", telegram_id=TUTOR_CHAT, chat_id=TUTOR_CHAT))
+
+        sent = [call for call in self.bot.calls if isinstance(call, SendMessage)][-1]
+        labels = [button.text for row in sent.reply_markup.keyboard for button in row]
+        self.assertIn("Сегодня и завтра", labels)
+
+    def test_unread_lists_students_with_a_mark(self):
+        self.send_to_feed(text="Не понимаю задачу 9")
+        self.bot.calls.clear()
+
+        self.press_as_tutor(menu.UNREAD)
+
+        to_tutor = "\n".join(self.bot.texts_to(TUTOR_CHAT))
+        self.assertIn("Ждут ответа: 1", to_tutor)
+        self.assertIn(f"#{self.student.pk}", to_tutor)
+        self.assertIn("Не понимаю задачу 9", to_tutor)
+
+    def test_unread_is_empty_when_everything_is_answered(self):
+        self.press_as_tutor(menu.UNREAD)
+        self.assertIn("Непрочитанных нет", self.bot.last_text)
+
+    def test_unread_card_can_be_answered_by_reply(self):
+        """Список непрочитанных — рабочий: на карточку отвечают реплаем."""
+        self.send_to_feed(text="Не понимаю задачу 9")
+        self.press_as_tutor(menu.UNREAD)
+        card = self.bot.texts_to(TUTOR_CHAT)[-1]
+
+        self.feed(
+            message_update(
+                text="Смотри пример на странице 40",
+                telegram_id=TUTOR_CHAT,
+                chat_id=TUTOR_CHAT,
+                reply_to_message=make_message(text=card, chat_id=TUTOR_CHAT),
+            )
+        )
+
+        answer = Message.objects.order_by("created_at").last()
+        self.assertEqual(answer.author, self.tutor)
+        self.assertEqual(answer.thread.student, self.student)
+
+    def test_today_and_tomorrow_are_shown_in_the_tutor_timezone(self):
+        tutor_tz = ZoneInfo(self.tutor.timezone)
+        tomorrow = (timezone.now().astimezone(tutor_tz) + timedelta(days=1)).replace(
+            hour=12, minute=0, second=0, microsecond=0
+        )
+        make_lesson(self.student, starts_at_utc=tomorrow)
+
+        self.press_as_tutor(menu.TODAY)
+
+        text = self.bot.last_text
+        self.assertIn("Сегодня", text)
+        self.assertIn("Завтра", text)
+        self.assertIn("12:00", text)
+        self.assertIn("Анна Соколова", text)
+
+    def test_empty_day_says_so(self):
+        self.press_as_tutor(menu.TODAY)
+        self.assertIn("уроков нет", self.bot.last_text)
+
+    def test_students_list_shows_the_next_lesson(self):
+        starts_at = timezone.now() + timedelta(days=2)
+        make_lesson(self.student, starts_at_utc=starts_at)
+        make_student(email="diego@test.local", full_name="Диего Лопес")
+
+        self.press_as_tutor(menu.STUDENTS)
+
+        text = self.bot.last_text
+        self.assertIn("Анна Соколова", text)
+        self.assertIn("Диего Лопес", text)
+        self.assertIn("уроков не запланировано", text)
+
+    def test_archived_student_is_not_listed(self):
+        make_student(
+            email="gone@test.local", full_name="Ушедший Ученик", is_archived=True
+        )
+        self.press_as_tutor(menu.STUDENTS)
+        self.assertNotIn("Ушедший", self.bot.last_text)

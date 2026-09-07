@@ -1,19 +1,19 @@
-"""Репетитор в том же боте: ответ ученику реплаем прямо в чате. §9 ТЗ."""
+"""Репетитор в том же боте: меню и ответ ученику реплаем. §9 ТЗ."""
 
 from aiogram import F, Router
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import attachments, notify, queries, texts
+from bot import attachments, menu, notify, queries, texts
 from bot.albums import AlbumMiddleware
-from bot.filters import IsTutor, Linked
+from bot.filters import IsTutor, Linked, MenuButton
 
 router = Router(name="tutor")
-router.message.filter(Linked(), IsTutor, F.reply_to_message)
+router.message.filter(Linked(), IsTutor)
 router.message.middleware(AlbumMiddleware())
 
 
-@router.message()
+@router.message(F.reply_to_message)
 async def reply(message, user, album, bot):
     """Реплай на сообщение о письме ученика — это ответ в его ленту.
 
@@ -24,8 +24,10 @@ async def reply(message, user, album, bot):
     student_id = notify.student_id_from(message.reply_to_message)
     if student_id is None:
         await message.answer(
-            gettext("Ответьте реплаем на сообщение о письме ученика — тогда я пойму, "
-                    "кому писать.")
+            gettext(
+                "Не понял, кому это. Отвечайте на сообщение с пометкой вида «#42» — "
+                "их присылаю я, когда ученик пишет."
+            )
         )
         return
 
@@ -55,3 +57,32 @@ async def reply(message, user, album, bot):
     await notify.student_about_reply(
         bot, student, text=text, files=len(downloaded.files)
     )
+
+
+@router.message(MenuButton(menu.UNREAD))
+async def unread(message, state):
+    """Кто ждёт ответа. Каждая лента — отдельным сообщением, чтобы на неё
+    можно было ответить прямо здесь."""
+    await state.clear()
+    cards = await queries.unread_cards()
+    if not cards:
+        await message.answer(texts.no_unread())
+        return
+
+    await message.answer(
+        gettext("Ждут ответа: %(count)d") % {"count": len(cards)}
+    )
+    for card in cards:
+        await message.answer(card)
+
+
+@router.message(MenuButton(menu.TODAY))
+async def today(message, state):
+    await state.clear()
+    await message.answer(await queries.tutor_schedule_text())
+
+
+@router.message(MenuButton(menu.STUDENTS))
+async def students(message, state):
+    await state.clear()
+    await message.answer(await queries.students_text())
