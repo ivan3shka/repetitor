@@ -5,15 +5,35 @@
 """
 
 import logging
-from datetime import timedelta
-from zoneinfo import available_timezones
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from typing import NamedTuple
+from zoneinfo import ZoneInfo, available_timezones
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 
-from core.models import Lead, LoginAttempt
+from core.choices import (
+    AvailabilityMode,
+    Duration,
+    ExceptionType,
+    LessonStatus,
+    Mode,
+    RequestStatus,
+    Role,
+)
+from core.models import (
+    Availability,
+    AvailabilityException,
+    Lead,
+    Lesson,
+    LessonSeries,
+    LoginAttempt,
+    RescheduleRequest,
+    User,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -180,3 +200,403 @@ def set_language(user, language):
         user.language = language
         user.save(update_fields=["language"])
     return True
+
+
+# --- Расписание: генерация уроков и свободные слоты. §5 ТЗ -------------------
+
+# Правила, а не настройки: меняются вместе с ТЗ, а не в .env.
+SCHEDULE_HORIZON = timedelta(weeks=4)  # на сколько вперёд достраиваем уроки
+SLOT_STEP = timedelta(minutes=30)  # шаг нарезки свободных слотов
+MIN_LEAD_TIME = timedelta(hours=24)  # ближе этого срока записаться нельзя
+
+UTC = ZoneInfo("UTC")
+
+
+def get_tutor():
+    """Репетитор. Он в проекте один, но в базе это обычный пользователь."""
+    return User.objects.filter(role=Role.TUTOR).order_by("pk").first()
+
+
+def tutor_timezone():
+    """Пояс, в котором заданы окна доступности.
+
+    Своего поля пояса у Availability нет, и это не упущение: окно — это
+    «когда я готов работать», то есть время репетитора. У серии занятий,
+    наоборот, время местное для ученика — так и написано в модели. Два этих
+    времени путать нельзя, поэтому и там, и там перевод идёт через
+    local_to_utc с явно указанным поясом.
+    """
+    tutor = get_tutor()
+    return tutor.timezone if tutor else settings.TIME_ZONE
+
+
+def local_to_utc(day, time_local, tz_name):
+    """Дата плюс местное время — в момент по UTC.
+
+    Единственное место в проекте, где делается этот перевод: «17:00» без
+    указания, чьё оно, — источник самых неприятных багов в расписании (§15 ТЗ).
+    """
+    return datetime.combine(day, time_local, tzinfo=ZoneInfo(tz_name)).astimezone(UTC)
+
+
+def _days_between(date_from, date_to):
+    """Все даты диапазона, включая обе границы."""
+    day = date_from
+    while day <= date_to:
+        yield day
+        day += timedelta(days=1)
+
+
+# --- Генерация уроков по сериям ---------------------------------------------
+
+
+def _series_schedule(series, now, horizon, from_date=None):
+    """Каким расписание серии должно быть: {дата по серии: начало в UTC}.
+
+    Дата местная для ученика: он занимается во вторник вечером, даже если по
+    UTC это уже среда. Ключ именно такой, потому что уникальное ограничение
+    в базе стоит на паре (серия, дата).
+    """
+    student_tz = series.student.timezone
+    today = now.astimezone(ZoneInfo(student_tz)).date()
+
+    start = max(today, series.active_from)
+    if from_date is not None:
+        start = max(start, from_date)
+    end = today + horizon
+    if series.active_until is not None:
+        end = min(end, series.active_until)
+
+    # Выходные репетитора берём с запасом в сутки: при разнице поясов его дата
+    # и дата ученика могут не совпадать.
+    closed = _closed_dates(start - timedelta(days=1), end + timedelta(days=1))
+    tutor_tz = ZoneInfo(tutor_timezone())
+
+    schedule = {}
+    for day in _days_between(start, end):
+        if day.weekday() != series.weekday:
+            continue
+        starts_at = local_to_utc(day, series.time_local, student_tz)
+        if starts_at <= now:
+            continue  # задним числом уроки не выдумываем
+        # «Не работаю» — это выходной репетитора, поэтому сверяем с его датой.
+        if starts_at.astimezone(tutor_tz).date() in closed:
+            continue
+        schedule[day] = starts_at
+    return schedule
+
+
+def _closed_dates(date_from, date_to):
+    return set(
+        AvailabilityException.objects.filter(
+            type=ExceptionType.CLOSED, date__gte=date_from, date__lte=date_to
+        ).values_list("date", flat=True)
+    )
+
+
+def _create_missing_lessons(series, schedule):
+    """Создать уроки на даты серии, которых ещё нет. Возвращает количество."""
+    # Сверяемся по series_date, а не по времени начала. Именно поэтому
+    # отменённый или перенесённый урок не воскресает: день уже отработан,
+    # какой бы у урока ни стал статус и время.
+    existing = set(series.lessons.values_list("series_date", flat=True))
+    created = 0
+    for day, starts_at in sorted(schedule.items()):
+        if day in existing:
+            continue
+        # create() в цикле, а не bulk_create(): тот пишет в базу мимо save(),
+        # а вместе с ним и мимо проверки наивного времени. Уроков тут единицы.
+        Lesson.objects.create(
+            student=series.student,
+            series=series,
+            series_date=day,
+            starts_at_utc=starts_at,
+            duration_minutes=series.duration_minutes,
+            mode=series.mode,
+        )
+        created += 1
+    return created
+
+
+@transaction.atomic
+def extend_schedule(weeks=None, now=None):
+    """Достроить уроки по всем активным сериям на четыре недели вперёд.
+
+    Ночная задача, `manage.py extend_schedule`. Запускать можно сколько угодно
+    раз подряд: повторный запуск не создаёт ничего.
+    Возвращает количество созданных уроков.
+    """
+    now = now or timezone.now()
+    horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
+    created = 0
+    for series in LessonSeries.objects.filter(is_active=True).select_related("student"):
+        created += _create_missing_lessons(
+            series, _series_schedule(series, now, horizon)
+        )
+    return created
+
+
+class SeriesChange(NamedTuple):
+    """Что сделала пересборка серии."""
+
+    created: int
+    updated: int
+    deleted: int
+
+
+@transaction.atomic
+def apply_series_change(series, from_date=None, now=None, weeks=None):
+    """Пересобрать будущие уроки серии после её изменения.
+
+    Действует с `from_date` вперёд, по умолчанию — с сегодняшнего дня ученика.
+    Прошедшие уроки и всё, что не `planned` (проведённое, отменённое,
+    перенесённое вручную), не трогаются ни при каких условиях: это история.
+
+    Дата осталась в новом расписании — урок правится на месте, чтобы
+    привязанная к нему домашка никуда не делась. Даты больше нет — сменился
+    день недели, серию выключили, день закрыли исключением — строка удаляется.
+    """
+    now = now or timezone.now()
+    horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
+    if from_date is None:
+        from_date = now.astimezone(ZoneInfo(series.student.timezone)).date()
+
+    schedule = (
+        _series_schedule(series, now, horizon, from_date=from_date)
+        if series.is_active
+        else {}
+    )
+
+    updated = deleted = 0
+    # list() до цикла: внутри мы удаляем строки, а менять то, по чему идёшь, — плохо.
+    planned = list(
+        series.lessons.filter(
+            status=LessonStatus.PLANNED,
+            series_date__gte=from_date,
+            starts_at_utc__gt=now,
+        )
+    )
+    for lesson in planned:
+        starts_at = schedule.get(lesson.series_date)
+        if starts_at is None:
+            lesson.delete()
+            deleted += 1
+            continue
+        if (
+            lesson.starts_at_utc != starts_at
+            or lesson.duration_minutes != series.duration_minutes
+            or lesson.mode != series.mode
+        ):
+            lesson.starts_at_utc = starts_at
+            lesson.duration_minutes = series.duration_minutes
+            lesson.mode = series.mode
+            lesson.save(update_fields=["starts_at_utc", "duration_minutes", "mode"])
+            updated += 1
+
+    return SeriesChange(
+        created=_create_missing_lessons(series, schedule),
+        updated=updated,
+        deleted=deleted,
+    )
+
+
+# --- Свободные слоты ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FreeSlot:
+    """Свободный слот в том виде, в каком его показывают ученику."""
+
+    starts_at: datetime  # всегда в поясе ученика
+    duration_minutes: int
+    mode: str
+    location: str
+
+
+@dataclass(frozen=True)
+class _Window:
+    """Окно, куда можно поставить урок. Время местное для репетитора."""
+
+    time_from: time
+    time_to: time
+    mode: str
+    location: str
+    buffer_before: timedelta
+    buffer_after: timedelta
+
+
+def _windows_by_date(date_from, date_to):
+    """Шаблон недели, разложенный по датам, с учётом исключений (шаг 1)."""
+    template = {}
+    for window in Availability.objects.all():
+        template.setdefault(window.weekday, []).append(
+            _Window(
+                time_from=window.time_from,
+                time_to=window.time_to,
+                mode=window.mode,
+                location=window.location,
+                buffer_before=timedelta(minutes=window.buffer_before_minutes),
+                buffer_after=timedelta(minutes=window.buffer_after_minutes),
+            )
+        )
+
+    closed = set()
+    extra = {}
+    for exception in AvailabilityException.objects.filter(
+        date__gte=date_from, date__lte=date_to
+    ):
+        if exception.type == ExceptionType.CLOSED:
+            closed.add(exception.date)
+        elif exception.time_from and exception.time_to:
+            # Буферных полей у исключения в модели нет, поэтому здесь они
+            # нулевые: дополнительное окно открывают руками под конкретный случай.
+            extra.setdefault(exception.date, []).append(
+                _Window(
+                    time_from=exception.time_from,
+                    time_to=exception.time_to,
+                    mode=exception.mode,
+                    location=exception.location,
+                    buffer_before=timedelta(),
+                    buffer_after=timedelta(),
+                )
+            )
+
+    by_date = {}
+    for day in _days_between(date_from, date_to):
+        if day in closed:
+            continue  # «не работаю» закрывает день целиком
+        windows = template.get(day.weekday(), []) + extra.get(day, [])
+        if windows:
+            by_date[day] = windows
+    return by_date
+
+
+def _busy_intervals(date_from, date_to, now):
+    """Занятое время в UTC: уроки всех учеников и удержания слотов (шаги 4–5)."""
+    # Границы с запасом в сутки: урок мог начаться в предыдущие сутки по UTC
+    # и тянуться в наши.
+    since = datetime.combine(date_from, time.min, tzinfo=UTC) - timedelta(days=1)
+    until = datetime.combine(date_to, time.max, tzinfo=UTC) + timedelta(days=1)
+
+    intervals = [
+        (lesson.starts_at_utc, lesson.ends_at_utc)
+        for lesson in Lesson.objects.filter(
+            status=LessonStatus.PLANNED,
+            starts_at_utc__gte=since,
+            starts_at_utc__lte=until,
+        )
+    ]
+
+    # Слот, который держит чужой запрос на перенос, занят, пока не решён.
+    holds = RescheduleRequest.objects.filter(
+        status=RequestStatus.PENDING,
+        hold_until__gt=now,
+        requested_starts_at_utc__isnull=False,
+        requested_starts_at_utc__gte=since,
+        requested_starts_at_utc__lte=until,
+    ).select_related("lesson")
+    for hold in holds:
+        starts_at = hold.requested_starts_at_utc
+        intervals.append(
+            (starts_at, starts_at + timedelta(minutes=hold.lesson.duration_minutes))
+        )
+    return intervals
+
+
+def _is_free(slot_start, slot_end, window, busy):
+    """Влезает ли урок, если вокруг занятого держать буферы окна.
+
+    Буферы берём у окна, из которого нарезан кандидат: они описывают, сколько
+    репетитору нужно свободного места вокруг занятия. Касание ровно на границе
+    буфера — это ещё свободно.
+    """
+    for busy_start, busy_end in busy:
+        if (
+            slot_start < busy_end + window.buffer_after
+            and slot_end > busy_start - window.buffer_before
+        ):
+            return False
+    return True
+
+
+def _mode_fits(window_mode, wanted_mode):
+    return window_mode in (AvailabilityMode.ANY, wanted_mode)
+
+
+def default_lesson_duration(student):
+    """Длительность, с которой ученик обычно занимается."""
+    series = (
+        LessonSeries.objects.filter(student=student, is_active=True)
+        .order_by("pk")
+        .first()
+    )
+    return series.duration_minutes if series else Duration.SHORT
+
+
+def default_lesson_mode(student):
+    """Обычный формат занятий ученика."""
+    # У ученика без профиля считаем, что онлайн: это формат по умолчанию.
+    profile = getattr(student, "student_profile", None)
+    return profile.default_mode if profile else Mode.ONLINE
+
+
+def get_free_slots(
+    student, date_from, date_to, duration_minutes=None, mode=None, now=None
+):
+    """Свободные слоты, которые можно предложить ученику. Шаги 1–7 из §5 ТЗ.
+
+    date_from и date_to — даты в календаре ученика. Возвращает список FreeSlot
+    со временем в его поясе, по возрастанию.
+
+    Длительность и формат по умолчанию берутся из того, как ученик занимается
+    обычно; при переносе конкретного урока их передают явно.
+
+    Ученику отдаётся только свободное: ни чужих занятий, ни даже факта их
+    существования в выдаче нет (§5 ТЗ).
+    """
+    now = now or timezone.now()
+    student_tz = ZoneInfo(student.timezone)
+    tutor_tz = tutor_timezone()
+    duration = duration_minutes or default_lesson_duration(student)
+    wanted_mode = mode or default_lesson_mode(student)
+    length = timedelta(minutes=duration)
+    earliest = now + MIN_LEAD_TIME  # шаг 6
+
+    # Окна заданы в днях репетитора, а диапазон ученик выбирает в своих. Пояса
+    # разные, поэтому смотрим сутки с запасом с обеих сторон, а лишнее отсечём
+    # уже по местной дате ученика.
+    scan_from = date_from - timedelta(days=1)
+    scan_to = date_to + timedelta(days=1)
+
+    busy = _busy_intervals(scan_from, scan_to, now)
+
+    slots = []
+    for day, windows in _windows_by_date(scan_from, scan_to).items():
+        for window in windows:
+            if not _mode_fits(window.mode, wanted_mode):  # шаг 2
+                continue
+            window_start = local_to_utc(day, window.time_from, tutor_tz)
+            window_end = local_to_utc(day, window.time_to, tutor_tz)
+            if window_end <= window_start:
+                logger.warning("Окно доступности задом наперёд, пропускаю: %s", window)
+                continue
+
+            starts_at = window_start
+            while starts_at + length <= window_end:  # шаг 3: слот целиком в окне
+                local = starts_at.astimezone(student_tz)  # шаг 7
+                if (
+                    starts_at >= earliest
+                    and date_from <= local.date() <= date_to
+                    and _is_free(starts_at, starts_at + length, window, busy)
+                ):
+                    slots.append(
+                        FreeSlot(
+                            starts_at=local,
+                            duration_minutes=duration,
+                            mode=wanted_mode,
+                            location=window.location,
+                        )
+                    )
+                starts_at += SLOT_STEP
+
+    return sorted(slots, key=lambda slot: slot.starts_at)
