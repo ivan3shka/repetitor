@@ -5,12 +5,14 @@
 """
 
 import logging
+from datetime import timedelta
 from zoneinfo import available_timezones
 
 from django.db import transaction
+from django.utils import timezone
 from django.utils.crypto import get_random_string
 
-from core.models import Lead
+from core.models import Lead, LoginAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -92,3 +94,67 @@ def remember_timezone(user, tz_name):
     user.timezone_detected = True
     user.save(update_fields=["timezone", "timezone_detected"])
     return True
+
+
+# --- Ограничение частоты входа. §13 ТЗ --------------------------------------
+
+# Пять неудач с одного адреса за пятнадцать минут — дальше отказ.
+# Держим числа здесь, а не в настройках: это правило, а не конфигурация.
+LOGIN_ATTEMPT_LIMIT = 5
+LOGIN_ATTEMPT_WINDOW = timedelta(minutes=15)
+
+
+def failed_login_count(ip):
+    """Сколько неудач с этого адреса внутри окна."""
+    since = timezone.now() - LOGIN_ATTEMPT_WINDOW
+    return LoginAttempt.objects.filter(ip=ip, created_at__gte=since).count()
+
+
+def is_login_blocked(ip):
+    return failed_login_count(ip) >= LOGIN_ATTEMPT_LIMIT
+
+
+def login_block_seconds_left(ip):
+    """Через сколько секунд с этого адреса можно будет попробовать снова.
+
+    Отсчёт идёт от самой старой попытки внутри окна: как только она выпадет
+    из пятнадцати минут, счётчик станет меньше пяти и замок откроется сам.
+    """
+    since = timezone.now() - LOGIN_ATTEMPT_WINDOW
+    oldest = (
+        LoginAttempt.objects.filter(ip=ip, created_at__gte=since)
+        .order_by("created_at")
+        .first()
+    )
+    if oldest is None:
+        return 0
+    left = (oldest.created_at + LOGIN_ATTEMPT_WINDOW) - timezone.now()
+    return max(0, int(left.total_seconds()))
+
+
+def register_failed_login(ip, email=""):
+    """Записать неудачную попытку.
+
+    Попытки, которые уже отбиты замком, не записываем: иначе тот, кто долбится
+    в дверь, продлевал бы себе блокировку бесконечно, а нам нужно, чтобы через
+    пятнадцать минут тишины она снялась сама.
+    """
+    if is_login_blocked(ip):
+        return None
+    return LoginAttempt.objects.create(ip=ip, email=email[:254])
+
+
+def reset_login_attempts(ip):
+    """Успешный вход обнуляет счётчик этого адреса."""
+    LoginAttempt.objects.filter(ip=ip).delete()
+
+
+def purge_login_attempts(older_than):
+    """Удалить попытки старше указанного срока. Зовётся командой по крону.
+
+    Возвращает количество удалённых записей.
+    """
+    deleted, _details = LoginAttempt.objects.filter(
+        created_at__lt=timezone.now() - older_than
+    ).delete()
+    return deleted

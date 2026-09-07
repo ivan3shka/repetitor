@@ -13,6 +13,7 @@ from core.models import (
     FaqItem,
     GalleryPhoto,
     Lead,
+    LoginAttempt,
     SiteSettings,
     StudentProfile,
     User,
@@ -224,3 +225,17 @@ class UserAdmin(DjangoUserAdmin):
         self.message_user(request, _("В архиве: %(count)d") % {"count": updated})
 
     actions = ["archive"]
+
+
+@admin.register(LoginAttempt)
+class LoginAttemptAdmin(admin.ModelAdmin):
+    """Только посмотреть: кто и куда ломился. Заводить руками нечего."""
+
+    list_display = ("created_at", "ip", "email")
+    list_filter = ("created_at",)
+    search_fields = ("ip", "email")
+    date_hierarchy = "created_at"
+    readonly_fields = ("ip", "email", "created_at")
+
+    def has_add_permission(self, request):
+        return False

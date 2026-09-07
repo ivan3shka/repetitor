@@ -20,7 +20,12 @@ from core.models.schedule import (
     LessonSeries,
     RescheduleRequest,
 )
-from core.models.users import StudentProfile, TelegramLinkCode, User
+from core.models.users import (
+    LoginAttempt,
+    StudentProfile,
+    TelegramLinkCode,
+    User,
+)
 
 __all__ = [
     "Attachment",
@@ -34,6 +39,7 @@ __all__ = [
     "Lead",
     "Lesson",
     "LessonSeries",
+    "LoginAttempt",
     "Message",
     "RescheduleRequest",
     "Review",

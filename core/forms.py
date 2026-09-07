@@ -1,12 +1,16 @@
 """Формы сайта: заявка с лендинга, вход, профиль, заведение ученика."""
 
+from math import ceil
 from zoneinfo import available_timezones
 
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
+from core import services
+from core.ip import client_ip
 from core.models import Lead, User
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
@@ -98,6 +102,34 @@ class EmailAuthenticationForm(AuthenticationForm):
                 _("Этот аккаунт в архиве. Напишите репетитору, если это ошибка."),
                 code="archived",
             )
+
+    def clean(self):
+        """Ограничение частоты (§13 ТЗ): пять неудач с адреса — и дверь закрыта.
+
+        Считаем до проверки пароля: у запертого адреса пароль не сверяется
+        вообще, поэтому перебирать через блокировку нечего.
+        """
+        ip = client_ip(self.request) if self.request else ""
+
+        if services.is_login_blocked(ip):
+            minutes = ceil(services.login_block_seconds_left(ip) / 60) or 1
+            raise forms.ValidationError(
+                ngettext(
+                    "Слишком много неудачных попыток. Попробуйте через %(minutes)d "
+                    "минуту. Если забыли пароль — напишите репетитору, он выдаст новый.",
+                    "Слишком много неудачных попыток. Попробуйте через %(minutes)d "
+                    "минут. Если забыли пароль — напишите репетитору, он выдаст новый.",
+                    minutes,
+                )
+                % {"minutes": minutes},
+                code="too_many_attempts",
+            )
+
+        try:
+            return super().clean()
+        except forms.ValidationError:
+            services.register_failed_login(ip, self.data.get("username", ""))
+            raise
 
 
 class StyledPasswordChangeForm(PasswordChangeForm):

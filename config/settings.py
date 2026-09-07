@@ -7,6 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
     DEBUG=(bool, False),
     ALLOWED_HOSTS=(list, []),
+    TRUST_PROXY_IP=(bool, False),
 )
 
 env_file = BASE_DIR / ".env"
@@ -111,5 +112,10 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
+
+# Включать вместе с nginx. Пока сайт слушает порт напрямую, X-Forwarded-For
+# посетитель может подделать сам, и ограничение частоты входа обойдётся.
+# Подробности — в core/ip.py.
+TRUST_PROXY_IP = env("TRUST_PROXY_IP")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

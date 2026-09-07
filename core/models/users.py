@@ -182,3 +182,35 @@ class TelegramLinkCode(UtcDatetimeCheckMixin, models.Model):
     def is_valid(self):
         """Код годен, если ещё не использован и не просрочен."""
         return self.used_at is None and self.expires_at > timezone.now()
+
+
+class LoginAttempt(models.Model):
+    """Неудачная попытка входа. По ним считается ограничение частоты (§13 ТЗ).
+
+    Пишем только неудачи: успешный вход свои записи удаляет, поэтому таблица
+    сама остаётся маленькой, а посчитать попытки — это просто посчитать строки.
+
+    Email храним не для проверки, а чтобы потом было видно, ломились в
+    конкретного ученика или перебирали адреса подряд. Ограничение считается
+    по IP, как и просили.
+    """
+
+    ip = models.GenericIPAddressField(_("IP"), db_index=True)
+    email = models.CharField(
+        _("Введённый email"),
+        max_length=254,
+        blank=True,
+        help_text=_("Что вводили в форму. Существует такой адрес или нет — не важно"),
+    )
+    created_at = models.DateTimeField(_("Когда"), auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = _("Неудачный вход")
+        verbose_name_plural = _("Неудачные входы")
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["ip", "created_at"], name="login_attempt_ip_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.ip} → {self.email or '(пусто)'} в {self.created_at:%d.%m.%Y %H:%M}"
