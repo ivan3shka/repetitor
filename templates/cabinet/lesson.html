@@ -42,6 +42,58 @@
     {% endif %}
   </div>
 
+  {# Перенос и отмена. §5 ТЗ: обе кнопки живут, пока до урока больше суток. #}
+  {% if request_pending %}
+    <div class="mt-4 rounded-card border border-grid bg-surface p-5">
+      <p class="text-small text-pen">{% translate "Ждём ответа репетитора" %}</p>
+      <p class="mt-2 max-w-measure text-ink">
+        {% if request_pending.kind == "move" %}
+          {% blocktranslate with wanted=request_pending.requested_starts_at_utc|date:"l, j E, H:i" %}Просим перенести на {{ wanted }}.{% endblocktranslate %}
+        {% else %}
+          {% translate "Просим отменить урок." %}
+        {% endif %}
+      </p>
+      {% if request_pending.student_comment %}
+        <p class="mt-2 max-w-measure whitespace-pre-line text-ink-soft">{{ request_pending.student_comment }}</p>
+      {% endif %}
+    </div>
+  {% elif can_change %}
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+      <a href="{% url 'reschedule' lesson.pk %}" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+        {% translate "Перенести" %}
+      </a>
+      <details class="w-full">
+        <summary class="inline-block rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+          {% translate "Отменить" %}
+        </summary>
+        <form method="post" action="{% url 'lesson_cancel' lesson.pk %}" class="mt-3 max-w-measure rounded-card border border-grid bg-surface p-5">
+          {% csrf_token %}
+          <label for="{{ cancel_form.comment.id_for_label }}" class="text-small text-ink-soft">{{ cancel_form.comment.label }}</label>
+          {{ cancel_form.comment }}
+          <button type="submit" class="mt-3 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+            {% translate "Отменить урок" %}
+          </button>
+        </form>
+      </details>
+    </div>
+  {% elif can_undo %}
+    <div class="mt-4 rounded-card border border-grid bg-surface p-5">
+      <p class="max-w-measure text-ink-soft">
+        {% translate "Урок отменён, но время ещё свободно — его можно вернуть." %}
+      </p>
+      <form method="post" action="{% url 'lesson_undo_cancel' lesson.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="mt-3 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+          {% translate "Вернуть урок" %}
+        </button>
+      </form>
+    </div>
+  {% elif lesson.status == "planned" %}
+    <p class="mt-4 max-w-measure text-small text-ink-soft">
+      {% translate "Перенести или отменить урок можно не позже чем за сутки до начала. Если что-то случилось — напишите в ленте." %}
+    </p>
+  {% endif %}
+
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашнее задание" %}</h2>
   {% for homework in homeworks %}
     <div class="mt-3 rounded-card border border-grid bg-surface p-5">

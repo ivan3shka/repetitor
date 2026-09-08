@@ -2,8 +2,10 @@
 
 from adminsortable2.admin import SortableAdminMixin
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.contenttypes.admin import GenericTabularInline
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -12,12 +14,14 @@ from django.utils.translation import gettext_lazy as _
 
 from core import services
 from core.forms import (
+    CancelDaysForm,
     HomeworkAdminForm,
+    ResolveRescheduleForm,
     StudentCreationForm,
     TutorReplyForm,
     UserAdminForm,
 )
-from core.choices import LessonStatus, Role
+from core.choices import LessonStatus, RequestStatus, Role
 from core.models import (
     Attachment,
     CredentialItem,
@@ -29,6 +33,7 @@ from core.models import (
     Lesson,
     LoginAttempt,
     Notification,
+    RescheduleRequest,
     SiteSettings,
     StudentProfile,
     Thread,
@@ -338,7 +343,190 @@ class LessonAdmin(admin.ModelAdmin):
             cancelled += 1
         self.message_user(request, _("Отменено: %(count)d") % {"count": cancelled})
 
-    actions = ["mark_done", "cancel"]
+    @admin.action(description=_("Отменить день выбранных уроков"))
+    def cancel_day(self, request, queryset):
+        return self._cancel_range(request, queryset, whole_week=False)
+
+    @admin.action(description=_("Отменить неделю выбранных уроков"))
+    def cancel_week(self, request, queryset):
+        return self._cancel_range(request, queryset, whole_week=True)
+
+    def _cancel_range(self, request, queryset, whole_week):
+        """Отмена дня или недели: сначала показываем, что попадёт под нож.
+
+        Действие затрагивает чужие уроки — не только отмеченные галочками, —
+        поэтому промежуточная страница обязательна: на ней видно всех
+        затронутых учеников и вводится причина, которая уйдёт им в уведомлении
+        (§5 и §8 ТЗ).
+        """
+        # День считаем по календарю репетитора: он и отменяет свой день.
+        days = sorted({services.tutor_local_date(x.starts_at_utc) for x in queryset})
+        bounds = services.tutor_week_bounds if whole_week else services.tutor_day_bounds
+        ranges = sorted({bounds(day) for day in days})
+        affected = [
+            lesson
+            for starts_from, starts_until in ranges
+            for lesson in services.planned_lessons_between(starts_from, starts_until)
+        ]
+
+        if request.POST.get("confirm"):
+            form = CancelDaysForm(request.POST)
+            reason = form.cleaned_data["reason"] if form.is_valid() else ""
+            cancelled = sum(
+                services.cancel_lessons_between(starts_from, starts_until, reason)
+                for starts_from, starts_until in ranges
+            )
+            self.message_user(
+                request, _("Отменено: %(count)d") % {"count": cancelled}
+            )
+            return None
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": (
+                _("Отменить неделю целиком?")
+                if whole_week
+                else _("Отменить день целиком?")
+            ),
+            "opts": self.model._meta,
+            "days": days,
+            "whole_week": whole_week,
+            "affected": affected,
+            "form": CancelDaysForm(),
+            "action": "cancel_week" if whole_week else "cancel_day",
+            # Возвращаем выбранные уроки скрытыми полями: без них админка
+            # не поймёт, к чему применять действие после подтверждения.
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+            "selected": request.POST.getlist(helpers.ACTION_CHECKBOX_NAME),
+        }
+        return TemplateResponse(request, "admin/core/lesson/cancel_days.html", context)
+
+    actions = ["mark_done", "cancel", "cancel_day", "cancel_week"]
+
+
+@admin.register(RescheduleRequest)
+class RescheduleRequestAdmin(admin.ModelAdmin):
+    """Очередь запросов на перенос: подтвердить или отклонить с комментарием (§8 ТЗ).
+
+    Руками запросы не заводят и не правят: их создаёт ученик, а меняет их
+    только services — там же лежит проверка занятости слота.
+    """
+
+    list_display = (
+        "created_at",
+        "student_name",
+        "kind",
+        "lesson_at",
+        "wanted_at",
+        "status",
+        "open_link",
+    )
+    list_filter = ("status", "kind")
+    search_fields = ("lesson__student__full_name", "student_comment")
+    date_hierarchy = "created_at"
+    readonly_fields = (
+        "lesson",
+        "kind",
+        "requested_starts_at_utc",
+        "student_comment",
+        "status",
+        "tutor_comment",
+        "created_at",
+        "resolved_at",
+        "hold_until",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description=_("Ученик"), ordering="lesson__student__full_name")
+    def student_name(self, obj):
+        return obj.lesson.student.full_name
+
+    @admin.display(description=_("Урок"), ordering="lesson__starts_at_utc")
+    def lesson_at(self, obj):
+        return obj.lesson.starts_at_utc
+
+    @admin.display(description=_("Просят на"), ordering="requested_starts_at_utc")
+    def wanted_at(self, obj):
+        return obj.requested_starts_at_utc
+
+    @admin.display(description=_("Решение"))
+    def open_link(self, obj):
+        if obj.status != RequestStatus.PENDING:
+            return "—"
+        url = reverse("admin:core_reschedulerequest_resolve", args=[obj.pk])
+        return format_html('<a href="{}">{}</a>', url, _("Открыть и решить"))
+
+    def get_urls(self):
+        # Свой адрес идёт первым: иначе его перехватит стандартный
+        # "<path:object_id>/" и «resolve» уедет в форму правки объекта.
+        own = [
+            path(
+                "<int:request_id>/resolve/",
+                self.admin_site.admin_view(self.resolve_view),
+                name="core_reschedulerequest_resolve",
+            )
+        ]
+        return own + super().get_urls()
+
+    def resolve_view(self, request, request_id):
+        """Страница одного запроса: что просят и две кнопки решения."""
+        reschedule = get_object_or_404(
+            RescheduleRequest.objects.select_related("lesson", "lesson__student"),
+            pk=request_id,
+        )
+        form = ResolveRescheduleForm(request.POST or None)
+
+        if request.method == "POST" and form.is_valid():
+            approved = "approve" in request.POST
+            try:
+                services.resolve_reschedule(
+                    reschedule, approved, tutor_comment=form.cleaned_data["comment"]
+                )
+            except ValidationError as error:
+                # Чаще всего это гонка за слот: пока запрос ждал, время заняли.
+                self.message_user(
+                    request, " ".join(error.messages), level=messages.ERROR
+                )
+            else:
+                self.message_user(
+                    request,
+                    _("Перенос подтверждён.") if approved else _("Запрос отклонён."),
+                )
+            return redirect("admin:core_reschedulerequest_resolve", request_id=reschedule.pk)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Запрос от %(name)s")
+            % {"name": reschedule.lesson.student.full_name},
+            "opts": self.model._meta,
+            "request_object": reschedule,
+            "is_pending": reschedule.status == RequestStatus.PENDING,
+            "form": form,
+        }
+        return TemplateResponse(
+            request, "admin/core/reschedulerequest/resolve.html", context
+        )
+
+    @admin.action(description=_("Подтвердить перенос"))
+    def approve(self, request, queryset):
+        """Подтвердить пачкой. Занятые слоты пропускаются с объяснением."""
+        approved = 0
+        for reschedule in queryset.filter(status=RequestStatus.PENDING):
+            try:
+                services.resolve_reschedule(reschedule, approved=True)
+            except ValidationError as error:
+                self.message_user(
+                    request,
+                    f"{reschedule}: {' '.join(error.messages)}",
+                    level=messages.ERROR,
+                )
+            else:
+                approved += 1
+        self.message_user(request, _("Подтверждено: %(count)d") % {"count": approved})
+
+    actions = ["approve"]
 
 
 @admin.register(Notification)

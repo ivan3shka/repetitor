@@ -1,0 +1,67 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Перенос урока" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'lesson' lesson.pk %}" class="text-small text-ink-soft hover:text-ink">← {% translate "К уроку" %}</a>
+
+  <h1 class="mt-4 font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Перенос урока" %}</h1>
+  <p class="mt-2 max-w-measure text-ink-soft">
+    {% blocktranslate with old=lesson.starts_at_utc|date:"l, j E, H:i" %}Сейчас урок стоит на {{ old }}. Выберите новое время — репетитор подтвердит перенос.{% endblocktranslate %}
+  </p>
+
+  {% if request_pending %}
+    <div class="mt-6 rounded-card border border-grid bg-surface p-6">
+      <p class="max-w-measure text-ink">{% translate "По этому уроку уже есть запрос — ждём решения репетитора." %}</p>
+    </div>
+  {% elif not can_change %}
+    <div class="mt-6 rounded-card border border-grid bg-surface p-6">
+      <p class="max-w-measure text-ink">{% translate "Перенести урок можно не позже чем за сутки до начала." %}</p>
+    </div>
+  {% else %}
+    <form method="post" class="mt-6">
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+        <p class="max-w-measure text-small text-pen">{{ form.non_field_errors|join:" " }}</p>
+      {% endif %}
+      {% if form.slot.errors %}
+        <p class="max-w-measure text-small text-pen">{{ form.slot.errors|join:" " }}</p>
+      {% endif %}
+
+      {% for day, slots in days %}
+        <h2 class="mt-6 font-head text-d3 font-semibold text-ink">{{ day|date:"l, j E" }}</h2>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {% for slot in slots %}
+            {# Радиокнопка спрятана, а видна её подпись: так слот кликается целиком. #}
+            <label class="cursor-pointer rounded-ctl border border-grid bg-surface px-4 py-2 text-base text-ink hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white">
+              <input type="radio" name="slot" value="{{ slot.value }}" class="sr-only">
+              {{ slot.starts_at|date:"H:i" }}
+            </label>
+          {% endfor %}
+        </div>
+      {% empty %}
+        <div class="mt-6 rounded-card border border-grid bg-surface p-6">
+          <p class="max-w-measure text-ink-soft">
+            {% translate "Свободного времени на ближайшие четыре недели нет. Напишите в ленте — договоримся." %}
+          </p>
+        </div>
+      {% endfor %}
+
+      {% if days %}
+        <div class="mt-6 max-w-measure">
+          <label for="{{ form.comment.id_for_label }}" class="text-small text-ink-soft">{{ form.comment.label }}</label>
+          {{ form.comment }}
+        </div>
+        <button type="submit" class="mt-4 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+          {% translate "Отправить запрос" %}
+        </button>
+      {% endif %}
+    </form>
+  {% endif %}
+
+</section>
+{% endblock %}

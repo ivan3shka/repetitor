@@ -4,15 +4,17 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, TemplateView, UpdateView
 
 from core import services
-from core.access import OwnObjectMixin
-from core.forms import MessageForm, ProfileForm
+from core.access import OwnObjectMixin, own_object_or_404
+from core.forms import CancelForm, MessageForm, ProfileForm, RescheduleForm
 from core.models import Attachment, Homework, Lesson
 from core.views.language import apply_language
 
@@ -55,6 +57,9 @@ class ScheduleView(LoginRequiredMixin, TemplateView):
         context["past"] = services.past_lessons(
             self.request.user, limit=self.PAST_LIMIT
         )
+        # Отменённые уроки в расписание не попадают, но пока их можно вернуть,
+        # до карточки нужен путь (§5 ТЗ).
+        context["undoable"] = services.undoable_lessons(self.request.user)
         return context
 
 
@@ -69,7 +74,113 @@ class LessonView(LoginRequiredMixin, OwnObjectMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context["location"] = services.lesson_location(self.object)
         context["homeworks"] = self.object.homeworks.all()
+        # Кнопки «Перенести» и «Отменить» показываем, только пока ими можно
+        # пользоваться. Прятать кнопку — не защита, поэтому те же правила
+        # ещё раз проверяются в services (§5 и §13 ТЗ).
+        context["can_change"] = services.can_change_lesson(self.object)
+        context["can_undo"] = services.can_undo_cancel(self.object)
+        context["request_pending"] = services.pending_request(self.object)
+        context["cancel_form"] = CancelForm()
         return context
+
+
+class RescheduleView(LoginRequiredMixin, FormView):
+    """Выбор нового времени для урока. Список свободных слотов на 4 недели (§7 ТЗ)."""
+
+    form_class = RescheduleForm
+    template_name = "cabinet/reschedule.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            # Чужой урок сюда не попадёт: выборка сужена по владельцу.
+            self.lesson = own_object_or_404(
+                request.user, Lesson.objects.all(), pk=kwargs["pk"]
+            )
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["slots"] = self.slots
+        return kwargs
+
+    @cached_property
+    def slots(self):
+        return services.reschedule_options(self.lesson)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["lesson"] = self.lesson
+        context["days"] = _slots_by_day(self.slots)
+        context["request_pending"] = services.pending_request(self.lesson)
+        context["can_change"] = services.can_change_lesson(self.lesson)
+        return context
+
+    def form_valid(self, form):
+        try:
+            services.request_move(
+                self.lesson,
+                form.cleaned_data["slot"],
+                comment=form.cleaned_data["comment"],
+            )
+        except ValidationError as error:
+            # Между показом слотов и нажатием кнопки могло измениться всё:
+            # и занятость времени, и срок до урока.
+            form.add_error(None, error)
+            return self.form_invalid(form)
+
+        messages.success(
+            self.request,
+            _("Запрос отправлен. Репетитор подтвердит или предложит другое время."),
+        )
+        return redirect("lesson", pk=self.lesson.pk)
+
+
+def _slots_by_day(slots):
+    """Слоты, сгруппированные по местным суткам ученика: [(дата, [слоты])]."""
+    days = {}
+    for slot in slots:
+        days.setdefault(slot.starts_at.date(), []).append(slot)
+    return sorted(days.items())
+
+
+@login_required
+def lesson_cancel(request, pk):
+    """Отмена урока учеником. Применяется сразу (§5 ТЗ).
+
+    Только POST: отмена меняет расписание, по ссылке такое делать нельзя.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    lesson = own_object_or_404(request.user, Lesson.objects.all(), pk=pk)
+    form = CancelForm(request.POST)
+    comment = form.cleaned_data["comment"] if form.is_valid() else ""
+    try:
+        services.cancel_by_student(lesson, comment=comment)
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    else:
+        messages.success(
+            request,
+            _("Урок отменён. Пока до него больше суток, отмену можно вернуть."),
+        )
+    return redirect("lesson", pk=lesson.pk)
+
+
+@login_required
+def lesson_undo_cancel(request, pk):
+    """Отмена отмены, пока до урока больше суток и слот свободен (§5 ТЗ)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    lesson = own_object_or_404(request.user, Lesson.objects.all(), pk=pk)
+    try:
+        services.undo_cancel(lesson)
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    else:
+        messages.success(request, _("Урок вернули в расписание."))
+    return redirect("lesson", pk=lesson.pk)
 
 
 class ProfileView(LoginRequiredMixin, UpdateView):

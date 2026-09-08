@@ -10,6 +10,7 @@ QuerySet нельзя: он сходит в базу в асинхронном �
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from asgiref.sync import sync_to_async
 from django.utils import timezone
@@ -131,3 +132,106 @@ def students_text():
             for student in services.active_students()
         ]
     )
+
+
+# --- Переносы и отмены. §5 и §9 ТЗ ------------------------------------------
+
+
+@dataclass(frozen=True)
+class LessonCard:
+    """Урок в том виде, в каком его показывает и предлагает изменить бот."""
+
+    pk: int
+    label: str
+    can_change: bool
+    can_undo: bool = False
+
+
+def _card(lesson):
+    return LessonCard(
+        pk=lesson.pk,
+        label=texts.lesson_label(lesson),
+        can_change=services.can_change_lesson(lesson),
+        can_undo=services.can_undo_cancel(lesson),
+    )
+
+
+@sync_to_async
+def changeable_lessons(student):
+    """Уроки под кнопками расписания: что можно изменить и что можно вернуть."""
+    horizon = timezone.now() + services.SCHEDULE_HORIZON
+    lessons = list(services.upcoming_lessons(student, until=horizon)[:SCHEDULE_LIMIT])
+    lessons += services.undoable_lessons(student)
+    return [_card(lesson) for lesson in lessons]
+
+
+@sync_to_async
+def lesson_of(student, lesson_id):
+    """Урок ученика по id из кнопки. Чужой не найдётся (§13 ТЗ)."""
+    lesson = services.get_lesson(student, lesson_id)
+    return _card(lesson) if lesson else None
+
+
+@sync_to_async
+def slot_options(student, lesson_id, limit):
+    """Свободные слоты для переноса: список (значение, подпись)."""
+    lesson = services.get_lesson(student, lesson_id)
+    if lesson is None:
+        return []
+    slots = services.reschedule_options(lesson)[:limit]
+    return [(slot.value, texts.slot_label(slot)) for slot in slots]
+
+
+@sync_to_async
+def request_move(student, lesson_id, slot_value, comment=""):
+    """Запрос на перенос. Возвращает подпись нового времени.
+
+    Занятость слота ещё раз проверяет services: между показом кнопок и
+    нажатием время могли занять (§15 ТЗ).
+    """
+    lesson = services.get_lesson(student, lesson_id)
+    if lesson is None:
+        return None
+    request = services.request_move(
+        lesson, datetime.fromisoformat(slot_value), comment=comment
+    )
+    return texts.moment_label(request.requested_starts_at_utc)
+
+
+@sync_to_async
+def cancel_lesson(student, lesson_id):
+    """Отмена урока учеником. Возвращает подпись отменённого урока."""
+    lesson = services.get_lesson(student, lesson_id)
+    if lesson is None:
+        return None
+    services.cancel_by_student(lesson)
+    return texts.lesson_label(lesson)
+
+
+@sync_to_async
+def undo_cancel(student, lesson_id):
+    """Вернуть свою же отмену, пока время свободно."""
+    lesson = services.get_lesson(student, lesson_id)
+    if lesson is None:
+        return None
+    services.undo_cancel(lesson)
+    return texts.lesson_label(lesson)
+
+
+@sync_to_async
+def resolve_reschedule(tutor, request_id, approved, comment=""):
+    """Решение репетитора по запросу. Возвращает готовый ответ ему же."""
+    reschedule = services.get_reschedule_request(request_id)
+    if reschedule is None:
+        return None
+    # Ответ строим по тому, что вернул services: у него на руках свежая
+    # строка, а наша копия так и осталась со старым статусом.
+    resolved = services.resolve_reschedule(reschedule, approved, tutor_comment=comment)
+    return texts.resolved(resolved)
+
+
+@sync_to_async
+def reschedule_summary(request_id):
+    """Что это был за запрос — для сообщения репетитору. None — запроса нет."""
+    reschedule = services.get_reschedule_request(request_id)
+    return texts.reschedule_summary(reschedule) if reschedule else None

@@ -191,11 +191,15 @@ def new_review(reader, review):
 
 
 def reschedule_request(reader, request):
-    """Запрос ученика на перенос или отмену. Зовётся из переносов (§5 ТЗ)."""
+    """Запрос ученика на перенос или отмену. Зовётся из переносов (§5 ТЗ).
+
+    Отмена решения не требует и применяется сразу, поэтому про неё написано
+    в прошедшем времени: подтверждать репетитору нечего, это уведомление.
+    """
     with user_context(reader):
         student = request.lesson.student
         if request.kind == RequestKind.CANCEL:
-            head = gettext("%(name)s просит отменить урок %(when)s.") % {
+            head = gettext("%(name)s отменил(а) урок %(when)s.") % {
                 "name": student.full_name,
                 "when": when(request.lesson.starts_at_utc),
             }
@@ -239,3 +243,24 @@ def daily_digest(reader, lessons, debtors):
                     % {"name": name, "day": day(due_at)}
                 )
         return "\n".join(lines)
+
+
+# --- Кнопки под уведомлением -------------------------------------------------
+
+# callback_data строится здесь, а разбирается ботом (bot/handlers/reschedule.py).
+# Формат живёт в одном месте нарочно: разъедется — кнопки перестанут работать
+# молча, без единой ошибки в логах.
+APPROVE = "resched:ok:{pk}"
+REJECT = "resched:no:{pk}"
+
+
+def reschedule_buttons(reader, request_id):
+    """«Подтвердить» и «Отклонить» под запросом на перенос (§9 ТЗ).
+
+    Возвращает пары (подпись, callback_data) на языке читателя.
+    """
+    with user_context(reader):
+        return [
+            (gettext("Подтвердить перенос"), APPROVE.format(pk=request_id)),
+            (gettext("Отклонить"), REJECT.format(pk=request_id)),
+        ]

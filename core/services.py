@@ -12,6 +12,7 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo, available_timezones
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone, translation
@@ -28,6 +29,7 @@ from core.choices import (
     Mode,
     NotificationKind,
     NotificationStatus,
+    RequestKind,
     RequestStatus,
     Role,
 )
@@ -312,6 +314,7 @@ def set_language(user, language):
 SCHEDULE_HORIZON = timedelta(weeks=4)  # на сколько вперёд достраиваем уроки
 SLOT_STEP = timedelta(minutes=30)  # шаг нарезки свободных слотов
 MIN_LEAD_TIME = timedelta(hours=24)  # ближе этого срока записаться нельзя
+HOLD_TIME = timedelta(hours=48)  # столько держим слот под запросом на перенос
 
 UTC = ZoneInfo("UTC")
 
@@ -516,6 +519,15 @@ class FreeSlot:
     mode: str
     location: str
 
+    @property
+    def value(self):
+        """Момент по UTC строкой: так слот опознают и форма, и кнопка бота.
+
+        Показываем время в поясе ученика, а обратно принимаем UTC — иначе один
+        и тот же момент выглядел бы разными строками у разных людей (§15 ТЗ).
+        """
+        return self.starts_at.astimezone(UTC).isoformat()
+
 
 @dataclass(frozen=True)
 class _Window:
@@ -575,21 +587,40 @@ def _windows_by_date(date_from, date_to):
     return by_date
 
 
-def _busy_intervals(date_from, date_to, now):
-    """Занятое время в UTC: уроки всех учеников и удержания слотов (шаги 4–5)."""
+def _busy_intervals(
+    date_from,
+    date_to,
+    now,
+    exclude_lesson=None,
+    exclude_request=None,
+    ignore_holds=False,
+):
+    """Занятое время в UTC: уроки всех учеников и удержания слотов (шаги 4–5).
+
+    `exclude_lesson` и `exclude_request` нужны переносу: урок, который как раз
+    переезжает, и запрос, ради которого слот и держится, не должны загораживать
+    место сами себе.
+
+    `ignore_holds` — для решения репетитора: удержание прячет слот от учеников,
+    но самому репетитору оно не указ. Он решает, кому это время достанется,
+    и мешает ему только настоящий урок.
+    """
     # Границы с запасом в сутки: урок мог начаться в предыдущие сутки по UTC
     # и тянуться в наши.
     since = datetime.combine(date_from, time.min, tzinfo=UTC) - timedelta(days=1)
     until = datetime.combine(date_to, time.max, tzinfo=UTC) + timedelta(days=1)
 
-    intervals = [
-        (lesson.starts_at_utc, lesson.ends_at_utc)
-        for lesson in Lesson.objects.filter(
-            status=LessonStatus.PLANNED,
-            starts_at_utc__gte=since,
-            starts_at_utc__lte=until,
-        )
-    ]
+    lessons = Lesson.objects.filter(
+        status=LessonStatus.PLANNED,
+        starts_at_utc__gte=since,
+        starts_at_utc__lte=until,
+    )
+    if exclude_lesson is not None:
+        lessons = lessons.exclude(pk=exclude_lesson.pk)
+    intervals = [(lesson.starts_at_utc, lesson.ends_at_utc) for lesson in lessons]
+
+    if ignore_holds:
+        return intervals
 
     # Слот, который держит чужой запрос на перенос, занят, пока не решён.
     holds = RescheduleRequest.objects.filter(
@@ -599,6 +630,8 @@ def _busy_intervals(date_from, date_to, now):
         requested_starts_at_utc__gte=since,
         requested_starts_at_utc__lte=until,
     ).select_related("lesson")
+    if exclude_request is not None:
+        holds = holds.exclude(pk=exclude_request.pk)
     for hold in holds:
         starts_at = hold.requested_starts_at_utc
         intervals.append(
@@ -645,7 +678,14 @@ def default_lesson_mode(student):
 
 
 def get_free_slots(
-    student, date_from, date_to, duration_minutes=None, mode=None, now=None
+    student,
+    date_from,
+    date_to,
+    duration_minutes=None,
+    mode=None,
+    now=None,
+    exclude_lesson=None,
+    exclude_request=None,
 ):
     """Свободные слоты, которые можно предложить ученику. Шаги 1–7 из §5 ТЗ.
 
@@ -657,6 +697,9 @@ def get_free_slots(
 
     Ученику отдаётся только свободное: ни чужих занятий, ни даже факта их
     существования в выдаче нет (§5 ТЗ).
+
+    При переносе конкретного урока его самого и его же запрос из занятого
+    вычитают: иначе урок загораживает соседние слоты сам себе.
     """
     now = now or timezone.now()
     student_tz = ZoneInfo(student.timezone)
@@ -672,7 +715,13 @@ def get_free_slots(
     scan_from = date_from - timedelta(days=1)
     scan_to = date_to + timedelta(days=1)
 
-    busy = _busy_intervals(scan_from, scan_to, now)
+    busy = _busy_intervals(
+        scan_from,
+        scan_to,
+        now,
+        exclude_lesson=exclude_lesson,
+        exclude_request=exclude_request,
+    )
 
     slots = []
     for day, windows in _windows_by_date(scan_from, scan_to).items():
@@ -704,6 +753,100 @@ def get_free_slots(
                 starts_at += SLOT_STEP
 
     return sorted(slots, key=lambda slot: slot.starts_at)
+
+
+def _window_for(starts_at_utc, ends_at_utc, wanted_mode):
+    """Окно доступности, в которое урок помещается целиком. None — такого нет.
+
+    Нужно проверке одного слота: список слотов нарезается из окон, а здесь
+    задача обратная — по времени найти окно, чтобы взять его буферы.
+    """
+    tutor_tz = tutor_timezone()
+    local_day = starts_at_utc.astimezone(ZoneInfo(tutor_tz)).date()
+    # Окно могло начаться накануне по календарю репетитора и тянуться за полночь.
+    days = _windows_by_date(local_day - timedelta(days=1), local_day + timedelta(days=1))
+    for day, windows in days.items():
+        for window in windows:
+            if not _mode_fits(window.mode, wanted_mode):
+                continue
+            window_start = local_to_utc(day, window.time_from, tutor_tz)
+            window_end = local_to_utc(day, window.time_to, tutor_tz)
+            if window_start <= starts_at_utc and ends_at_utc <= window_end:
+                return window
+    return None
+
+
+def _busy_around(
+    starts_at_utc, now, exclude_lesson=None, exclude_request=None, ignore_holds=False
+):
+    """Занятое время вокруг этого момента. Сутки в обе стороны хватает с запасом."""
+    day = starts_at_utc.astimezone(UTC).date()
+    return _busy_intervals(
+        day - timedelta(days=1),
+        day + timedelta(days=1),
+        now,
+        exclude_lesson=exclude_lesson,
+        exclude_request=exclude_request,
+        ignore_holds=ignore_holds,
+    )
+
+
+def slot_is_free(
+    starts_at_utc,
+    duration_minutes,
+    mode,
+    exclude_lesson=None,
+    exclude_request=None,
+    ignore_holds=False,
+    now=None,
+):
+    """Можно ли поставить сюда урок: и окно есть, и время никем не занято.
+
+    Это те же правила, по которым нарезаются свободные слоты, только для
+    одного заранее известного времени. Отсечки в 24 часа здесь нет нарочно:
+    подтверждать перенос репетитор может и за час до урока — запрещать это
+    некому и незачем, ограничение касается только выбора слота учеником.
+    """
+    now = now or timezone.now()
+    ends_at_utc = starts_at_utc + timedelta(minutes=duration_minutes)
+    window = _window_for(starts_at_utc, ends_at_utc, mode)
+    if window is None:
+        return False
+    busy = _busy_around(
+        starts_at_utc,
+        now,
+        exclude_lesson=exclude_lesson,
+        exclude_request=exclude_request,
+        ignore_holds=ignore_holds,
+    )
+    return _is_free(starts_at_utc, ends_at_utc, window, busy)
+
+
+def slot_is_taken(
+    starts_at_utc,
+    duration_minutes,
+    exclude_lesson=None,
+    exclude_request=None,
+    now=None,
+):
+    """Пересекается ли это время с чужим уроком или удержанным слотом.
+
+    Проверка мягче, чем slot_is_free: окна доступности и буферы не смотрим.
+    Она отвечает ровно на вопрос из §5 ТЗ про отмену отмены — «слот никем не
+    занят». Урок, который когда-то поставили вне окон, вернуть можно.
+    """
+    now = now or timezone.now()
+    ends_at_utc = starts_at_utc + timedelta(minutes=duration_minutes)
+    busy = _busy_around(
+        starts_at_utc,
+        now,
+        exclude_lesson=exclude_lesson,
+        exclude_request=exclude_request,
+    )
+    return any(
+        starts_at_utc < busy_end and ends_at_utc > busy_start
+        for busy_start, busy_end in busy
+    )
 
 
 # --- Расписание глазами ученика. §7 ТЗ ---------------------------------------
@@ -1194,6 +1337,370 @@ def cancel_lesson(lesson, by, reason=""):
     return lesson
 
 
+# --- Переносы и отмены. §5 ТЗ ------------------------------------------------
+
+
+class RescheduleError(ValidationError):
+    """Перенести или отменить нельзя: не сходятся правила §5 ТЗ.
+
+    Наследуемся от ValidationError нарочно: и вьюхи кабинета, и хендлеры бота
+    уже умеют показывать её `messages` человеку, и текст отказа готовит одно
+    место — services, а не два интерфейса по-своему.
+    """
+
+
+class SlotTaken(RescheduleError):
+    """Слот заняли между тем, как его показали, и тем, как выбрали (§15 ТЗ)."""
+
+
+def _lock_calendar():
+    """Занять расписание на время транзакции: дальше по одному.
+
+    Слот — не строка в базе. Пока урока на него нет, блокировать нечего, и два
+    подтверждения на одно время спокойно прошли бы оба: каждое проверило бы
+    занятость до того, как второе создало урок (§15 ТЗ). Поэтому берём
+    единственную строку, общую для всего расписания, — самого репетитора.
+    Календарь у него один, и очередь из желающих в него записаться тоже одна.
+
+    Зовётся только внутри transaction.atomic: блокировка живёт до конца
+    транзакции, вне её она бессмысленна.
+    """
+    tutor = get_tutor()
+    if tutor is None:
+        return
+    User.objects.select_for_update().filter(pk=tutor.pk).first()
+
+
+def can_change_lesson(lesson, now=None):
+    """Можно ли ученику трогать этот урок: переносить или отменять.
+
+    Обе кнопки живут по одному правилу — не позже чем за сутки до начала (§5 ТЗ).
+    """
+    now = now or timezone.now()
+    return (
+        lesson.status == LessonStatus.PLANNED
+        and lesson.starts_at_utc - now > MIN_LEAD_TIME
+    )
+
+
+def pending_request(lesson):
+    """Запрос по этому уроку, который ещё ждёт решения. None — такого нет."""
+    return lesson.reschedule_requests.filter(status=RequestStatus.PENDING).first()
+
+
+def reschedule_options(lesson, now=None):
+    """Слоты, на которые можно перенести этот урок. Четыре недели вперёд.
+
+    Длительность и формат берутся у самого урока: переносится он, а не
+    абстрактное занятие.
+    """
+    now = now or timezone.now()
+    student_tz = timezone_of(lesson.student)
+    date_from = now.astimezone(student_tz).date()
+    return get_free_slots(
+        lesson.student,
+        date_from,
+        date_from + SCHEDULE_HORIZON,
+        duration_minutes=lesson.duration_minutes,
+        mode=lesson.mode,
+        now=now,
+        exclude_lesson=lesson,
+        exclude_request=pending_request(lesson),
+    )
+
+
+@transaction.atomic
+def request_move(lesson, starts_at_utc, comment="", now=None):
+    """Запрос ученика на перенос урока. Слот держится 48 часов (§5 ТЗ).
+
+    Проверки идут внутри транзакции и после блокировки календаря: между тем,
+    как ученик увидел список слотов, и тем, как нажал кнопку, слот мог занять
+    кто-то другой.
+    """
+    now = now or timezone.now()
+    _lock_calendar()
+    lesson = Lesson.objects.select_related("student").get(pk=lesson.pk)
+
+    if not can_change_lesson(lesson, now):
+        raise RescheduleError(
+            _("Перенести урок можно не позже чем за сутки до начала.")
+        )
+    if pending_request(lesson) is not None:
+        raise RescheduleError(_("По этому уроку уже есть запрос — ждём решения."))
+    if starts_at_utc - now <= MIN_LEAD_TIME:
+        raise RescheduleError(_("Записаться можно не раньше чем через сутки."))
+    if not slot_is_free(
+        starts_at_utc,
+        lesson.duration_minutes,
+        lesson.mode,
+        exclude_lesson=lesson,
+        now=now,
+    ):
+        raise SlotTaken(_("Это время уже занято. Выберите другое."))
+
+    request = RescheduleRequest.objects.create(
+        lesson=lesson,
+        kind=RequestKind.MOVE,
+        requested_starts_at_utc=starts_at_utc,
+        student_comment=comment.strip(),
+        hold_until=now + HOLD_TIME,
+    )
+    notify_tutor_about_reschedule(request)
+    return request
+
+
+@transaction.atomic
+def cancel_by_student(lesson, comment="", now=None):
+    """Отмена урока учеником. Применяется сразу, решения репетитора не ждёт (§5 ТЗ).
+
+    Запись в RescheduleRequest всё равно заводится: репетитору уходит
+    уведомление, а в очереди запросов остаётся след — кто и когда отменил.
+    Статус у неё сразу «решён», в очередь ожидающих она не попадает.
+    """
+    now = now or timezone.now()
+    lesson = Lesson.objects.select_for_update().select_related("student").get(
+        pk=lesson.pk
+    )
+    if not can_change_lesson(lesson, now):
+        raise RescheduleError(
+            _("Отменить урок можно не позже чем за сутки до начала.")
+        )
+
+    request = RescheduleRequest.objects.create(
+        lesson=lesson,
+        kind=RequestKind.CANCEL,
+        student_comment=comment.strip(),
+        status=RequestStatus.APPROVED,
+        resolved_at=now,
+    )
+    cancel_lesson(lesson, by=Role.STUDENT, reason=comment.strip())
+    notify_tutor_about_reschedule(request)
+    return request
+
+
+def can_undo_cancel(lesson, now=None):
+    """Можно ли вернуть отменённый урок.
+
+    Два условия из §5 ТЗ: до урока больше суток и слот никем не занят. Плюс
+    третье, которого в ТЗ нет, но которое из него следует: вернуть можно
+    только свою отмену. Урок, отменённый репетитором, ученик не воскрешает.
+    """
+    now = now or timezone.now()
+    return (
+        lesson.status == LessonStatus.CANCELLED
+        and lesson.cancelled_by == Role.STUDENT
+        and lesson.starts_at_utc - now > MIN_LEAD_TIME
+        and not slot_is_taken(
+            lesson.starts_at_utc,
+            lesson.duration_minutes,
+            exclude_lesson=lesson,
+            now=now,
+        )
+    )
+
+
+@transaction.atomic
+def undo_cancel(lesson, now=None):
+    """Вернуть отменённый урок обратно в расписание (§5 ТЗ).
+
+    Проверка повторяется внутри транзакции: пока ученик решал, освободившийся
+    слот мог занять кто-то другой.
+    """
+    now = now or timezone.now()
+    _lock_calendar()
+    lesson = Lesson.objects.select_for_update().select_related("student").get(
+        pk=lesson.pk
+    )
+    if not can_undo_cancel(lesson, now):
+        raise SlotTaken(
+            _("Вернуть урок уже нельзя: время занято или до начала меньше суток.")
+        )
+
+    lesson.status = LessonStatus.PLANNED
+    lesson.cancelled_by = ""
+    lesson.cancel_reason = ""
+    lesson.save(update_fields=["status", "cancelled_by", "cancel_reason"])
+    return lesson
+
+
+def get_lesson(student, lesson_id):
+    """Урок этого ученика по номеру. Чужой не найдётся (§13 ТЗ).
+
+    Номер приходит из кнопки в боте, а прислать можно любую: выборка всегда
+    сужена по владельцу.
+    """
+    return Lesson.objects.filter(pk=lesson_id, student=student).first()
+
+
+def get_reschedule_request(request_id):
+    """Запрос на перенос по номеру. Нужен кнопкам репетитора в боте."""
+    return (
+        RescheduleRequest.objects.select_related("lesson", "lesson__student")
+        .filter(pk=request_id)
+        .first()
+    )
+
+
+def undoable_lessons(student, now=None):
+    """Свои отменённые уроки, которые ещё можно вернуть (§5 ТЗ).
+
+    В расписании их нет: там только запланированное. Но раз отмену разрешено
+    отменять, до неё нужен путь — иначе кнопка есть, а попасть на неё неоткуда.
+    """
+    now = now or timezone.now()
+    lessons = Lesson.objects.filter(
+        student=student,
+        status=LessonStatus.CANCELLED,
+        cancelled_by=Role.STUDENT,
+        starts_at_utc__gt=now + MIN_LEAD_TIME,
+    ).order_by("starts_at_utc")
+    return [lesson for lesson in lessons if can_undo_cancel(lesson, now)]
+
+
+def pending_requests():
+    """Очередь запросов, ждущих решения репетитора. Старые сверху."""
+    return (
+        RescheduleRequest.objects.filter(status=RequestStatus.PENDING)
+        .select_related("lesson", "lesson__student")
+        .order_by("created_at")
+    )
+
+
+@transaction.atomic
+def resolve_reschedule(request, approved, tutor_comment="", now=None):
+    """Решение репетитора по запросу: подтвердить или отклонить (§5 ТЗ).
+
+    Подтверждение переноса — единственное место, где занятость слота
+    проверяется второй раз. Между запросом и решением проходят часы, за это
+    время слот мог уйти: удержание кончилось, а кто-то записался. Проверка
+    идёт внутри транзакции, после блокировки календаря, — иначе два запроса
+    на одно время подтвердились бы оба (§15 ТЗ).
+    """
+    now = now or timezone.now()
+    _lock_calendar()
+    request = (
+        RescheduleRequest.objects.select_for_update()
+        .select_related("lesson", "lesson__student")
+        .get(pk=request.pk)
+    )
+    if request.status != RequestStatus.PENDING:
+        raise RescheduleError(_("Этот запрос уже решён."))
+
+    lesson = request.lesson
+    if approved and request.kind == RequestKind.MOVE:
+        if not slot_is_free(
+            request.requested_starts_at_utc,
+            lesson.duration_minutes,
+            lesson.mode,
+            exclude_lesson=lesson,
+            # Чужие удержания решению репетитора не помеха: они прячут слот
+            # от учеников, а занять его может только настоящий урок.
+            ignore_holds=True,
+            now=now,
+        ):
+            raise SlotTaken(
+                _("Это время уже занято — перенести урок сюда не получится.")
+            )
+        _move_lesson(lesson, request.requested_starts_at_utc)
+    elif approved and request.kind == RequestKind.CANCEL:
+        # Отмены ученика решаются сами и сюда не приходят. Ветка нужна на
+        # случай, если запрос на отмену заведут руками в админке.
+        cancel_lesson(lesson, by=Role.STUDENT, reason=request.student_comment)
+
+    request.status = (
+        RequestStatus.APPROVED if approved else RequestStatus.REJECTED
+    )
+    request.tutor_comment = tutor_comment.strip()
+    request.resolved_at = now
+    # Решение принято — держать слот больше не за чем.
+    request.hold_until = None
+    request.save(
+        update_fields=["status", "tutor_comment", "resolved_at", "hold_until"]
+    )
+    notify_student_about_reschedule(request)
+    return request
+
+
+def _move_lesson(lesson, starts_at_utc):
+    """Старый урок — в «перенесён», на новое время — новый урок.
+
+    У нового урока серии нет: дата по серии остаётся за старым, и ночная
+    генерация по ней видит, что этот день уже отработан, и второй раз урок
+    не создаёт (§5 ТЗ). Домашки переезжают вместе с уроком — они заданы
+    к занятию, а не ко времени в календаре.
+    """
+    new_lesson = Lesson.objects.create(
+        student=lesson.student,
+        starts_at_utc=starts_at_utc,
+        duration_minutes=lesson.duration_minutes,
+        mode=lesson.mode,
+        location_override=lesson.location_override,
+    )
+    lesson.homeworks.update(lesson=new_lesson)
+    lesson.status = LessonStatus.MOVED
+    lesson.save(update_fields=["status"])
+    return new_lesson
+
+
+def tutor_local_date(moment):
+    """Дата, на которую этот момент попадает в календаре репетитора."""
+    return moment.astimezone(ZoneInfo(tutor_timezone())).date()
+
+
+def tutor_day_bounds(day):
+    """Границы суток репетитора в UTC: с полуночи до полуночи его времени."""
+    tz = tutor_timezone()
+    return (
+        local_to_utc(day, time.min, tz),
+        local_to_utc(day + timedelta(days=1), time.min, tz),
+    )
+
+
+def tutor_week_bounds(day):
+    """Границы недели, в которую попадает дата: с понедельника по воскресенье."""
+    monday = day - timedelta(days=day.weekday())
+    starts_from, _ = tutor_day_bounds(monday)
+    _, starts_until = tutor_day_bounds(monday + timedelta(days=6))
+    return starts_from, starts_until
+
+
+def planned_lessons_between(starts_from, starts_until):
+    """Запланированные уроки всех учеников в промежутке."""
+    return (
+        Lesson.objects.filter(
+            status=LessonStatus.PLANNED,
+            starts_at_utc__gte=starts_from,
+            starts_at_utc__lt=starts_until,
+        )
+        .select_related("student")
+        .order_by("starts_at_utc")
+    )
+
+
+@transaction.atomic
+def cancel_lessons_between(starts_from, starts_until, reason=""):
+    """Отменить все запланированные уроки в промежутке. Возвращает сколько.
+
+    Каждый урок отменяется через cancel_lesson: вместе со статусом ученику
+    уходит уведомление, молча отменять нельзя (§5 и §10 ТЗ).
+    """
+    cancelled = 0
+    for lesson in planned_lessons_between(starts_from, starts_until):
+        cancel_lesson(lesson, by=Role.TUTOR, reason=reason)
+        cancelled += 1
+    return cancelled
+
+
+def cancel_day(day, reason=""):
+    """Отменить весь день целиком. День считается по календарю репетитора."""
+    return cancel_lessons_between(*tutor_day_bounds(day), reason)
+
+
+def cancel_week(day, reason=""):
+    """Отменить неделю, в которую попадает эта дата."""
+    return cancel_lessons_between(*tutor_week_bounds(day), reason)
+
+
 # --- Очередь уведомлений. §10 ТЗ ---------------------------------------------
 
 # Правила, а не настройки.
@@ -1439,8 +1946,9 @@ def _digest_debtors(now):
 def deliver_pending(send, now=None, limit=BATCH):
     """Разобрать очередь: отправить назревшее и пометить отправленное.
 
-    `send(chat_id, text)` возвращает пустую строку, если ушло, иначе — текст
-    ошибки. Так очередь ничего не знает про телеграм и проверяется без сети.
+    `send(chat_id, text, buttons)` возвращает пустую строку, если ушло, иначе —
+    текст ошибки. Так очередь ничего не знает про телеграм и проверяется без
+    сети. `buttons` — список пар (подпись, callback_data), обычно пустой.
 
     Возвращает Counter: сколько ушло, сколько осталось плашкой в кабинете,
     сколько ждёт следующей попытки и сколько уже не будет отправлено.
@@ -1458,6 +1966,26 @@ def deliver_pending(send, now=None, limit=BATCH):
     for pk in ids:
         stats[_deliver_one(pk, send)] += 1
     return stats
+
+
+def _buttons_for(notification):
+    """Кнопки под уведомлением. Пока они есть только у запроса на перенос.
+
+    Запрос могли решить, пока уведомление лежало в очереди, — тогда кнопки не
+    нужны: нажимать их будет не на что, а текст всё равно стоит показать (§9 ТЗ).
+    """
+    if notification.kind != NotificationKind.RESCHEDULE_REQUEST:
+        return ()
+
+    request_id = notification.key.rsplit(":", 1)[-1]
+    if not request_id.isdigit():
+        return ()
+    waiting = RescheduleRequest.objects.filter(
+        pk=request_id, kind=RequestKind.MOVE, status=RequestStatus.PENDING
+    ).exists()
+    if not waiting:
+        return ()
+    return notifications.reschedule_buttons(notification.user, request_id)
 
 
 @transaction.atomic
@@ -1486,7 +2014,11 @@ def _deliver_one(pk, send):
         return "cabinet"
 
     notification.attempts += 1
-    error = send(notification.user.telegram_id, notification.text)
+    error = send(
+        notification.user.telegram_id,
+        notification.text,
+        _buttons_for(notification),
+    )
 
     if not error:
         notification.status = NotificationStatus.SENT

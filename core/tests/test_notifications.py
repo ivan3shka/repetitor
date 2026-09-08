@@ -51,8 +51,8 @@ class FakeTelegram:
         self.error = error
         self.calls = []
 
-    def __call__(self, chat_id, text):
-        self.calls.append((chat_id, text))
+    def __call__(self, chat_id, text, buttons=()):
+        self.calls.append((chat_id, text, list(buttons)))
         return self.error
 
 
@@ -112,7 +112,7 @@ class QueueTests(TestCase):
         services.deliver_pending(self.telegram)
 
         self.assertEqual(
-            sorted(chat for chat, _text in self.telegram.calls),
+            sorted(chat for chat, _text, _buttons in self.telegram.calls),
             [STUDENT_CHAT, TUTOR_CHAT],
         )
 
@@ -131,7 +131,7 @@ class QueueTests(TestCase):
         self.assertEqual(stats["cabinet"], 1)
         self.assertEqual(stats["sent"], 1)
         self.assertEqual(
-            [chat for chat, _text in self.telegram.calls],
+            [chat for chat, _text, _buttons in self.telegram.calls],
             [STUDENT_CHAT],
             "тому, у кого нет чата, ничего не отправляли",
         )

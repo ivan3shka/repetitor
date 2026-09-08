@@ -23,8 +23,12 @@ API_URL = "https://api.telegram.org/bot{token}/sendMessage"
 TIMEOUT = 10
 
 
-def send_message(chat_id, text):
-    """Отправить текст в чат.
+def send_message(chat_id, text, buttons=()):
+    """Отправить текст в чат, при необходимости с кнопками под ним.
+
+    `buttons` — пары (подпись, callback_data). Нажатие на такую кнопку придёт
+    боту обычным callback_query: очередь отправляет, а разбирает нажатие уже
+    он (§9 ТЗ).
 
     Возвращает пустую строку, если ушло, иначе — описание ошибки. Исключений
     не бросает: очередь должна пережить и отвалившуюся сеть, и заблокированного
@@ -34,7 +38,15 @@ def send_message(chat_id, text):
     if not token:
         return "TELEGRAM_BOT_TOKEN пуст — отправлять некому"
 
-    payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+    message = {"chat_id": chat_id, "text": text}
+    if buttons:
+        # Кнопки в один ряд: их всегда две-три, переносить нечего.
+        message["reply_markup"] = {
+            "inline_keyboard": [
+                [{"text": label, "callback_data": data} for label, data in buttons]
+            ]
+        }
+    payload = json.dumps(message).encode("utf-8")
     request = urllib.request.Request(
         API_URL.format(token=token),
         data=payload,

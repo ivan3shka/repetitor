@@ -10,6 +10,7 @@ from django.utils.translation import gettext
 
 from bot import menu, queries
 from bot.filters import IsStudent, Linked, MenuButton
+from bot.handlers.reschedule import change_keyboard
 
 router = Router(name="student")
 router.message.filter(Linked(), IsStudent)
@@ -20,7 +21,12 @@ async def schedule(message, user, state):
     # Нажатие на кнопку меню отменяет незаконченный отзыв или отправку:
     # человек передумал, и следующий его текст — уже не ответ на вопрос бота.
     await state.clear()
-    await message.answer(await queries.schedule_text(user))
+    # Под списком — кнопки «изменить» у тех уроков, которые ещё можно
+    # перенести или отменить. Разговор продолжает роутер reschedule (§9 ТЗ).
+    lessons = await queries.changeable_lessons(user)
+    await message.answer(
+        await queries.schedule_text(user), reply_markup=change_keyboard(lessons)
+    )
 
 
 @router.message(MenuButton(menu.HOMEWORK))

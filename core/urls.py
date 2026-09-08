@@ -19,6 +19,17 @@ urlpatterns = [
     path("cabinet/", views.CabinetHomeView.as_view(), name="cabinet"),
     path("cabinet/schedule/", views.ScheduleView.as_view(), name="schedule"),
     path("cabinet/lesson/<int:pk>/", views.LessonView.as_view(), name="lesson"),
+    path(
+        "cabinet/lesson/<int:pk>/reschedule/",
+        views.RescheduleView.as_view(),
+        name="reschedule",
+    ),
+    path("cabinet/lesson/<int:pk>/cancel/", views.lesson_cancel, name="lesson_cancel"),
+    path(
+        "cabinet/lesson/<int:pk>/undo/",
+        views.lesson_undo_cancel,
+        name="lesson_undo_cancel",
+    ),
     path("cabinet/homework/", views.HomeworkListView.as_view(), name="homework_list"),
     path("cabinet/homework/<int:pk>/", views.HomeworkView.as_view(), name="homework"),
     path("cabinet/feedback/", views.FeedbackView.as_view(), name="feedback"),

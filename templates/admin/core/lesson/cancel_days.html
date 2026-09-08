@@ -1,0 +1,55 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{# Массовая отмена: сначала показываем, кого именно она заденет. §5 и §8 ТЗ. #}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Главная" %}</a>
+  &rsaquo; <a href="{% url 'admin:core_lesson_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+
+  <p>
+    {% if whole_week %}
+      {% translate "Отменяются целиком недели, в которые попадают выбранные уроки:" %}
+    {% else %}
+      {% translate "Отменяются целиком дни выбранных уроков:" %}
+    {% endif %}
+    {% for day in days %}{{ day|date:"j E Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}
+  </p>
+
+  <p class="help">
+    {% translate "Каждому ученику уйдёт уведомление. Отменяются все запланированные уроки этих дней, а не только отмеченные." %}
+  </p>
+
+  <ul class="messagelist">
+    {% for lesson in affected %}
+      <li style="background:none;color:inherit">
+        {{ lesson.starts_at_utc|date:"l, j E Y, H:i" }} — {{ lesson.student.full_name }}
+      </li>
+    {% empty %}
+      <li style="background:none;color:#666">{% translate "Отменять нечего: запланированных уроков в эти дни нет." %}</li>
+    {% endfor %}
+  </ul>
+
+  <form method="post">
+    {% csrf_token %}
+    {% for pk in selected %}
+      <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="{{ action }}">
+    <input type="hidden" name="confirm" value="1">
+    <fieldset class="module aligned">{{ form.as_div }}</fieldset>
+    <div class="submit-row">
+      <input type="submit" value="{% translate 'Отменить уроки' %}" class="default">
+      <a href="{% url 'admin:core_lesson_changelist' %}" class="button cancel-link">{% translate "Не надо" %}</a>
+    </div>
+  </form>
+
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 """Формы сайта: заявка с лендинга, вход, профиль, заведение ученика."""
 
+from datetime import datetime
 from math import ceil
 from zoneinfo import available_timezones
 
@@ -266,6 +267,84 @@ class MessageForm(AttachmentsMixin, forms.Form):
                 _("Напишите что-нибудь или приложите файл.")
             )
         return cleaned
+
+
+class RescheduleForm(forms.Form):
+    """Запрос на перенос: выбранный слот и необязательный комментарий (§5 ТЗ).
+
+    Слоты приходят из services готовым списком и становятся вариантами выбора.
+    Ничего, кроме них, форма не примет: подставленное руками время не окажется
+    среди choices и до services не дойдёт.
+    """
+
+    slot = forms.ChoiceField(label=_("Новое время"))
+    comment = forms.CharField(
+        label=_("Комментарий"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 3,
+                "placeholder": _("Почему переносим — если хочется объяснить"),
+            }
+        ),
+    )
+
+    def __init__(self, *args, slots=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.slots = list(slots)
+        self.fields["slot"].choices = [
+            (slot.value, slot.value) for slot in self.slots
+        ]
+        self.fields["slot"].error_messages["invalid_choice"] = _(
+            "Это время уже занято. Выберите другое."
+        )
+
+    def clean_slot(self):
+        # В базу уходит момент по UTC: в значении варианта он и лежит.
+        return datetime.fromisoformat(self.cleaned_data["slot"])
+
+
+class CancelForm(forms.Form):
+    """Отмена урока учеником. Причина необязательна, но репетитору полезна."""
+
+    comment = forms.CharField(
+        label=_("Причина"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 2,
+                "placeholder": _("Что случилось — по желанию"),
+            }
+        ),
+    )
+
+
+class ResolveRescheduleForm(forms.Form):
+    """Решение репетитора по запросу на перенос. Живёт на странице запроса в админке.
+
+    Само решение — это кнопка, а не поле: «подтвердить» и «отклонить» приходят
+    разными именами в POST. Здесь только комментарий, который увидит ученик.
+    """
+
+    comment = forms.CharField(
+        label=_("Комментарий ученику"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3, "cols": 60}),
+        help_text=_("Уйдёт вместе с решением. Особенно нужен при отказе."),
+    )
+
+
+class CancelDaysForm(forms.Form):
+    """Массовая отмена: день или неделя целиком, с причиной (§5 и §8 ТЗ)."""
+
+    reason = forms.CharField(
+        label=_("Причина"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2, "cols": 60}),
+        help_text=_("Попадёт в уведомление каждому затронутому ученику."),
+    )
 
 
 class TutorReplyForm(AttachmentsMixin, forms.Form):

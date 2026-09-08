@@ -13,6 +13,7 @@ from django.utils.timezone import localtime
 from django.utils.translation import gettext, ngettext
 
 from core import services
+from core.choices import RequestStatus
 from core.locale import DAY, day, when
 from core.notifications import student_id_in, student_mark
 
@@ -132,3 +133,115 @@ def students(rows):
         else:
             lines.append(f"• {name} — {when(lesson.starts_at_utc)}")
     return "\n".join(lines)
+
+
+# --- Переносы и отмены. §5 и §9 ТЗ ------------------------------------------
+
+
+def moment_label(value):
+    """Момент времени словами, в поясе читателя. Нужен подтверждению переноса."""
+    return when(value)
+
+
+def lesson_label(lesson):
+    """Как урок называется в кнопке и в подтверждении."""
+    return f"{when(lesson.starts_at_utc)} · {lesson.get_mode_display().lower()}"
+
+
+def slot_label(slot):
+    """Как свободный слот называется в кнопке. Время уже в поясе ученика."""
+    return f"{date_format(slot.starts_at, DAY)}, {date_format(slot.starts_at, 'H:i')}"
+
+
+def change_button(label):
+    """Подпись кнопки под расписанием: с какого урока начинаем разговор."""
+    return gettext("Изменить: %(lesson)s") % {"lesson": label}
+
+
+def undo_button(label):
+    """Отменённый урок ещё можно вернуть — покажем это прямо в расписании."""
+    return gettext("Вернуть: %(lesson)s") % {"lesson": label}
+
+
+def what_to_do(label):
+    return gettext("Урок %(lesson)s. Что с ним сделать?") % {"lesson": label}
+
+
+def no_slots():
+    return gettext(
+        "Свободного времени на ближайшие четыре недели нет. Напишите мне "
+        "в ленту — договоримся."
+    )
+
+
+def pick_slot():
+    return gettext("Выберите новое время. Показываю ближайшее свободное.")
+
+
+def ask_comment():
+    return gettext(
+        "Хотите что-то добавить для репетитора? Напишите сообщением или "
+        "нажмите «Без комментария»."
+    )
+
+
+def move_requested(wanted):
+    return gettext(
+        "Запрос отправлен: просим перенести на %(wanted)s. Репетитор "
+        "подтвердит или предложит другое время."
+    ) % {"wanted": wanted}
+
+
+def confirm_cancel(label):
+    return gettext("Точно отменить урок %(lesson)s?") % {"lesson": label}
+
+
+def cancelled(label):
+    return gettext(
+        "Урок %(lesson)s отменён. Пока до него больше суток, отмену можно "
+        "вернуть — кнопкой ниже."
+    ) % {"lesson": label}
+
+
+def uncancelled(label):
+    return gettext("Урок %(lesson)s снова в расписании.") % {"lesson": label}
+
+
+def lesson_not_found():
+    return gettext("Не нашёл такого урока.")
+
+
+# --- То же самое глазами репетитора ------------------------------------------
+
+
+def reschedule_summary(reschedule):
+    """Короткая строка о запросе: кто, когда, куда просит."""
+    student = reschedule.lesson.student
+    if reschedule.requested_starts_at_utc is None:
+        return gettext("%(name)s: отмена урока %(when)s") % {
+            "name": student.full_name,
+            "when": when(reschedule.lesson.starts_at_utc),
+        }
+    return gettext("%(name)s: %(when)s → %(wanted)s") % {
+        "name": student.full_name,
+        "when": when(reschedule.lesson.starts_at_utc),
+        "wanted": when(reschedule.requested_starts_at_utc),
+    }
+
+
+def resolved(reschedule):
+    """Что ответить репетитору после его решения."""
+    if reschedule.status == RequestStatus.APPROVED:
+        return gettext("Перенос подтверждён. Ученику сообщил.")
+    return gettext("Запрос отклонён. Ученику сообщил.")
+
+
+def ask_reject_comment():
+    return gettext(
+        "Почему не получается? Напишите пару слов — ученик их увидит. "
+        "Или нажмите «Без комментария»."
+    )
+
+
+def already_resolved():
+    return gettext("Этот запрос уже решён.")
