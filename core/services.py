@@ -8,6 +8,9 @@ import logging
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+# monotonic, а не time.now(): считаем длительность захода, и переводу часов
+# на неё влиять не должно. Имя time в этом модуле уже занято datetime.time.
+from time import monotonic
 from typing import NamedTuple
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -1863,6 +1866,18 @@ REVIEW_AFTER_LESSONS = 5  # после какого урока предлага�
 MAX_ATTEMPTS = 5  # столько раз пробуем отправить, дальше сдаёмся
 BATCH = 50  # сколько уведомлений разбираем за один заход
 
+# Сколько времени уведомление считается «в работе». Взяли его из очереди —
+# и на этот срок прячем от других заходов: соседний заход не должен отправить
+# то же самое, пока мы ждём ответа телеграма. Срок с запасом к таймауту
+# запроса (core/telegram.TIMEOUT — 10 секунд).
+SEND_LEASE = timedelta(minutes=1)
+
+# Потолок на один заход разбора. Cron будит команду каждые пять минут, и заход
+# обязан закончиться раньше следующего: недоступный телеграм отвечает по
+# таймауту, полсотни уведомлений подряд — это больше восьми минут, и заходы
+# начали бы накладываться друг на друга. Что не успели — уйдёт следующим.
+DELIVER_BUDGET = timedelta(minutes=2)
+
 # Сводка репетитору — в 8:00 его времени (§10 ТЗ). Верхняя граница нужна на
 # случай, если контейнер весь день лежал: сводка на день, присланная вечером,
 # бесполезна, и лучше её пропустить, чем разбудить ночью.
@@ -2096,15 +2111,21 @@ def _digest_debtors(now):
 # --- Разбор очереди ----------------------------------------------------------
 
 
-def deliver_pending(send, now=None, limit=BATCH):
+def deliver_pending(send, now=None, limit=BATCH, budget=DELIVER_BUDGET):
     """Разобрать очередь: отправить назревшее и пометить отправленное.
 
     `send(chat_id, text, buttons)` возвращает пустую строку, если ушло, иначе —
     текст ошибки. Так очередь ничего не знает про телеграм и проверяется без
     сети. `buttons` — список пар (подпись, callback_data), обычно пустой.
 
+    Заход ограничен по времени: `budget` — сколько он готов потратить. Дальше
+    останавливаемся, недоделанное разберёт следующий заход. Без потолка
+    недоступный телеграм растягивает разбор на десятки минут, и заходы cron'а
+    начинают накладываться друг на друга.
+
     Возвращает Counter: сколько ушло, сколько осталось плашкой в кабинете,
-    сколько ждёт следующей попытки и сколько уже не будет отправлено.
+    сколько ждёт следующей попытки, сколько уже не будет отправлено и сколько
+    не успели тронуть.
     """
     now = now or timezone.now()
     ids = list(
@@ -2116,8 +2137,24 @@ def deliver_pending(send, now=None, limit=BATCH):
     )
 
     stats = Counter()
-    for pk in ids:
-        stats[_deliver_one(pk, send)] += 1
+    started = monotonic()
+    for number, pk in enumerate(ids):
+        try:
+            stats[_deliver_one(pk, send)] += 1
+        except Exception:
+            # Одно испорченное уведомление не должно ронять весь заход:
+            # остальные ждут, а cron до следующего раза уже не вернётся.
+            # Попытка ему зачтена, аренда держится — повторим следующим заходом.
+            logger.exception("Уведомление %s: разбор сорвался", pk)
+            stats["crashed"] += 1
+
+        if monotonic() - started >= budget.total_seconds():
+            stats["skipped"] = len(ids) - number - 1
+            logger.warning(
+                "Разбор очереди остановлен по времени, не тронуто: %s",
+                stats["skipped"],
+            )
+            break
     return stats
 
 
@@ -2141,14 +2178,44 @@ def _buttons_for(notification):
     return notifications.reschedule_buttons(notification.user, request_id)
 
 
-@transaction.atomic
 def _deliver_one(pk, send):
-    """Одно уведомление, целиком внутри транзакции.
+    """Одно уведомление: взять из очереди, отправить, записать исход.
 
-    Строка берётся с блокировкой и с skip_locked: если очередь по недосмотру
-    разбирают два процесса сразу, второй эту запись просто не увидит и дубля
-    не будет. Отправка идёт внутри блокировки нарочно — иначе между «отправил»
-    и «пометил отправленным» остаётся окно, ради которого всё и затевалось.
+    Три шага, и средний — сетевой запрос — идёт вне транзакции. Раньше он был
+    внутри: транзакция открывалась до запроса в телеграм и закрывалась после,
+    то есть жила столько же, сколько ответ идёт по сети. Убей контейнер в этот
+    момент — и транзакция откатится целиком, вместе с отметкой о попытке, хотя
+    телеграм сообщение уже принял; следующий заход отправит его второй раз.
+    Совсем это окно не закрыть (двухфазного коммита с телеграмом не бывает),
+    но теперь оно длиной в одну короткую запись, а не в весь запрос.
+    """
+    notification = _take_from_queue(pk)
+    if notification is None:
+        return "skipped"
+    if notification.status == NotificationStatus.CABINET:
+        return "cabinet"
+
+    error = send(
+        notification.user.telegram_id,
+        notification.text,
+        _buttons_for(notification),
+    )
+    return _record_result(notification, error)
+
+
+@transaction.atomic
+def _take_from_queue(pk):
+    """Забрать уведомление в работу. Возвращает Notification или None.
+
+    Берём с блокировкой и с skip_locked: если очередь по недосмотру разбирают
+    два процесса сразу, второй эту строку просто не увидит.
+
+    Здесь же считаем попытку и отодвигаем send_after на срок аренды. Это то,
+    что раньше делала за нас длинная транзакция: пока мы ждём телеграм,
+    строка снова лежит в очереди со статусом «в очереди», и соседний заход
+    без аренды спокойно отправил бы её повторно. Плюс уведомление, на котором
+    контейнер умер, не крутится в очереди без конца: попытка ему зачтена, и
+    после MAX_ATTEMPTS оно сдаётся, как и любое другое.
     """
     notification = (
         Notification.objects.select_for_update(skip_locked=True)
@@ -2157,21 +2224,29 @@ def _deliver_one(pk, send):
         .first()
     )
     if notification is None:
-        return "skipped"
+        return None
 
     if notification.user.telegram_id is None:
         # Telegram не привязан — это не ошибка и не повод останавливать
         # очередь: событие человек увидит плашкой в кабинете (§10 ТЗ).
         notification.status = NotificationStatus.CABINET
         notification.save(update_fields=["status"])
-        return "cabinet"
+        return notification
 
     notification.attempts += 1
-    error = send(
-        notification.user.telegram_id,
-        notification.text,
-        _buttons_for(notification),
-    )
+    notification.send_after = timezone.now() + SEND_LEASE
+    notification.save(update_fields=["attempts", "send_after"])
+    return notification
+
+
+@transaction.atomic
+def _record_result(notification, error):
+    """Записать исход отправки. Отдельная короткая транзакция, сразу после ответа.
+
+    Аренду снимаем: при неудаче уведомление должно быть готово к следующему
+    заходу cron'а, а не ждать ещё и её окончания.
+    """
+    notification.send_after = timezone.now()
 
     if not error:
         notification.status = NotificationStatus.SENT
@@ -2194,7 +2269,7 @@ def _deliver_one(pk, send):
         result = "retry"
 
     notification.save(
-        update_fields=["status", "attempts", "sent_at", "last_error"]
+        update_fields=["status", "sent_at", "last_error", "send_after"]
     )
     return result
 

@@ -38,11 +38,14 @@ class Command(BaseCommand):
         self.stdout.write(
             "Поставлено в очередь: {queued}. Отправлено: {sent}, "
             "плашкой в кабинете: {cabinet}, ждут повтора: {retry}, "
-            "не отправлено: {failed}.".format(
+            "не отправлено: {failed}, сорвалось: {crashed}, "
+            "не успели: {skipped}.".format(
                 queued=queued,
                 sent=stats["sent"],
                 cabinet=stats["cabinet"],
                 retry=stats["retry"],
                 failed=stats["failed"],
+                crashed=stats["crashed"],
+                skipped=stats["skipped"],
             )
         )

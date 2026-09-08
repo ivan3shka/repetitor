@@ -4,6 +4,8 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from django.core.management import call_command
+from django.db import connection
+from django.test import TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -196,6 +198,118 @@ class QueueTests(TestCase):
         self.assertEqual(stats["sent"], 0)
         self.assertEqual(
             Notification.objects.get().status, NotificationStatus.PENDING
+        )
+
+
+class DeliveryWindowTests(TransactionTestCase):
+    """Отправка идёт вне транзакции, и заход ограничен по времени.
+
+    TransactionTestCase здесь обязателен: обычный TestCase заворачивает тест
+    в транзакцию, и внутри неё «мы в транзакции или нет» уже не спросишь —
+    ответ всегда «да».
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(telegram_id=TUTOR_CHAT)
+        self.student = make_student(telegram_id=STUDENT_CHAT)
+
+    def enqueue(self, number):
+        return services.enqueue(
+            self.student,
+            NotificationKind.THREAD_REPLY,
+            f"message:{number}",
+            f"Ответ {number}",
+        )
+
+    def test_запрос_в_телеграм_идёт_вне_транзакции(self):
+        """Иначе транзакция живёт столько же, сколько ответ идёт по сети."""
+        seen = []
+
+        def send(chat_id, text, buttons=()):
+            seen.append(connection.in_atomic_block)
+            return ""
+
+        self.enqueue(1)
+        services.deliver_pending(send)
+
+        self.assertEqual(seen, [False], "отправка всё ещё внутри транзакции")
+
+    def test_попытка_засчитана_до_отправки(self):
+        """Падение посреди отправки не должно обнулять счётчик попыток.
+
+        Раньше отметка о попытке лежала в той же транзакции, что и запрос:
+        контейнер умирал — откатывалось всё, включая её.
+        """
+        def send(chat_id, text, buttons=()):
+            notification = Notification.objects.get()
+            self.assertEqual(
+                notification.attempts, 1, "попытка не записана до отправки"
+            )
+            self.assertGreater(
+                notification.send_after,
+                timezone.now(),
+                "уведомление в работе, а из очереди его всё ещё видно",
+            )
+            raise RuntimeError("контейнер умер посреди отправки")
+
+        self.enqueue(2)
+        stats = services.deliver_pending(send)
+
+        notification = Notification.objects.get()
+        self.assertEqual(stats["crashed"], 1)
+        self.assertEqual(notification.attempts, 1)
+        self.assertEqual(notification.status, NotificationStatus.PENDING)
+
+    def test_сорвавшееся_уведомление_не_роняет_остальные(self):
+        first, second = self.enqueue(3), self.enqueue(4)
+        sent = []
+
+        def send(chat_id, text, buttons=()):
+            if text.endswith("3"):
+                raise RuntimeError("это упало")
+            sent.append(text)
+            return ""
+
+        stats = services.deliver_pending(send)
+
+        self.assertEqual(stats["crashed"], 1)
+        self.assertEqual(stats["sent"], 1)
+        self.assertEqual(sent, ["Ответ 4"])
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, NotificationStatus.PENDING)
+        self.assertEqual(second.status, NotificationStatus.SENT)
+
+    def test_заход_останавливается_по_времени(self):
+        """Что не успели — достаётся следующему заходу, а не тянет этот."""
+        for number in range(5, 8):
+            self.enqueue(number)
+
+        stats = services.deliver_pending(
+            FakeTelegram(), budget=timedelta(seconds=0)
+        )
+
+        self.assertEqual(stats["sent"], 1, "должно уйти ровно одно, потом стоп")
+        self.assertEqual(stats["skipped"], 2)
+        self.assertEqual(
+            Notification.objects.filter(
+                status=NotificationStatus.PENDING
+            ).count(),
+            2,
+            "недоделанные остаются в очереди",
+        )
+
+    def test_следующий_заход_доделывает_остаток(self):
+        for number in range(8, 11):
+            self.enqueue(number)
+        telegram = FakeTelegram()
+
+        services.deliver_pending(telegram, budget=timedelta(seconds=0))
+        services.deliver_pending(telegram)
+
+        self.assertEqual(
+            Notification.objects.filter(status=NotificationStatus.SENT).count(), 3
         )
 
 
