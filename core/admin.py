@@ -14,6 +14,8 @@ from django.utils.translation import gettext_lazy as _
 
 from core import services
 from core.forms import (
+    AvailabilityAdminForm,
+    AvailabilityExceptionAdminForm,
     CancelDaysForm,
     HomeworkAdminForm,
     ResolveRescheduleForm,
@@ -24,6 +26,8 @@ from core.forms import (
 from core.choices import LessonStatus, RequestStatus, Role
 from core.models import (
     Attachment,
+    Availability,
+    AvailabilityException,
     CredentialItem,
     Direction,
     FaqItem,
@@ -415,6 +419,77 @@ class LessonAdmin(admin.ModelAdmin):
         return TemplateResponse(request, "admin/core/lesson/cancel_days.html", context)
 
     actions = ["mark_done", "cancel", "cancel_day", "cancel_week"]
+
+
+@admin.register(Availability)
+class AvailabilityAdmin(admin.ModelAdmin):
+    """Окна недели: когда репетитор готов заниматься. §8 ТЗ.
+
+    Из этих окон нарезаются свободные слоты, которые ученик видит при
+    переносе. Пока здесь пусто, свободного времени нет ни у кого и перенести
+    урок некуда — это первое, что нужно заполнить на новом сервере.
+    """
+
+    form = AvailabilityAdminForm
+    list_display = ("weekday", "time_from", "time_to", "mode", "location", "buffers")
+    list_filter = ("weekday", "mode")
+    ordering = ("weekday", "time_from")
+
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": ("weekday", "time_from", "time_to"),
+                "description": _(
+                    "Время в вашем часовом поясе. Ученику оно пересчитается в его."
+                ),
+            },
+        ),
+        (_("Где и как"), {"fields": ("mode", "location")}),
+        (
+            _("Перерывы"),
+            {
+                "fields": ("buffer_before_minutes", "buffer_after_minutes"),
+                "description": _(
+                    "Сколько свободного времени держать до и после занятия: "
+                    "на дорогу и на передышку. Ученику эти минуты не предлагаются."
+                ),
+            },
+        ),
+    )
+
+    @admin.display(description=_("Перерывы, мин"))
+    def buffers(self, obj):
+        return f"{obj.buffer_before_minutes} / {obj.buffer_after_minutes}"
+
+
+@admin.register(AvailabilityException)
+class AvailabilityExceptionAdmin(admin.ModelAdmin):
+    """Отклонения от недели на конкретную дату. §8 ТЗ.
+
+    «Не работаю» закрывает день целиком — и слоты, и ночную достройку уроков
+    по сериям. «Дополнительное окно» открывает время сверх шаблона; перерывов
+    у него нет, оно заводится руками под конкретный случай.
+    """
+
+    form = AvailabilityExceptionAdminForm
+    list_display = ("date", "type", "time_from", "time_to", "mode", "location")
+    list_filter = ("type", "mode")
+    date_hierarchy = "date"
+    ordering = ("-date",)
+
+    fieldsets = (
+        (None, {"fields": ("date", "type")}),
+        (
+            _("Только для дополнительного окна"),
+            {
+                "fields": ("time_from", "time_to", "mode", "location"),
+                "description": _(
+                    "Для «не работаю» эти поля не нужны — день закрывается целиком."
+                ),
+            },
+        ),
+    )
 
 
 @admin.register(RescheduleRequest)

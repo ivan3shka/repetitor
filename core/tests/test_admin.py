@@ -1,12 +1,23 @@
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.urls import reverse
+from django.utils import timezone
 
 from core import services
-from core.choices import RequestStatus
-from core.models import Direction, FaqItem, Lead, SiteSettings
+from core.choices import AvailabilityMode, ExceptionType, RequestStatus
+from core.models import (
+    Availability,
+    AvailabilityException,
+    Direction,
+    FaqItem,
+    Lead,
+    SiteSettings,
+)
 from core.tests.base import TestCase
 from core.tests.factories import make_hold, make_lesson, make_student, make_tutor
+
+UTC = ZoneInfo("UTC")
 
 
 class AdminPagesTests(TestCase):
@@ -140,3 +151,120 @@ class StaffWithoutPermissionsTests(TestCase):
         self.client.force_login(self.tutor)
         self.assertEqual(self.client.get(self._reply_url()).status_code, 200)
         self.assertEqual(self.client.get(self._resolve_url()).status_code, 200)
+
+
+class AvailabilityAdminTests(TestCase):
+    """Окна доступности и исключения заводятся в админке. §8 ТЗ.
+
+    Раздела не было вовсе: окна существовали только в моделях и в demo-данных.
+    На живом сервере это значило, что свободных слотов нет ни у кого и перенос
+    урока упирается в пустой список — то есть переносы просто не работали.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(is_staff=True, is_superuser=True, timezone="UTC")
+        self.client.force_login(self.tutor)
+
+    def window_fields(self, weekday, time_from="10:00", time_to="12:00"):
+        return {
+            "weekday": weekday,
+            "time_from": time_from,
+            "time_to": time_to,
+            "mode": AvailabilityMode.ANY,
+            "location": "",
+            "buffer_before_minutes": 0,
+            "buffer_after_minutes": 0,
+        }
+
+    def exception_fields(self, day, kind, time_from="", time_to=""):
+        return {
+            "date": day.isoformat(),
+            "type": kind,
+            "time_from": time_from,
+            "time_to": time_to,
+            "mode": AvailabilityMode.ANY,
+            "location": "",
+        }
+
+    def test_pages_open(self):
+        pages = [
+            "admin:core_availability_changelist",
+            "admin:core_availability_add",
+            "admin:core_availabilityexception_changelist",
+            "admin:core_availabilityexception_add",
+        ]
+        for name in pages:
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_window_from_the_admin_makes_slots_appear(self):
+        """Ради этого раздел и нужен: без окна переносить некуда, с окном — есть."""
+        student = make_student(timezone="UTC")
+        target = (timezone.now() + timedelta(days=7)).astimezone(UTC)
+        lesson = make_lesson(
+            student,
+            starts_at_utc=target.replace(hour=15, minute=0, second=0, microsecond=0),
+        )
+        self.assertEqual(services.reschedule_options(lesson), [])
+
+        self.client.post(
+            reverse("admin:core_availability_add"),
+            self.window_fields(target.weekday()),
+        )
+
+        self.assertEqual(Availability.objects.count(), 1)
+        self.assertTrue(services.reschedule_options(lesson))
+
+    def test_a_window_that_ends_before_it_starts_is_refused(self):
+        """Такое окно не ломается — оно просто не даёт ни одного слота."""
+        response = self.client.post(
+            reverse("admin:core_availability_add"),
+            self.window_fields(0, time_from="18:00", time_to="10:00"),
+        )
+
+        self.assertEqual(Availability.objects.count(), 0)
+        self.assertContains(response, "раньше")
+
+    def test_closed_day_needs_no_time(self):
+        day = (timezone.now() + timedelta(days=3)).date()
+
+        self.client.post(
+            reverse("admin:core_availabilityexception_add"),
+            self.exception_fields(day, ExceptionType.CLOSED),
+        )
+
+        self.assertEqual(AvailabilityException.objects.count(), 1)
+
+    def test_extra_window_without_time_is_refused(self):
+        """Без времени такое исключение не появилось бы в расписании нигде."""
+        day = (timezone.now() + timedelta(days=3)).date()
+
+        response = self.client.post(
+            reverse("admin:core_availabilityexception_add"),
+            self.exception_fields(day, ExceptionType.EXTRA),
+        )
+
+        self.assertEqual(AvailabilityException.objects.count(), 0)
+        self.assertContains(response, "укажите")
+
+    def test_closed_day_from_the_admin_hides_the_slots(self):
+        student = make_student(timezone="UTC")
+        target = (timezone.now() + timedelta(days=7)).astimezone(UTC)
+        lesson = make_lesson(
+            student,
+            starts_at_utc=target.replace(hour=15, minute=0, second=0, microsecond=0),
+        )
+        self.client.post(
+            reverse("admin:core_availability_add"),
+            self.window_fields(target.weekday()),
+        )
+        before = len(services.reschedule_options(lesson))
+        self.assertTrue(before)
+
+        self.client.post(
+            reverse("admin:core_availabilityexception_add"),
+            self.exception_fields(target.date(), ExceptionType.CLOSED),
+        )
+
+        self.assertLess(len(services.reschedule_options(lesson)), before)

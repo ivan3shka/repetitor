@@ -13,8 +13,14 @@ from django.utils.translation import ngettext
 from core import files as files_module
 from core import services
 from core.ip import client_ip
-from core.choices import AuthorRole
-from core.models import Homework, Lead, User
+from core.choices import AuthorRole, ExceptionType
+from core.models import (
+    Availability,
+    AvailabilityException,
+    Homework,
+    Lead,
+    User,
+)
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
 # Утолщение рисуем внутренней тенью, а не увеличением border с 1px до 2px:
@@ -421,6 +427,59 @@ class TutorReplyForm(AttachmentsMixin, forms.Form):
         cleaned = super().clean()
         if not (cleaned.get("text") or "").strip() and not cleaned.get("files"):
             raise forms.ValidationError(_("Пустой ответ отправлять некуда."))
+        return cleaned
+
+
+class AvailabilityAdminForm(forms.ModelForm):
+    """Окно недели. Проверяем то, что модель проверить не может.
+
+    Окно с концом раньше начала не ломается — оно просто ничего не даёт:
+    слотов из него нарезается ноль. Молча принять такую строку хуже, чем
+    отказать: расписание выглядит заполненным, а свободного времени нет.
+    """
+
+    class Meta:
+        model = Availability
+        fields = "__all__"
+
+    def clean(self):
+        cleaned = super().clean()
+        time_from = cleaned.get("time_from")
+        time_to = cleaned.get("time_to")
+        if time_from and time_to and time_from >= time_to:
+            raise forms.ValidationError(
+                _(
+                    "«С» должно быть раньше «По». Окно через полночь заводится "
+                    "двумя строками — до 23:59 и с 00:00."
+                )
+            )
+        return cleaned
+
+
+class AvailabilityExceptionAdminForm(forms.ModelForm):
+    """Исключение на дату: закрыть день или открыть дополнительное окно.
+
+    У дополнительного окна время обязательно: без него `get_free_slots`
+    такую строку пропускает, и «дополнительное окно» не появляется нигде.
+    """
+
+    class Meta:
+        model = AvailabilityException
+        fields = "__all__"
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("type") != ExceptionType.EXTRA:
+            return cleaned
+
+        time_from = cleaned.get("time_from")
+        time_to = cleaned.get("time_to")
+        if not time_from or not time_to:
+            raise forms.ValidationError(
+                _("У дополнительного окна укажите «С» и «По» — иначе его не будет.")
+            )
+        if time_from >= time_to:
+            raise forms.ValidationError(_("«С» должно быть раньше «По»."))
         return cleaned
 
 
