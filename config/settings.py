@@ -132,3 +132,40 @@ TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", default="")
 SITE_URL = env("SITE_URL", default="http://localhost:8000")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Логи. Всё пишем в stdout контейнера — их и показывает docker compose logs.
+#
+# Без этого блока при DEBUG=False трейсбеки пятисоток не видно нигде: свой
+# консольный обработчик Django включает фильтром require_debug_true, а
+# django.request отдаёт ошибку только в mail_admins — почтой мы не пользуемся
+# и ADMINS не заполняли. Ошибка на сайте оставалась бы одной строкой access-лога
+# gunicorn со статусом 500, без единой подсказки, где она случилась.
+LOG_LEVEL = env("LOG_LEVEL", default="INFO")
+
+LOGGING = {
+    "version": 1,
+    # Настройки Django применяются первыми, наши поверх. Гасить чужие логгеры
+    # нельзя: без них пропадут сообщения самого Django.
+    "disable_existing_loggers": False,
+    "formatters": {
+        "console": {
+            "format": "{asctime} {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "console"},
+    },
+    # Корень ловит всё, что не перехватили именные логгеры: и наши core.* и
+    # bot.*, и библиотеки.
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "loggers": {
+        # Тот самый логгер, которым Django пишет трейсбеки необработанных
+        # исключений. propagate False — чтобы запись не ушла в корень второй раз.
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+    },
+}
