@@ -88,3 +88,33 @@ class PreferredMode(models.TextChoices):
     ONLINE = "online", _("Онлайн")
     OFFLINE = "offline", _("Очно")
     ANY = "any", _("Не важно")
+
+
+class NotificationKind(models.TextChoices):
+    """События из таблицы §10 ТЗ. Строки хранятся в базе — их не переименовываем."""
+
+    # Ученику
+    LESSON_TOMORROW = "lesson_tomorrow", _("Напоминание об уроке за сутки")
+    LESSON_SOON = "lesson_soon", _("Напоминание об уроке за час")
+    HOMEWORK_DUE = "homework_due", _("Домашка не сдана")
+    HOMEWORK_CHECKED = "homework_checked", _("Домашка проверена")
+    RESCHEDULE_RESOLVED = "reschedule_resolved", _("Решение по переносу")
+    LESSON_CANCELLED = "lesson_cancelled", _("Урок отменён репетитором")
+    THREAD_REPLY = "thread_reply", _("Ответ в ленте")
+    REVIEW_INVITE = "review_invite", _("Предложение оставить отзыв")
+
+    # Репетитору
+    NEW_LEAD = "new_lead", _("Заявка с сайта")
+    RESCHEDULE_REQUEST = "reschedule_request", _("Запрос на перенос или отмену")
+    NEW_MESSAGE = "new_message", _("Работа или вопрос от ученика")
+    NEW_REVIEW = "new_review", _("Новый отзыв")
+    DAILY_DIGEST = "daily_digest", _("Сводка на день")
+
+
+class NotificationStatus(models.TextChoices):
+    """Что с уведомлением стало. Из очереди уходит всё, кроме pending."""
+
+    PENDING = "pending", _("В очереди")
+    SENT = "sent", _("Отправлено в Telegram")
+    CABINET = "cabinet", _("Показано плашкой в кабинете")
+    FAILED = "failed", _("Не отправлено")

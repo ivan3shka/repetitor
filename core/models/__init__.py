@@ -12,6 +12,7 @@ from core.models.content import (
 )
 from core.models.feedback import Attachment, Homework, Message, Thread
 from core.models.leads import Lead
+from core.models.notifications import Notification
 from core.models.reviews import Review
 from core.models.schedule import (
     Availability,
@@ -41,6 +42,7 @@ __all__ = [
     "LessonSeries",
     "LoginAttempt",
     "Message",
+    "Notification",
     "RescheduleRequest",
     "Review",
     "SiteSettings",

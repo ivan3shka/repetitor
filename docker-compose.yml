@@ -35,3 +35,18 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+
+  # Задачи по расписанию: очередь уведомлений раз в пять минут, достройка
+  # уроков ночью. Отдельным контейнером, а не внутри web: gunicorn можно
+  # перезапускать и держать в нескольких копиях, а планировщик должен быть
+  # ровно один, иначе задачи пойдут дважды.
+  cron:
+    build: .
+    command: /app/scripts/cron.sh
+    env_file: .env
+    volumes:
+      - ./media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped

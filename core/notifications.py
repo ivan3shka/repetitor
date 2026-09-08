@@ -1,0 +1,241 @@
+"""Тексты уведомлений. Раздел 10 ТЗ.
+
+Здесь только слова: что положить в очередь и кому — решает core/services.py.
+Никаких запросов к базе за соседними объектами: всё, что нужно тексту,
+приходит аргументами. Это не педантизм, а защита от круга импортов — services
+зовёт этот модуль, а не наоборот.
+
+Каждая функция первым аргументом получает читателя и внутри включает его язык
+и пояс: текст готовится заранее, задолго до отправки, и никакой мидлвари,
+которая сделала бы это за нас, рядом нет.
+"""
+
+import re
+
+from django.utils.translation import gettext
+
+from core.choices import RequestKind, RequestStatus
+from core.locale import day, user_context, when
+
+# Пометка ученика в сообщении репетитору: по ней реплай в боте находит,
+# чью ленту продолжать. Ставим и читаем в одном месте, чтобы формат не разъехался.
+STUDENT_MARK = re.compile(r"#(\d+)")
+
+# Сколько букв сообщения показываем в уведомлении. Дальше — в ленте.
+PREVIEW = 200
+
+
+def student_mark(student):
+    """«#42» — метка ученика для ответа реплаем."""
+    return f"#{student.pk}"
+
+
+def student_id_in(text):
+    """Чью ленту продолжает этот текст. None — пометки нет."""
+    found = STUDENT_MARK.search(text or "")
+    return int(found.group(1)) if found else None
+
+
+def _files(count):
+    return gettext("Вложений: %(count)d") % {"count": count}
+
+
+def _preview(text):
+    return (text or "").strip()[:PREVIEW]
+
+
+# --- Ученику -----------------------------------------------------------------
+
+
+def lesson_tomorrow(reader, lesson):
+    """Напоминание за сутки. Ссылку не даём: она нужна перед уроком, не за день."""
+    with user_context(reader):
+        return gettext("Напоминаю про урок: %(when)s, %(mode)s.") % {
+            "when": when(lesson.starts_at_utc),
+            "mode": lesson.get_mode_display().lower(),
+        }
+
+
+def lesson_soon(reader, lesson, location):
+    """Напоминание за час — со ссылкой или адресом (§10 ТЗ)."""
+    with user_context(reader):
+        lines = [
+            gettext("Урок через час: %(when)s, %(mode)s.")
+            % {
+                "when": when(lesson.starts_at_utc),
+                "mode": lesson.get_mode_display().lower(),
+            }
+        ]
+        if location:
+            lines.append(location)
+        return "\n".join(lines)
+
+
+def homework_due(reader, homework):
+    with user_context(reader):
+        lines = [
+            gettext("Домашка ещё не сдана, срок — %(when)s.")
+            % {"when": when(homework.due_at_utc)}
+        ]
+        if homework.text:
+            lines.append(_preview(homework.text))
+        return "\n".join(lines)
+
+
+def homework_checked(reader, message, files=0):
+    with user_context(reader):
+        lines = [gettext("Репетитор посмотрел домашку.")]
+        if message.text:
+            lines += ["", _preview(message.text)]
+        if files:
+            lines.append(_files(files))
+        return "\n".join(lines)
+
+
+def thread_reply(reader, message, files=0):
+    with user_context(reader):
+        lines = [gettext("Ответ репетитора:")]
+        if message.text:
+            lines += ["", _preview(message.text)]
+        if files:
+            lines.append(_files(files))
+        return "\n".join(lines)
+
+
+def lesson_cancelled(reader, lesson, reason=""):
+    with user_context(reader):
+        lines = [
+            gettext("Урок %(when)s отменён.") % {"when": when(lesson.starts_at_utc)}
+        ]
+        if reason:
+            lines.append(reason)
+        return "\n".join(lines)
+
+
+def reschedule_resolved(reader, request):
+    """Перенос подтверждён или отклонён. Зовётся из переносов (§5 ТЗ)."""
+    with user_context(reader):
+        approved = request.status == RequestStatus.APPROVED
+        if request.kind == RequestKind.CANCEL:
+            head = (
+                gettext("Отмена урока %(when)s подтверждена.")
+                if approved
+                else gettext("Отменить урок %(when)s не получилось.")
+            ) % {"when": when(request.lesson.starts_at_utc)}
+        elif approved:
+            head = gettext("Перенос подтверждён: урок теперь %(when)s.") % {
+                "when": when(request.requested_starts_at_utc)
+            }
+        else:
+            head = gettext("Перенос не подтверждён, урок остаётся %(when)s.") % {
+                "when": when(request.lesson.starts_at_utc)
+            }
+        lines = [head]
+        if request.tutor_comment:
+            lines += ["", request.tutor_comment]
+        return "\n".join(lines)
+
+
+def review_invite(reader):
+    with user_context(reader):
+        return gettext(
+            "Занятий уже набралось прилично. Если найдётся минута — оставьте отзыв, "
+            "это правда помогает."
+        )
+
+
+# --- Репетитору ---------------------------------------------------------------
+
+
+def new_lead(reader, lead):
+    with user_context(reader):
+        lines = [
+            gettext("Заявка с сайта: %(name)s") % {"name": lead.name},
+            f"{lead.get_contact_type_display()}: {lead.contact}",
+        ]
+        if lead.grade:
+            lines.append(gettext("Класс: %(grade)s") % {"grade": lead.grade})
+        if lead.goal:
+            lines.append(_preview(lead.goal))
+        lines.append(
+            gettext("Формат: %(mode)s") % {"mode": lead.get_preferred_mode_display()}
+        )
+        return "\n".join(lines)
+
+
+def new_message(reader, student, message, files=0):
+    """Ученик прислал работу или вопрос. С пометкой «#42» — для ответа реплаем."""
+    with user_context(reader):
+        lines = [
+            gettext("Сообщение в ленте · %(name)s · %(mark)s")
+            % {"name": student.full_name, "mark": student_mark(student)}
+        ]
+        if message.text:
+            lines += ["", _preview(message.text)]
+        if files:
+            lines.append(_files(files))
+        lines += ["", gettext("Ответьте на это сообщение, чтобы написать ученику.")]
+        return "\n".join(lines)
+
+
+def new_review(reader, review):
+    with user_context(reader):
+        return "\n".join(
+            [
+                gettext("Новый отзыв от %(name)s: %(rating)d из 5")
+                % {"name": review.student.full_name, "rating": review.rating},
+                "",
+                _preview(review.text),
+            ]
+        )
+
+
+def reschedule_request(reader, request):
+    """Запрос ученика на перенос или отмену. Зовётся из переносов (§5 ТЗ)."""
+    with user_context(reader):
+        student = request.lesson.student
+        if request.kind == RequestKind.CANCEL:
+            head = gettext("%(name)s просит отменить урок %(when)s.") % {
+                "name": student.full_name,
+                "when": when(request.lesson.starts_at_utc),
+            }
+        else:
+            head = gettext(
+                "%(name)s просит перенести урок %(when)s на %(wanted)s."
+            ) % {
+                "name": student.full_name,
+                "when": when(request.lesson.starts_at_utc),
+                "wanted": when(request.requested_starts_at_utc),
+            }
+        lines = [head]
+        if request.student_comment:
+            lines += ["", _preview(request.student_comment)]
+        return "\n".join(lines)
+
+
+def daily_digest(reader, lessons, debtors):
+    """Сводка на день: уроки и кто не сдал домашку.
+
+    `debtors` — пары (имя ученика, срок домашки).
+    """
+    with user_context(reader):
+        lines = [gettext("Сводка на день.")]
+
+        lines.append("")
+        if lessons:
+            lines.append(gettext("Уроки:"))
+            for lesson in lessons:
+                lines.append(
+                    f"• {when(lesson.starts_at_utc)} — {lesson.student.full_name}"
+                )
+        else:
+            lines.append(gettext("Уроков сегодня нет."))
+
+        if debtors:
+            lines += ["", gettext("Не сдали домашку:")]
+            for name, due_at in debtors:
+                lines.append(
+                    gettext("• %(name)s — срок был %(day)s")
+                    % {"name": name, "day": day(due_at)}
+                )
+        return "\n".join(lines)

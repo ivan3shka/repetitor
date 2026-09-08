@@ -5,6 +5,7 @@
 """
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
@@ -12,10 +13,12 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
+from django.urls import reverse
+from django.utils import timezone, translation
 from django.utils.crypto import get_random_string
 from django.utils.translation import gettext_lazy as _
 
+from core import notifications
 from core.choices import (
     AuthorRole,
     AvailabilityMode,
@@ -23,10 +26,13 @@ from core.choices import (
     ExceptionType,
     LessonStatus,
     Mode,
+    NotificationKind,
+    NotificationStatus,
     RequestStatus,
     Role,
 )
 from core.files import prepare_upload, validate_uploads
+from core.locale import timezone_of
 from core.models import (
     Attachment,
     Availability,
@@ -37,6 +43,7 @@ from core.models import (
     LessonSeries,
     LoginAttempt,
     Message,
+    Notification,
     RescheduleRequest,
     Review,
     TelegramLinkCode,
@@ -59,19 +66,16 @@ def create_lead(**fields):
 
 
 def notify_tutor_about_lead(lead):
-    """Сообщить репетитору о новой заявке.
-
-    ЗАГЛУШКА. Настоящая отправка в Telegram появится на шаге 7 вместе с
-    очередью уведомлений — по ТЗ слать напрямую из вьюхи нельзя, иначе при
-    лежащем боте заявка потеряется молча. Пока просто пишем в лог, чтобы
-    в разработке было видно, что событие дошло.
-    """
-    logger.info(
-        "Новая заявка #%s: %s, %s %s",
-        lead.pk,
-        lead.name,
-        lead.get_contact_type_display(),
-        lead.contact,
+    """Положить в очередь уведомление репетитору о новой заявке (§10 ТЗ)."""
+    tutor = get_tutor()
+    if tutor is None:
+        logger.warning("Заявка #%s: репетитора в базе нет, некому сообщить", lead.pk)
+        return None
+    return enqueue(
+        tutor,
+        NotificationKind.NEW_LEAD,
+        f"lead:{lead.pk}",
+        notifications.new_lead(tutor, lead),
     )
 
 
@@ -926,17 +930,38 @@ def post_message(
 
 
 def notify_about_message(message):
-    """Сообщить второй стороне о новом сообщении в ленте.
+    """Положить в очередь уведомление второй стороне о сообщении в ленте.
 
-    ЗАГЛУШКА, как и с заявками: настоящая отправка появится на шаге 7 вместе
-    с очередью уведомлений. Слать напрямую отсюда нельзя — при лежащем боте
-    сообщение потеряется молча (§10 ТЗ).
+    Кому и что — зависит от того, кто написал. Ответ репетитора по конкретной
+    домашке — это «домашка проверена», без домашки — просто ответ в ленте:
+    в §10 ТЗ это два разных события.
     """
-    logger.info(
-        "Новое сообщение #%s в ленте %s от %s",
-        message.pk,
-        message.thread.student.full_name,
-        message.author.full_name,
+    student = message.thread.student
+    files = message.attachments.count()
+
+    if message.author.role != Role.TUTOR:
+        tutor = get_tutor()
+        return enqueue(
+            tutor,
+            NotificationKind.NEW_MESSAGE,
+            f"message:{message.pk}",
+            notifications.new_message(tutor, student, message, files),
+        )
+
+    if message.homework_id:
+        return enqueue(
+            student,
+            NotificationKind.HOMEWORK_CHECKED,
+            f"message:{message.pk}",
+            notifications.homework_checked(student, message, files),
+            link=_cabinet_link(student, "homework", message.homework_id),
+        )
+    return enqueue(
+        student,
+        NotificationKind.THREAD_REPLY,
+        f"message:{message.pk}",
+        notifications.thread_reply(student, message, files),
+        link=_cabinet_link(student, "feedback"),
     )
 
 
@@ -1107,10 +1132,408 @@ def create_review(student, rating, text, author_role=AuthorRole.STUDENT,
 
 
 def notify_tutor_about_review(review):
-    """Сообщить репетитору о новом отзыве.
-
-    ЗАГЛУШКА, как и остальные уведомления: очередь появится на шаге 7 (§10 ТЗ).
-    """
-    logger.info(
-        "Новый отзыв #%s от %s: %s/5", review.pk, review.student.full_name, review.rating
+    """Положить в очередь уведомление репетитору о новом отзыве (§10 ТЗ)."""
+    tutor = get_tutor()
+    if tutor is None:
+        return None
+    return enqueue(
+        tutor,
+        NotificationKind.NEW_REVIEW,
+        f"review:{review.pk}",
+        notifications.new_review(tutor, review),
     )
+
+
+# --- Уроки: отметки репетитора. §5 и §8 ТЗ -----------------------------------
+
+
+@transaction.atomic
+def mark_lesson_done(lesson):
+    """Отметить урок проведённым.
+
+    Здесь же растёт счётчик проведённых занятий: по нему срабатывает
+    автопредложение оставить отзыв после пятого урока (§7 и §10 ТЗ).
+    Повторная отметка ничего не меняет и второй раз не считается.
+    """
+    if lesson.status == LessonStatus.DONE:
+        return lesson
+
+    lesson.status = LessonStatus.DONE
+    lesson.save(update_fields=["status"])
+
+    profile = getattr(lesson.student, "student_profile", None)
+    if profile is None:
+        return lesson
+
+    profile.lessons_done_count += 1
+    profile.save(update_fields=["lessons_done_count"])
+    if profile.lessons_done_count >= REVIEW_AFTER_LESSONS:
+        notify_student_about_review_invite(lesson.student)
+    return lesson
+
+
+@transaction.atomic
+def cancel_lesson(lesson, by, reason=""):
+    """Отменить урок. Отменил репетитор — ученику уходит уведомление (§10 ТЗ)."""
+    if lesson.status == LessonStatus.CANCELLED:
+        return lesson
+
+    lesson.status = LessonStatus.CANCELLED
+    lesson.cancelled_by = by
+    lesson.cancel_reason = reason
+    lesson.save(update_fields=["status", "cancelled_by", "cancel_reason"])
+
+    if by == Role.TUTOR:
+        enqueue(
+            lesson.student,
+            NotificationKind.LESSON_CANCELLED,
+            f"lesson-cancelled:{lesson.pk}",
+            notifications.lesson_cancelled(lesson.student, lesson, reason),
+            link=_cabinet_link(lesson.student, "schedule"),
+        )
+    return lesson
+
+
+# --- Очередь уведомлений. §10 ТЗ ---------------------------------------------
+
+# Правила, а не настройки.
+NOTIFY_AHEAD = timedelta(hours=24)  # за сколько напоминаем об уроке и о сроке
+NOTIFY_SOON = timedelta(hours=1)  # и когда напоминаем второй раз, со ссылкой
+REVIEW_AFTER_LESSONS = 5  # после какого урока предлагаем оставить отзыв
+MAX_ATTEMPTS = 5  # столько раз пробуем отправить, дальше сдаёмся
+BATCH = 50  # сколько уведомлений разбираем за один заход
+
+# Сводка репетитору — в 8:00 его времени (§10 ТЗ). Верхняя граница нужна на
+# случай, если контейнер весь день лежал: сводка на день, присланная вечером,
+# бесполезна, и лучше её пропустить, чем разбудить ночью.
+DIGEST_FROM = time(8, 0)
+DIGEST_UNTIL = time(12, 0)
+
+# Насколько назад смотрим в сводке в поисках несданных работ.
+DIGEST_DEBT_DEPTH = timedelta(days=14)
+
+
+def _cabinet_link(user, url_name, *args):
+    """Адрес страницы кабинета на языке получателя.
+
+    Адреса кабинета живут под языковым префиксом, а уведомление готовится
+    заранее и вне запроса — язык приходится включать самим.
+    """
+    with translation.override(user.language):
+        return reverse(url_name, args=args)
+
+
+def enqueue(user, kind, key, text, link="", send_after=None):
+    """Положить событие в очередь. Возвращает Notification или None.
+
+    `key` — защита от дублей: одно событие, один ключ, вторая попытка молча
+    ничего не делает. Без него напоминание об уроке уходило бы каждые пять
+    минут, потому что задача разбора видит один и тот же урок снова и снова.
+    """
+    if user is None or not text or not text.strip():
+        return None
+
+    notification, created = Notification.objects.get_or_create(
+        key=key,
+        defaults={
+            "user": user,
+            "kind": kind,
+            "text": text.strip(),
+            "link": link,
+            "send_after": send_after or timezone.now(),
+        },
+    )
+    return notification if created else None
+
+
+# --- События, у которых пока нет своего экрана -------------------------------
+# Переносы делаются на шаге 8; когда там появятся создание запроса и решение
+# репетитора, они позовут эти две функции — больше ничего писать не придётся.
+
+
+def notify_tutor_about_reschedule(request):
+    """Репетитору: ученик просит перенести или отменить урок."""
+    tutor = get_tutor()
+    if tutor is None:
+        return None
+    return enqueue(
+        tutor,
+        NotificationKind.RESCHEDULE_REQUEST,
+        f"reschedule:{request.pk}",
+        notifications.reschedule_request(tutor, request),
+    )
+
+
+def notify_student_about_reschedule(request):
+    """Ученику: репетитор подтвердил перенос или отклонил его."""
+    student = request.lesson.student
+    return enqueue(
+        student,
+        NotificationKind.RESCHEDULE_RESOLVED,
+        f"reschedule-resolved:{request.pk}",
+        notifications.reschedule_resolved(student, request),
+        link=_cabinet_link(student, "schedule"),
+    )
+
+
+def notify_student_about_review_invite(student):
+    """Ученику: предложение оставить отзыв. Один раз за всё время.
+
+    Отзыв уже есть — молчим: просить второй раз некрасиво, а ключ уведомления
+    всё равно не даст прислать это дважды.
+    """
+    if Review.objects.filter(student=student).exists():
+        return None
+    return enqueue(
+        student,
+        NotificationKind.REVIEW_INVITE,
+        f"review-invite:{student.pk}",
+        notifications.review_invite(student),
+        link=_cabinet_link(student, "feedback"),
+    )
+
+
+# --- События по времени: их некому породить, кроме задачи по расписанию -------
+
+
+def enqueue_due_reminders(now=None):
+    """Поставить в очередь всё, чему подошло время. Зовётся каждые пять минут.
+
+    Ставим, а не отправляем: отправкой занята одна функция на весь проект —
+    deliver_pending. Возвращает, сколько записей добавилось.
+    """
+    now = now or timezone.now()
+    return (
+        _enqueue_lesson_reminders(now)
+        + _enqueue_homework_reminders(now)
+        + _enqueue_daily_digest(now)
+    )
+
+
+def _enqueue_lesson_reminders(now):
+    """Напоминания об уроке: за сутки и ещё раз за час, со ссылкой (§10 ТЗ).
+
+    Ключи у них разные, поэтому урок получает оба напоминания, а не одно.
+    Урок, назначенный за полчаса до начала, получит только «через час» —
+    напоминать о нём «за сутки» уже поздно и незачем.
+    """
+    lessons = (
+        Lesson.objects.filter(
+            status=LessonStatus.PLANNED,
+            starts_at_utc__gt=now,
+            starts_at_utc__lte=now + NOTIFY_AHEAD,
+        )
+        .select_related("student", "student__student_profile")
+        .order_by("starts_at_utc")
+    )
+
+    created = 0
+    for lesson in lessons:
+        if lesson.starts_at_utc - now <= NOTIFY_SOON:
+            added = enqueue(
+                lesson.student,
+                NotificationKind.LESSON_SOON,
+                f"lesson-soon:{lesson.pk}",
+                notifications.lesson_soon(
+                    lesson.student, lesson, lesson_location(lesson)
+                ),
+                link=_cabinet_link(lesson.student, "lesson", lesson.pk),
+            )
+        else:
+            added = enqueue(
+                lesson.student,
+                NotificationKind.LESSON_TOMORROW,
+                f"lesson-24h:{lesson.pk}",
+                notifications.lesson_tomorrow(lesson.student, lesson),
+                link=_cabinet_link(lesson.student, "lesson", lesson.pk),
+            )
+        created += bool(added)
+    return created
+
+
+def _enqueue_homework_reminders(now):
+    """За сутки до срока — тем, кто ещё не сдал работу (§10 ТЗ)."""
+    homeworks = (
+        Homework.objects.filter(
+            due_at_utc__gt=now, due_at_utc__lte=now + NOTIFY_AHEAD
+        )
+        .select_related("lesson", "lesson__student")
+        .prefetch_related("messages__author")
+    )
+
+    created = 0
+    for homework in homeworks:
+        submitted, _checked = _homework_state(homework)
+        if submitted:
+            continue
+        created += bool(
+            enqueue(
+                homework.lesson.student,
+                NotificationKind.HOMEWORK_DUE,
+                f"homework-due:{homework.pk}",
+                notifications.homework_due(homework.lesson.student, homework),
+                link=_cabinet_link(homework.lesson.student, "homework", homework.pk),
+            )
+        )
+    return created
+
+
+def _enqueue_daily_digest(now):
+    """Сводка репетитору на день: уроки и кто не сдал домашку.
+
+    Утро считаем по часам репетитора, а не по часам контейнера: сервер стоит
+    в UTC, а живёт репетитор в Буэнос-Айресе, и «в 8:00» из crontab означало
+    бы для него пять утра (§15 ТЗ).
+    """
+    tutor = get_tutor()
+    if tutor is None:
+        return 0
+
+    local = now.astimezone(timezone_of(tutor))
+    if not DIGEST_FROM <= local.time() < DIGEST_UNTIL:
+        return 0
+
+    key = f"digest:{local.date():%Y-%m-%d}"
+    if Notification.objects.filter(key=key).exists():
+        # Сводку уже собирали сегодня. Выходим до запросов: собирать её заново
+        # ради того, чтобы enqueue выбросил результат, — лишняя работа каждые
+        # пять минут всё утро.
+        return 0
+
+    today = tutor_schedule(days=1, now=now)[0]
+    return bool(
+        enqueue(
+            tutor,
+            NotificationKind.DAILY_DIGEST,
+            key,
+            notifications.daily_digest(tutor, today.lessons, _digest_debtors(now)),
+        )
+    )
+
+
+def _digest_debtors(now):
+    """Кто не сдал домашку: пары (имя ученика, срок). Свежие сверху.
+
+    Смотрим только на недавние просрочки: домашка полугодовой давности —
+    это уже не «сегодняшнее дело», а её место в списке домашних заданий.
+    """
+    homeworks = (
+        Homework.objects.filter(
+            due_at_utc__lt=now, due_at_utc__gte=now - DIGEST_DEBT_DEPTH
+        )
+        .select_related("lesson", "lesson__student")
+        .prefetch_related("messages__author")
+        .order_by("-due_at_utc")
+    )
+    debtors = []
+    for homework in homeworks:
+        submitted, _checked = _homework_state(homework)
+        if not submitted:
+            debtors.append((homework.lesson.student.full_name, homework.due_at_utc))
+    return debtors
+
+
+# --- Разбор очереди ----------------------------------------------------------
+
+
+def deliver_pending(send, now=None, limit=BATCH):
+    """Разобрать очередь: отправить назревшее и пометить отправленное.
+
+    `send(chat_id, text)` возвращает пустую строку, если ушло, иначе — текст
+    ошибки. Так очередь ничего не знает про телеграм и проверяется без сети.
+
+    Возвращает Counter: сколько ушло, сколько осталось плашкой в кабинете,
+    сколько ждёт следующей попытки и сколько уже не будет отправлено.
+    """
+    now = now or timezone.now()
+    ids = list(
+        Notification.objects.filter(
+            status=NotificationStatus.PENDING, send_after__lte=now
+        )
+        .order_by("send_after", "pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+
+    stats = Counter()
+    for pk in ids:
+        stats[_deliver_one(pk, send)] += 1
+    return stats
+
+
+@transaction.atomic
+def _deliver_one(pk, send):
+    """Одно уведомление, целиком внутри транзакции.
+
+    Строка берётся с блокировкой и с skip_locked: если очередь по недосмотру
+    разбирают два процесса сразу, второй эту запись просто не увидит и дубля
+    не будет. Отправка идёт внутри блокировки нарочно — иначе между «отправил»
+    и «пометил отправленным» остаётся окно, ради которого всё и затевалось.
+    """
+    notification = (
+        Notification.objects.select_for_update(skip_locked=True)
+        .filter(pk=pk, status=NotificationStatus.PENDING)
+        .select_related("user")
+        .first()
+    )
+    if notification is None:
+        return "skipped"
+
+    if notification.user.telegram_id is None:
+        # Telegram не привязан — это не ошибка и не повод останавливать
+        # очередь: событие человек увидит плашкой в кабинете (§10 ТЗ).
+        notification.status = NotificationStatus.CABINET
+        notification.save(update_fields=["status"])
+        return "cabinet"
+
+    notification.attempts += 1
+    error = send(notification.user.telegram_id, notification.text)
+
+    if not error:
+        notification.status = NotificationStatus.SENT
+        notification.sent_at = timezone.now()
+        notification.last_error = ""
+        result = "sent"
+    elif notification.attempts >= MAX_ATTEMPTS:
+        notification.status = NotificationStatus.FAILED
+        notification.last_error = error[:500]
+        logger.error("Уведомление %s не отправлено: %s", notification.pk, error)
+        result = "failed"
+    else:
+        notification.last_error = error[:500]
+        logger.warning(
+            "Уведомление %s: попытка %s не удалась (%s)",
+            notification.pk,
+            notification.attempts,
+            error,
+        )
+        result = "retry"
+
+    notification.save(
+        update_fields=["status", "attempts", "sent_at", "last_error"]
+    )
+    return result
+
+
+# --- Плашки в кабинете -------------------------------------------------------
+
+
+def cabinet_notifications(user):
+    """События, которые человек увидит плашками.
+
+    Только те, у кого Telegram не привязан: остальным то же самое уже пришло
+    в чат, и дублировать это в кабинете незачем (§10 ТЗ).
+    """
+    return Notification.objects.filter(
+        user=user, status=NotificationStatus.CABINET, seen_at__isnull=True
+    ).order_by("created_at")
+
+
+def mark_notifications_seen(user):
+    """Погасить показанные плашки.
+
+    Зовётся сразу после того, как главная кабинета их отрисовала: плашка —
+    это «посмотрите», а не список задач, и висеть вечно она не должна.
+    """
+    Notification.objects.filter(
+        user=user, status=NotificationStatus.CABINET, seen_at__isnull=True
+    ).update(seen_at=timezone.now())

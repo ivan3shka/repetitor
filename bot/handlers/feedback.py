@@ -6,7 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import attachments, menu, notify, queries, texts
+from bot import attachments, menu, queries, texts
 from bot.albums import AlbumMiddleware
 from bot.filters import IsStudent, Linked, MenuButton
 
@@ -116,5 +116,3 @@ async def receive(message, user, state, album, bot):
     if downloaded.has_unsupported:
         lines.append(gettext("Видео и голосовые я принять не могу — их пропустил."))
     await message.answer("\n".join(lines))
-
-    await notify.tutor_about_message(bot, user, text=text, files=posted.files)

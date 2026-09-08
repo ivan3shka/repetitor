@@ -9,7 +9,7 @@ from aiogram import F, Router
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.utils.translation import gettext
 
-from bot import menu, notify, queries
+from bot import menu, queries
 from bot.filters import IsStudent, IsTutor, Linked
 from bot.handlers.start import ask_for_code, menu_text, show_menu_to
 
@@ -72,7 +72,7 @@ async def tutor_lost(message, user):
 
 
 @router.callback_query(F.data == "ask:send", Linked(), IsStudent)
-async def send_pending(callback, user, state, bot):
+async def send_pending(callback, user, state):
     """«Да, отправить» — кладём в ленту то, что человек уже написал."""
     data = await state.get_data()
     text = (data.get("pending_text") or "").strip()
@@ -85,7 +85,6 @@ async def send_pending(callback, user, state, bot):
     await state.clear()
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(gettext("Отправил. Ответ придёт сюда же."))
-    await notify.tutor_about_message(bot, user, text=text)
 
 
 @router.callback_query(F.data == "ask:schedule", Linked(), IsStudent)

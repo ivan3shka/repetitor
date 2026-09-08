@@ -1,0 +1,15 @@
+# Задачи по расписанию. Ставится в контейнере cron скриптом scripts/cron.sh.
+#
+# Окружение cron задачам не отдаёт, поэтому каждая строка сначала подключает
+# сохранённое окружение контейнера, а вывод уходит в лог самого контейнера
+# (/proc/1/fd/1 — это stdout процесса cron, то есть PID 1).
+SHELL=/bin/sh
+
+# Очередь уведомлений: поставить назревшее и разослать. §10 ТЗ.
+*/5 * * * * . /app/.cron-env; cd /app && python manage.py send_notifications >> /proc/1/fd/1 2>&1
+
+# Достроить уроки по сериям на четыре недели вперёд. §5 ТЗ.
+30 2 * * * . /app/.cron-env; cd /app && python manage.py extend_schedule >> /proc/1/fd/1 2>&1
+
+# Подчистить записи о неудачных входах. §13 ТЗ.
+0 3 * * * . /app/.cron-env; cd /app && python manage.py purge_login_attempts >> /proc/1/fd/1 2>&1

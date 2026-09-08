@@ -18,8 +18,8 @@ from django.utils.formats import date_format
 from bot import albums, menu
 from bot.context import UserMiddleware
 from core import services
-from core.choices import AuthorRole, Language
-from core.models import Attachment, Message, Review, TelegramLinkCode
+from core.choices import AuthorRole, Language, NotificationKind
+from core.models import Attachment, Message, Notification, Review, TelegramLinkCode
 from core.tests.base import MediaTestCase, TestCase
 from core.tests.factories import (
     make_homework,
@@ -379,12 +379,19 @@ class FeedbackTests(BotTestCase):
 class TutorReplyTests(BotTestCase):
     """Репетитор отвечает ученику реплаем прямо в чате. §9 ТЗ."""
 
-    def test_tutor_is_notified_with_a_mark(self):
+    def test_tutor_notification_is_queued_not_sent_by_the_bot(self):
+        """Бот сам ничего не пересылает: уведомление уходит из очереди (§10 ТЗ).
+
+        Иначе путей отправки было бы два, и репетитор получал бы каждое
+        сообщение дважды — от бота и от разбора очереди.
+        """
         self.send_to_feed(text="Не понимаю задачу 9")
 
-        to_tutor = self.bot.texts_to(TUTOR_CHAT)
-        self.assertTrue(to_tutor)
-        self.assertIn(f"#{self.student.pk}", to_tutor[-1])
+        self.assertEqual(self.bot.texts_to(TUTOR_CHAT), [])
+        notification = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE)
+        self.assertEqual(notification.user, self.tutor)
+        self.assertIn(f"#{self.student.pk}", notification.text)
+        self.assertIn("Не понимаю задачу 9", notification.text)
 
     def test_reply_lands_in_the_student_thread(self):
         notice = make_message(
@@ -402,8 +409,14 @@ class TutorReplyTests(BotTestCase):
         message = Message.objects.get()
         self.assertEqual(message.author, self.tutor)
         self.assertEqual(message.thread.student, self.student)
-        # Ученику ушла копия: лента одна, и она в двух местах сразу.
-        self.assertTrue(self.bot.texts_to(STUDENT_CHAT))
+        # Ученику ответ придёт из очереди, а не прямо отсюда: лента одна,
+        # и путь наружу у неё тоже один (§10 ТЗ).
+        self.assertEqual(self.bot.texts_to(STUDENT_CHAT), [])
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.student, kind=NotificationKind.THREAD_REPLY
+            ).exists()
+        )
 
     def test_reply_without_a_mark_is_explained(self):
         self.feed(
@@ -477,7 +490,13 @@ class LostMessageTests(BotTestCase):
         message = Message.objects.get()
         self.assertEqual(message.text, "а когда каникулы")
         self.assertEqual(message.author, self.student)
-        self.assertTrue(self.bot.texts_to(TUTOR_CHAT), "репетитор узнал о вопросе")
+        # Репетитору вопрос уйдёт из очереди, а не прямо отсюда (§10 ТЗ).
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.tutor, kind=NotificationKind.NEW_MESSAGE
+            ).exists(),
+            "репетитор узнает о вопросе",
+        )
 
     def test_schedule_button_shows_the_schedule(self):
         self.feed(message_update(text="а когда каникулы"))

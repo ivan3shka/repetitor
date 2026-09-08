@@ -17,6 +17,7 @@ from core.forms import (
     TutorReplyForm,
     UserAdminForm,
 )
+from core.choices import LessonStatus, Role
 from core.models import (
     Attachment,
     CredentialItem,
@@ -27,6 +28,7 @@ from core.models import (
     Lead,
     Lesson,
     LoginAttempt,
+    Notification,
     SiteSettings,
     StudentProfile,
     Thread,
@@ -315,6 +317,59 @@ class LessonAdmin(admin.ModelAdmin):
     search_fields = ("student__full_name", "student__email")
     date_hierarchy = "starts_at_utc"
     autocomplete_fields = ["student"]
+
+    @admin.action(description=_("Отметить проведёнными"))
+    def mark_done(self, request, queryset):
+        # Через сервис, а не queryset.update(): вместе со статусом растёт
+        # счётчик занятий, а на пятом ученику предлагается оставить отзыв.
+        done = 0
+        for lesson in queryset.exclude(status=LessonStatus.DONE):
+            services.mark_lesson_done(lesson)
+            done += 1
+        self.message_user(request, _("Проведено: %(count)d") % {"count": done})
+
+    @admin.action(description=_("Отменить и предупредить учеников"))
+    def cancel(self, request, queryset):
+        # Отмена репетитора применяется сразу, а ученику уходит уведомление
+        # из очереди — молча отменять урок нельзя (§5 и §10 ТЗ).
+        cancelled = 0
+        for lesson in queryset.exclude(status=LessonStatus.CANCELLED):
+            services.cancel_lesson(lesson, by=Role.TUTOR)
+            cancelled += 1
+        self.message_user(request, _("Отменено: %(count)d") % {"count": cancelled})
+
+    actions = ["mark_done", "cancel"]
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    """Очередь уведомлений: только посмотреть, что ушло и что застряло.
+
+    Руками сюда ничего не добавляют и ничего не правят: записи создают
+    события, а разбирает очередь команда send_notifications (§10 ТЗ).
+    """
+
+    list_display = ("created_at", "user", "kind", "status", "attempts", "sent_at")
+    list_filter = ("status", "kind")
+    search_fields = ("user__full_name", "user__email", "text", "key")
+    date_hierarchy = "created_at"
+    readonly_fields = (
+        "user",
+        "kind",
+        "key",
+        "text",
+        "link",
+        "status",
+        "attempts",
+        "last_error",
+        "send_after",
+        "created_at",
+        "sent_at",
+        "seen_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(Thread)

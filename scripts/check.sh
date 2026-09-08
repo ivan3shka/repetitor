@@ -89,4 +89,13 @@ done
 echo "==> Проверяю, что bot жив"
 [ "$(docker compose ps -q bot | xargs -r docker inspect -f '{{.State.Running}}')" = "true" ] || fail "bot не запущен"
 
+echo "==> Проверяю, что cron жив и знает про задачи"
+[ "$(docker compose ps -q cron | xargs -r docker inspect -f '{{.State.Running}}')" = "true" ] || fail "cron не запущен"
+docker compose exec -T cron crontab -l | grep -q "send_notifications" \
+    || fail "в расписании нет разбора очереди уведомлений"
+
+echo "==> Очередь уведомлений разбирается"
+docker compose exec -T cron python manage.py send_notifications >/dev/null \
+    || fail "send_notifications упала"
+
 echo "==> ВСЁ ЗЕЛЁНОЕ"

@@ -4,7 +4,7 @@ from aiogram import F, Router
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import attachments, menu, notify, queries, texts
+from bot import attachments, menu, queries, texts
 from bot.albums import AlbumMiddleware
 from bot.filters import IsTutor, Linked, MenuButton
 
@@ -21,7 +21,7 @@ async def reply(message, user, album, bot):
     и поставил. Ленту ищем по этому id, а сам ответ кладёт services — та же
     функция, что и в админке.
     """
-    student_id = notify.student_id_from(message.reply_to_message)
+    student_id = texts.student_id_from(message.reply_to_message)
     if student_id is None:
         await message.answer(
             gettext(
@@ -53,10 +53,6 @@ async def reply(message, user, album, bot):
     if downloaded.files:
         lines.append(texts.files_added(len(downloaded.files)))
     await message.answer("\n".join(lines))
-
-    await notify.student_about_reply(
-        bot, student, text=text, files=len(downloaded.files)
-    )
 
 
 @router.message(MenuButton(menu.UNREAD))

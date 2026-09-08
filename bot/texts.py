@@ -13,19 +13,19 @@ from django.utils.timezone import localtime
 from django.utils.translation import gettext, ngettext
 
 from core import services
-
-# «вторник, 9 сентября, 17:00» — привычный для человека порядок.
-WHEN = "l, j E, H:i"
-DAY = "j E"
+from core.locale import DAY, day, when
+from core.notifications import student_id_in, student_mark
 
 
-def when(moment):
-    """Момент времени словами, в поясе читателя."""
-    return date_format(localtime(moment), WHEN)
+def student_id_from(message):
+    """Чью ленту продолжает этот реплай. None — пометки нет.
 
-
-def day(moment):
-    return date_format(localtime(moment), DAY)
+    Пометку «#42» ставит уведомление из очереди (core/notifications.py),
+    читаем её здесь: репетитор отвечает на то сообщение реплаем.
+    """
+    if message is None:
+        return None
+    return student_id_in(message.text or message.caption or "")
 
 
 def schedule(lessons):
@@ -82,7 +82,7 @@ PREVIEW = 200
 
 def unread_card(item):
     """Одна лента, ждущая ответа. С пометкой «#42» — на неё и отвечают реплаем."""
-    lines = [f"{item.student.full_name} · #{item.student.pk}"]
+    lines = [f"{item.student.full_name} · {student_mark(item.student)}"]
     lines.append(
         ngettext("%(count)d новое сообщение", "%(count)d новых сообщений", item.count)
         % {"count": item.count}
