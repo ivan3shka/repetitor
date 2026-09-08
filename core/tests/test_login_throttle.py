@@ -179,3 +179,124 @@ class PurgeCommandTests(TestCase):
             services.register_failed_login(OTHER_IP, "anna@test.local")
         self._run()
         self.assertTrue(services.is_login_blocked(OTHER_IP))
+
+
+class ResetScopeTests(TestCase):
+    """Успешный вход обнуляет свои попытки, а не всё, что было с адреса.
+
+    Пока стиралось всё по IP, замок обходился в два шага: четыре попытки по
+    чужому логину, один вход под своим — и счётчик снова нулевой. С одного
+    адреса так перебиралось сколько угодно паролей.
+    """
+
+    def setUp(self):
+        self.victim = make_student(email="anna@test.local")
+        self.attacker = make_student(email="petr@test.local")
+
+    def _guess(self, email="anna@test.local"):
+        return self.client.post(
+            reverse("login"),
+            {"username": email, "password": "не тот пароль"},
+            REMOTE_ADDR=MY_IP,
+        )
+
+    def _login_as_attacker(self):
+        response = self.client.post(
+            reverse("login"),
+            {"username": "petr@test.local", "password": PASSWORD},
+            REMOTE_ADDR=MY_IP,
+        )
+        self.client.post(reverse("logout"))
+        return response
+
+    def test_own_login_does_not_erase_someone_elses_attempts(self):
+        for _ in range(4):
+            self._guess()
+        # fetch_redirect_response=False: _login_as_attacker сразу разлогинивается,
+        # и дозагрузить кабинет клиент уже не сможет. Нам важно, что вход прошёл.
+        self.assertRedirects(
+            self._login_as_attacker(), reverse("cabinet"), fetch_redirect_response=False
+        )
+        self.assertEqual(
+            LoginAttempt.objects.filter(email="anna@test.local").count(),
+            4,
+            "чужие попытки с этого адреса — это чей-то перебор, их не стираем",
+        )
+
+    def test_the_block_still_closes_after_the_reset_trick(self):
+        for _ in range(4):
+            self._guess()
+        self._login_as_attacker()
+        self._guess()
+        self.assertTrue(services.is_login_blocked(MY_IP))
+        self.assertContains(self._guess(), "Слишком много неудачных попыток")
+
+    def test_own_attempts_are_cleared(self):
+        """Своё всё-таки стираем: иначе вспомнивший пароль запрёт сам себя."""
+        for _ in range(3):
+            self._guess(email="petr@test.local")
+        self._login_as_attacker()
+        self.assertEqual(LoginAttempt.objects.filter(email="petr@test.local").count(), 0)
+
+
+class EmailThrottleTests(TestCase):
+    """Счётчик по логину: перебор с меняющихся адресов в счётчик по IP не упирается."""
+
+    def setUp(self):
+        self.student = make_student(email="anna@test.local")
+
+    def _guess(self, ip):
+        return self.client.post(
+            reverse("login"),
+            {"username": "anna@test.local", "password": "не тот пароль"},
+            REMOTE_ADDR=ip,
+        )
+
+    def _guess_from_many_ips(self, count):
+        for number in range(count):
+            self._guess(f"198.51.100.{number}")
+
+    def test_ten_failures_from_ten_addresses_lock_the_login(self):
+        self._guess_from_many_ips(services.LOGIN_EMAIL_ATTEMPT_LIMIT)
+        response = self.client.post(
+            reverse("login"),
+            {"username": "anna@test.local", "password": PASSWORD},
+            REMOTE_ADDR="198.51.100.200",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_the_right_password_still_works_below_the_limit(self):
+        self._guess_from_many_ips(services.LOGIN_EMAIL_ATTEMPT_LIMIT - 1)
+        response = self.client.post(
+            reverse("login"),
+            {"username": "anna@test.local", "password": PASSWORD},
+            REMOTE_ADDR="198.51.100.200",
+        )
+        self.assertRedirects(response, reverse("cabinet"))
+
+    def test_another_login_from_the_same_addresses_is_not_affected(self):
+        make_student(email="boris@test.local")
+        self._guess_from_many_ips(services.LOGIN_EMAIL_ATTEMPT_LIMIT)
+        response = self.client.post(
+            reverse("login"),
+            {"username": "boris@test.local", "password": PASSWORD},
+            REMOTE_ADDR="198.51.100.201",
+        )
+        self.assertRedirects(response, reverse("cabinet"))
+
+    def test_changing_the_case_does_not_start_a_new_counter(self):
+        """«Anna@…» и «anna@…» — один аккаунт, значит и счётчик один."""
+        for number in range(services.LOGIN_EMAIL_ATTEMPT_LIMIT):
+            self.client.post(
+                reverse("login"),
+                {"username": "AnNa@Test.Local", "password": "не тот пароль"},
+                REMOTE_ADDR=f"198.51.100.{number}",
+            )
+        self.assertTrue(services.is_login_blocked("198.51.100.200", "anna@test.local"))
+
+    def test_a_successful_login_unlocks_the_owner(self):
+        """Замок по логину не должен запирать хозяина насовсем."""
+        self._guess_from_many_ips(services.LOGIN_EMAIL_ATTEMPT_LIMIT)
+        services.reset_login_attempts("anna@test.local")
+        self.assertFalse(services.is_login_blocked("198.51.100.200", "anna@test.local"))

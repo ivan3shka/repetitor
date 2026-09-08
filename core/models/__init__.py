@@ -21,6 +21,7 @@ from core.models.schedule import (
     LessonSeries,
     RescheduleRequest,
 )
+from core.models.throttle import ActionAttempt
 from core.models.users import (
     LoginAttempt,
     StudentProfile,
@@ -29,6 +30,7 @@ from core.models.users import (
 )
 
 __all__ = [
+    "ActionAttempt",
     "Attachment",
     "Availability",
     "AvailabilityException",

@@ -113,9 +113,12 @@ class EmailAuthenticationForm(AuthenticationForm):
         вообще, поэтому перебирать через блокировку нечего.
         """
         ip = client_ip(self.request) if self.request else ""
+        # Логин считаем отдельным счётчиком: перебор с меняющихся адресов
+        # в счётчик по IP не упирается вообще.
+        email = self.data.get("username", "")
 
-        if services.is_login_blocked(ip):
-            minutes = ceil(services.login_block_seconds_left(ip) / 60) or 1
+        if services.is_login_blocked(ip, email):
+            minutes = ceil(services.login_block_seconds_left(ip, email) / 60) or 1
             raise forms.ValidationError(
                 ngettext(
                     "Слишком много неудачных попыток. Попробуйте через %(minutes)d "

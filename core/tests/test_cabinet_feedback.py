@@ -2,11 +2,13 @@
 
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
 from core import services
+from core.choices import ActionKind
 from core.models import Attachment, Message
 from core.tests.base import MediaTestCase
 from core.tests.factories import (
@@ -246,3 +248,54 @@ class HomeworkScreenTests(MediaTestCase):
         )
         self.assertNotContains(self.client.get(reverse("cabinet")), "Старое задание")
         self.assertContains(self.client.get(reverse("homework_list")), "Старое задание")
+
+
+class MessageThrottleTests(MediaTestCase):
+    """Порог на сообщения в ленту: каждое будит репетитора уведомлением."""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor()
+        self.student = make_student()
+        self.limit, _window = services.ACTION_LIMITS[ActionKind.MESSAGE]
+
+    def _post(self, number):
+        return services.post_message(
+            student=self.student, author=self.student, text=f"вопрос {number}"
+        )
+
+    def test_first_messages_go_through(self):
+        for number in range(self.limit):
+            self._post(number)
+        self.assertEqual(Message.objects.count(), self.limit)
+
+    def test_the_next_one_is_refused(self):
+        for number in range(self.limit):
+            self._post(number)
+        with self.assertRaises(ValidationError):
+            self._post(self.limit)
+        self.assertEqual(Message.objects.count(), self.limit)
+
+    def test_the_tutor_is_not_limited(self):
+        """Ограничение бережёт репетитора, а не мешает ему отвечать."""
+        for number in range(self.limit + 5):
+            services.post_message(
+                student=self.student, author=self.tutor, text=f"ответ {number}"
+            )
+        self.assertEqual(Message.objects.count(), self.limit + 5)
+
+    def test_another_student_is_not_affected(self):
+        other = make_student(email="boris@test.local")
+        for number in range(self.limit):
+            self._post(number)
+        services.post_message(student=other, author=other, text="мне ещё можно")
+        self.assertEqual(Message.objects.count(), self.limit + 1)
+
+    def test_the_form_shows_the_refusal_instead_of_a_crash(self):
+        for number in range(self.limit):
+            self._post(number)
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("feedback"), {"text": "ещё вопрос"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Слишком много сообщений подряд")
+        self.assertEqual(Message.objects.count(), self.limit)

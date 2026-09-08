@@ -19,7 +19,14 @@ from bot import albums, menu
 from bot.context import UserMiddleware
 from core import services
 from core.choices import AuthorRole, Language, NotificationKind
-from core.models import Attachment, Message, Notification, Review, TelegramLinkCode
+from core.models import (
+    Attachment,
+    Message,
+    Notification,
+    RescheduleRequest,
+    Review,
+    TelegramLinkCode,
+)
 from core.tests.base import MediaTestCase, TestCase
 from core.tests.factories import (
     make_homework,
@@ -661,3 +668,74 @@ class TutorMenuTests(BotTestCase):
         )
         self.press_as_tutor(menu.STUDENTS)
         self.assertNotIn("Ушедший", self.bot.last_text)
+
+
+class CallbackDataTests(BotTestCase):
+    """callback_data приходит от клиента и подделывается как поле формы.
+
+    Кнопку рисовали мы, но в апдейт можно положить любую строку. Раньше
+    хендлеры звали int() прямо на куске данных: «review:rate:99» клал в базу
+    оценку 99 мимо валидаторов поля, а длинная строка в роли автора роняла
+    хендлер ошибкой базы.
+    """
+
+    def _leave_review(self, rating_data, author_data=None):
+        self.press(menu.REVIEW)
+        self.feed(callback_update(rating_data))
+        self.feed(message_update(text="Текст отзыва"))
+        self.feed(callback_update(author_data or f"review:author:{AuthorRole.STUDENT}"))
+        self.feed(callback_update("review:anon:no"))
+
+    def test_rating_out_of_range_does_not_reach_the_database(self):
+        self._leave_review("review:rate:99")
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_rating_out_of_range_gets_an_answer(self):
+        self.press(menu.REVIEW)
+        self.feed(callback_update("review:rate:99"))
+        self.assertIn("Не понял эту кнопку", self.bot.last_text)
+
+    def test_rating_that_is_not_a_number_does_not_crash(self):
+        self.press(menu.REVIEW)
+        self.feed(callback_update("review:rate:пять"))
+        self.assertEqual(Review.objects.count(), 0)
+        self.assertIn("Не понял эту кнопку", self.bot.last_text)
+
+    def test_long_author_role_does_not_crash_the_handler(self):
+        self._leave_review("review:rate:5", author_data="review:author:" + "A" * 50)
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_unknown_author_role_is_refused(self):
+        self._leave_review("review:rate:5", author_data="review:author:директор")
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_a_normal_review_still_goes_through(self):
+        """Проверки не должны сломать обычный путь."""
+        self._leave_review("review:rate:5")
+        review = Review.objects.get()
+        self.assertEqual(review.rating, 5)
+        self.assertEqual(review.author_role, AuthorRole.STUDENT)
+
+    def test_homework_id_that_is_not_a_number_does_not_crash(self):
+        make_homework(self.student)
+        self.press(menu.SEND)
+        self.feed(callback_update("send:не число"))
+        self.assertIn("Не понял эту кнопку", self.bot.last_text)
+
+    def test_lesson_id_that_is_not_a_number_does_not_crash(self):
+        make_lesson(self.student)
+        self.feed(callback_update("resched:pick:абв"))
+        self.assertIn("Не нашёл такого урока", self.bot.last_text)
+
+    def test_broken_slot_button_does_not_crash(self):
+        lesson = make_lesson(self.student)
+        self.feed(callback_update(f"resched:slot:{lesson.pk}"))
+        self.assertIn("Не понял эту кнопку", self.bot.last_text)
+
+    def test_slot_that_is_not_a_time_does_not_crash(self):
+        lesson = make_lesson(self.student)
+        self.feed(callback_update(f"resched:slot:{lesson.pk}:вчера"))
+        self.feed(callback_update("resched:nocomment"))
+        self.assertEqual(
+            RescheduleRequest.objects.count(), 0, "запрос на перенос не появился"
+        )

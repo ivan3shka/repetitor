@@ -16,7 +16,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import queries, texts
+from bot import callbacks, queries, texts
 from bot.filters import IsStudent, IsTutor, Linked
 
 router = Router(name="reschedule")
@@ -76,8 +76,8 @@ def change_keyboard(lessons):
 async def what_to_do(callback, user, state):
     """Урок выбран: перенести или отменить."""
     await state.clear()
-    lesson_id = int(callback.data.rsplit(":", 1)[1])
-    lesson = await queries.lesson_of(user, lesson_id)
+    lesson_id = callbacks.number(callback.data)
+    lesson = await queries.lesson_of(user, lesson_id) if lesson_id else None
     await callback.answer()
     if lesson is None:
         await callback.message.answer(texts.lesson_not_found())
@@ -104,8 +104,10 @@ async def what_to_do(callback, user, state):
 @router.callback_query(F.data.startswith("resched:move:"), IsStudent)
 async def show_slots(callback, user, state):
     """Свободные слоты кнопками. Список приходит из services как есть."""
-    lesson_id = int(callback.data.rsplit(":", 1)[1])
-    slots = await queries.slot_options(user, lesson_id, SLOT_LIMIT)
+    lesson_id = callbacks.number(callback.data)
+    slots = (
+        await queries.slot_options(user, lesson_id, SLOT_LIMIT) if lesson_id else []
+    )
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)
     if not slots:
@@ -128,10 +130,16 @@ async def show_slots(callback, user, state):
 @router.callback_query(F.data.startswith("resched:slot:"), IsStudent)
 async def picked_slot(callback, state):
     """Слот выбран — спрашиваем комментарий. Сам запрос создастся следующим шагом."""
-    _prefix, _action, lesson_id, value = callback.data.split(":", 3)
-    await state.set_state(Moving.comment)
-    await state.update_data(lesson_id=int(lesson_id), slot=value)
+    parts = callback.data.split(":", 3)
     await callback.answer()
+    if len(parts) != 4 or not parts[2].isdigit():
+        await callback.message.answer(texts.bad_button())
+        return
+
+    # Само время проверит services: между показом кнопок и нажатием слот
+    # могли занять, и «свободно» здесь ничего не значит.
+    await state.set_state(Moving.comment)
+    await state.update_data(lesson_id=int(parts[2]), slot=parts[3])
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(
         texts.ask_comment(),
@@ -181,8 +189,8 @@ async def _send_move(message, user, state, comment):
 async def confirm_cancel(callback, user, state):
     """Отмена — вещь заметная, поэтому переспрашиваем."""
     await state.clear()
-    lesson_id = int(callback.data.rsplit(":", 1)[1])
-    lesson = await queries.lesson_of(user, lesson_id)
+    lesson_id = callbacks.number(callback.data)
+    lesson = await queries.lesson_of(user, lesson_id) if lesson_id else None
     await callback.answer()
     if lesson is None:
         await callback.message.answer(texts.lesson_not_found())
@@ -208,9 +216,12 @@ async def confirm_cancel(callback, user, state):
 @router.callback_query(F.data.startswith("resched:cancelok:"), IsStudent)
 async def do_cancel(callback, user, state):
     """Отмена ученика применяется сразу, решения репетитора не ждёт (§5 ТЗ)."""
-    lesson_id = int(callback.data.rsplit(":", 1)[1])
+    lesson_id = callbacks.number(callback.data)
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)
+    if lesson_id is None:
+        await callback.message.answer(texts.lesson_not_found())
+        return
     try:
         label = await queries.cancel_lesson(user, lesson_id)
     except ValidationError as error:
@@ -236,9 +247,12 @@ async def do_cancel(callback, user, state):
 @router.callback_query(F.data.startswith("resched:undo:"), IsStudent)
 async def do_undo(callback, user):
     """Отмена отмены: пока до урока больше суток и слот свободен (§5 ТЗ)."""
-    lesson_id = int(callback.data.rsplit(":", 1)[1])
+    lesson_id = callbacks.number(callback.data)
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)
+    if lesson_id is None:
+        await callback.message.answer(texts.lesson_not_found())
+        return
     try:
         label = await queries.undo_cancel(user, lesson_id)
     except ValidationError as error:
@@ -270,9 +284,12 @@ async def approve(callback, user, state):
     время мог занять кто-то другой (§15 ТЗ).
     """
     await state.clear()
-    request_id = int(callback.data.rsplit(":", 1)[1])
+    request_id = callbacks.number(callback.data)
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)
+    if request_id is None:
+        await callback.message.answer(texts.already_resolved())
+        return
     try:
         answer = await queries.resolve_reschedule(user, request_id, approved=True)
     except ValidationError as error:
@@ -285,8 +302,8 @@ async def approve(callback, user, state):
 @router.callback_query(F.data.startswith("resched:no:"), IsTutor)
 async def ask_reject_comment(callback, state):
     """«Отклонить» — сначала комментарий, ученику важно знать почему."""
-    request_id = int(callback.data.rsplit(":", 1)[1])
-    summary = await queries.reschedule_summary(request_id)
+    request_id = callbacks.number(callback.data)
+    summary = await queries.reschedule_summary(request_id) if request_id else None
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)
     if summary is None:

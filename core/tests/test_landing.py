@@ -1,9 +1,10 @@
 from django.urls import reverse
 
-from core.choices import ContactType, Language, PreferredMode
-from core.models import Direction, FaqItem, Lead, Review, SiteSettings
+from core import services
+from core.choices import ActionKind, ContactType, Language, PreferredMode
+from core.models import Direction, FaqItem, Lead, Notification, Review, SiteSettings
 from core.tests.base import TestCase
-from core.tests.factories import make_student
+from core.tests.factories import make_student, make_tutor
 
 
 class LandingPageTests(TestCase):
@@ -196,3 +197,116 @@ class TemplateHygieneTests(TestCase):
                 body = self.client.get(url).content.decode()
                 self.assertNotIn("{#", body)
                 self.assertNotIn("{%", body)
+
+
+class LeadThrottleTests(TestCase):
+    """Ограничение частоты на форму заявки — §13 ТЗ.
+
+    Форма публичная, авторизации нет, и каждая заявка будит репетитора
+    отдельным уведомлением. Без порога скрипт заваливает и базу, и телефон.
+    """
+
+    def setUp(self):
+        self.url = reverse("lead_create")
+        self.payload = {
+            "name": "Мария",
+            "contact_type": ContactType.TELEGRAM,
+            "contact": "@maria",
+            "preferred_mode": PreferredMode.ONLINE,
+            "consent": "on",
+        }
+
+    def _send(self, ip="203.0.113.7", **extra):
+        return self.client.post(
+            self.url, dict(self.payload, **extra), REMOTE_ADDR=ip
+        )
+
+    def test_first_leads_go_through(self):
+        limit, _window = services.ACTION_LIMITS[ActionKind.LEAD]
+        for number in range(limit):
+            self._send(name=f"Мария {number}")
+        self.assertEqual(Lead.objects.count(), limit)
+
+    def test_the_next_one_is_refused(self):
+        limit, _window = services.ACTION_LIMITS[ActionKind.LEAD]
+        for number in range(limit):
+            self._send(name=f"Мария {number}")
+
+        response = self._send(name="Лишняя")
+
+        self.assertEqual(Lead.objects.count(), limit, "лишняя заявка в базу не легла")
+        self.assertContains(response, "Заявка уже отправлена")
+
+    def test_the_tutor_is_not_notified_about_the_refused_lead(self):
+        make_tutor()
+        limit, _window = services.ACTION_LIMITS[ActionKind.LEAD]
+        for number in range(limit + 3):
+            self._send(name=f"Мария {number}")
+        self.assertEqual(Notification.objects.count(), limit)
+
+    def test_another_visitor_is_not_affected(self):
+        limit, _window = services.ACTION_LIMITS[ActionKind.LEAD]
+        for number in range(limit):
+            self._send(name=f"Мария {number}")
+
+        self._send(ip="203.0.113.200", name="Другой человек")
+        self.assertEqual(Lead.objects.count(), limit + 1)
+
+    def test_refused_lead_does_not_extend_the_window(self):
+        """Иначе тот, кто долбится, продлевал бы себе замок бесконечно."""
+        limit, _window = services.ACTION_LIMITS[ActionKind.LEAD]
+        for number in range(limit + 5):
+            self._send(name=f"Мария {number}")
+        self.assertEqual(services.action_count(ActionKind.LEAD, "203.0.113.7"), limit)
+
+
+class ClosedEnrollmentTests(TestCase):
+    """Спрятанная форма защитой не считается (§13 ТЗ): POST отправит кто угодно."""
+
+    def setUp(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.is_accepting_students = False
+        settings_obj.save()
+        self.url = reverse("lead_create")
+        self.payload = {
+            "name": "Мария",
+            "contact_type": ContactType.TELEGRAM,
+            "contact": "@maria",
+            "preferred_mode": PreferredMode.ONLINE,
+            "consent": "on",
+        }
+
+    def test_direct_post_is_refused(self):
+        response = self.client.post(self.url, self.payload)
+        self.assertEqual(Lead.objects.count(), 0)
+        self.assertContains(response, "набор закрыт")
+
+    def test_the_tutor_is_not_notified(self):
+        make_tutor()
+        self.client.post(self.url, self.payload)
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_with_enrollment_open_the_lead_goes_through(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.is_accepting_students = True
+        settings_obj.save()
+        self.client.post(self.url, self.payload)
+        self.assertEqual(Lead.objects.count(), 1)
+
+
+class SecurityHeadersTests(TestCase):
+    """X_FRAME_OPTIONS без XFrameOptionsMiddleware — мёртвая настройка.
+
+    Заголовок ставит мидлварь, а не сам параметр. Без неё кабинет
+    открывался в чужом iframe, хотя в настройках стояло DENY.
+    """
+
+    def test_landing_carries_the_frame_header(self):
+        response = self.client.get("/ru/")
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+
+    def test_cabinet_carries_it_too(self):
+        student = make_student()
+        self.client.force_login(student)
+        response = self.client.get(reverse("cabinet"))
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")

@@ -21,6 +21,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core import notifications
 from core.choices import (
+    ActionKind,
     AuthorRole,
     AvailabilityMode,
     Duration,
@@ -36,6 +37,7 @@ from core.choices import (
 from core.files import prepare_upload, validate_uploads
 from core.locale import timezone_of
 from core.models import (
+    ActionAttempt,
     Attachment,
     Availability,
     AvailabilityException,
@@ -48,6 +50,7 @@ from core.models import (
     Notification,
     RescheduleRequest,
     Review,
+    SiteSettings,
     TelegramLinkCode,
     Thread,
     User,
@@ -57,11 +60,30 @@ logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
-def create_lead(**fields):
+def create_lead(ip="", **fields):
     """Принять заявку с сайта: сохранить и позвать репетитора.
+
+    Оба отказа — ValidationError, вьюха покажет их над формой.
+
+    Набор закрыт — заявку не берём. Шаблон форму в этом случае прячет, но
+    спрятанная кнопка защитой не считается (§13 ТЗ): POST по адресу отправит
+    кто угодно.
+
+    Частота — по адресу посетителя. Без неё скрипт кладёт в базу сколько
+    угодно заявок, и каждая уходит репетитору отдельным уведомлением.
 
     Возвращает сохранённый Lead.
     """
+    if not SiteSettings.load().is_accepting_students:
+        raise ValidationError(
+            _("Сейчас набор закрыт. Напишите напрямую — подскажу, когда откроется."),
+            code="not_accepting",
+        )
+    check_action_limit(
+        ActionKind.LEAD,
+        ip or "неизвестный адрес",
+        _("Заявка уже отправлена, я её вижу. Если это срочно — напишите в мессенджер."),
+    )
     lead = Lead.objects.create(**fields)
     notify_tutor_about_lead(lead)
     return lead
@@ -225,34 +247,74 @@ def user_by_telegram_id(telegram_id):
 
 # --- Ограничение частоты входа. §13 ТЗ --------------------------------------
 
-# Пять неудач с одного адреса за пятнадцать минут — дальше отказ.
-# Держим числа здесь, а не в настройках: это правило, а не конфигурация.
+# Считаем в два счётчика сразу, потому что обойти можно каждый по отдельности.
+#
+# По адресу — пять неудач за пятнадцать минут. Ловит обычный перебор с одной
+# машины, но бессилен против перебора с меняющихся адресов.
+#
+# По логину — десять неудач за то же окно, с любых адресов. Ловит как раз
+# распределённый перебор. Порог выше не случайно: этим счётчиком чужой человек
+# может запереть вход ученику, просто вводя его email с неверным паролем.
+# Замок снимается сам через пятнадцать минут, а успешный вход снимает его
+# сразу — поэтому запереть надолго не выйдет.
+#
+# Числа держим здесь, а не в настройках: это правило, а не конфигурация.
 LOGIN_ATTEMPT_LIMIT = 5
+LOGIN_EMAIL_ATTEMPT_LIMIT = 10
 LOGIN_ATTEMPT_WINDOW = timedelta(minutes=15)
+
+
+def normalize_login(email):
+    """Привести введённый логин к тому виду, в котором мы его считаем.
+
+    Без этого счётчик обходится сменой регистра: «Anna@…» и «anna@…» стали бы
+    двумя разными адресами, а вход это один и тот же аккаунт.
+    """
+    return (email or "").strip().lower()[:254]
+
+
+def _attempts_within_window(**lookups):
+    """Попытки внутри окна, свежие последними."""
+    since = timezone.now() - LOGIN_ATTEMPT_WINDOW
+    return LoginAttempt.objects.filter(created_at__gte=since, **lookups)
 
 
 def failed_login_count(ip):
     """Сколько неудач с этого адреса внутри окна."""
-    since = timezone.now() - LOGIN_ATTEMPT_WINDOW
-    return LoginAttempt.objects.filter(ip=ip, created_at__gte=since).count()
+    return _attempts_within_window(ip=ip).count()
 
 
-def is_login_blocked(ip):
-    return failed_login_count(ip) >= LOGIN_ATTEMPT_LIMIT
+def failed_email_count(email):
+    """Сколько неудач по этому логину внутри окна, со всех адресов сразу."""
+    email = normalize_login(email)
+    return _attempts_within_window(email=email).count() if email else 0
 
 
-def login_block_seconds_left(ip):
-    """Через сколько секунд с этого адреса можно будет попробовать снова.
+def is_login_blocked(ip, email=""):
+    """Заперт ли вход — хоть по адресу, хоть по логину."""
+    if failed_login_count(ip) >= LOGIN_ATTEMPT_LIMIT:
+        return True
+    return failed_email_count(email) >= LOGIN_EMAIL_ATTEMPT_LIMIT
+
+
+def login_block_seconds_left(ip, email=""):
+    """Через сколько секунд можно будет попробовать снова.
 
     Отсчёт идёт от самой старой попытки внутри окна: как только она выпадет
-    из пятнадцати минут, счётчик станет меньше пяти и замок откроется сам.
+    из пятнадцати минут, счётчик станет меньше порога и замок откроется сам.
+    Замков может быть два сразу — ждать придётся дольший из них.
     """
-    since = timezone.now() - LOGIN_ATTEMPT_WINDOW
-    oldest = (
-        LoginAttempt.objects.filter(ip=ip, created_at__gte=since)
-        .order_by("created_at")
-        .first()
-    )
+    waits = [0]
+    if failed_login_count(ip) >= LOGIN_ATTEMPT_LIMIT:
+        waits.append(_seconds_until_oldest_expires(ip=ip))
+    email = normalize_login(email)
+    if email and failed_email_count(email) >= LOGIN_EMAIL_ATTEMPT_LIMIT:
+        waits.append(_seconds_until_oldest_expires(email=email))
+    return max(waits)
+
+
+def _seconds_until_oldest_expires(**lookups):
+    oldest = _attempts_within_window(**lookups).order_by("created_at").first()
     if oldest is None:
         return 0
     left = (oldest.created_at + LOGIN_ATTEMPT_WINDOW) - timezone.now()
@@ -266,14 +328,76 @@ def register_failed_login(ip, email=""):
     в дверь, продлевал бы себе блокировку бесконечно, а нам нужно, чтобы через
     пятнадцать минут тишины она снялась сама.
     """
-    if is_login_blocked(ip):
+    if is_login_blocked(ip, email):
         return None
-    return LoginAttempt.objects.create(ip=ip, email=email[:254])
+    return LoginAttempt.objects.create(ip=ip, email=normalize_login(email))
 
 
-def reset_login_attempts(ip):
-    """Успешный вход обнуляет счётчик этого адреса."""
-    LoginAttempt.objects.filter(ip=ip).delete()
+def reset_login_attempts(email):
+    """Успешный вход стирает попытки по своему логину — и только по нему.
+
+    Раньше стирались все попытки с адреса. Из-за этого любой ученик со своим
+    рабочим паролем обнулял чужой перебор: четыре попытки по чужому логину,
+    один свой вход — и счётчик снова нулевой. Чужие попытки теперь остаются,
+    и адрес запирается на пятой, как и задумано.
+    """
+    email = normalize_login(email)
+    if not email:
+        return 0
+    deleted, _details = LoginAttempt.objects.filter(email=email).delete()
+    return deleted
+
+
+# --- Ограничение частоты остального. §13 ТЗ ----------------------------------
+
+# Сколько раз и за какое время. Пороги с запасом: живой человек в них не
+# упирается, а скрипт упирается сразу.
+#
+# Заявка — по адресу посетителя: форма публичная, других имён у нас нет.
+# Отзыв и сообщение — по номеру ученика: аккаунт уже есть, и считать по нему
+# честнее, чем по адресу, который меняется вместе с вайфаем.
+ACTION_LIMITS = {
+    ActionKind.LEAD: (3, timedelta(hours=1)),
+    ActionKind.REVIEW: (3, timedelta(days=1)),
+    ActionKind.MESSAGE: (20, timedelta(hours=1)),
+}
+
+
+def action_count(kind, key):
+    """Сколько раз это уже делали внутри окна."""
+    _limit, window = ACTION_LIMITS[kind]
+    return ActionAttempt.objects.filter(
+        kind=kind, key=str(key), created_at__gte=timezone.now() - window
+    ).count()
+
+
+def is_action_throttled(kind, key):
+    limit, _window = ACTION_LIMITS[kind]
+    return action_count(kind, key) >= limit
+
+
+def register_action(kind, key):
+    """Отметить, что действие произошло. Отсюда и считается лимит."""
+    return ActionAttempt.objects.create(kind=kind, key=str(key))
+
+
+def check_action_limit(kind, key, message):
+    """Пропустить действие или отказать. Отказ — ValidationError с текстом.
+
+    Отметку ставим только когда пропустили: иначе тот, кто упёрся в лимит,
+    продлевал бы его себе бесконечно, и окно никогда бы не закрылось.
+    """
+    if is_action_throttled(kind, key):
+        raise ValidationError(message, code="too_often")
+    register_action(kind, key)
+
+
+def purge_action_attempts(older_than):
+    """Удалить старые отметки. Зовётся той же командой, что чистит входы."""
+    deleted, _details = ActionAttempt.objects.filter(
+        created_at__lt=timezone.now() - older_than
+    ).delete()
+    return deleted
 
 
 def purge_login_attempts(older_than):
@@ -1046,7 +1170,17 @@ def post_message(
 
     `student` — чья лента, `author` — кто пишет: ученик или репетитор.
     Возвращает созданное сообщение.
+
+    Частоту считаем только ученику: каждое его сообщение будит репетитора
+    уведомлением. Ответы самого репетитора не ограничиваем — он и есть тот,
+    кого мы бережём.
     """
+    if author.role != Role.TUTOR:
+        check_action_limit(
+            ActionKind.MESSAGE,
+            author.pk,
+            _("Слишком много сообщений подряд. Отправьте следующее чуть позже."),
+        )
     thread = get_thread(student)
     message = Message.objects.create(
         thread=thread,
@@ -1261,8 +1395,16 @@ def create_review(student, rating, text, author_role=AuthorRole.STUDENT,
 
     Язык берём из профиля, если не сказано иначе: на сайте отзыв показывается
     как есть, поэтому важно, на каком языке он написан.
+
+    Частота ограничена: каждый отзыв — уведомление репетитору, и без порога
+    один ученик заваливает его за минуту.
     """
-    review = Review.objects.create(
+    check_action_limit(
+        ActionKind.REVIEW,
+        student.pk,
+        _("Отзыв уже отправлен. Следующий можно будет оставить завтра."),
+    )
+    review = Review(
         student=student,
         rating=rating,
         text=text.strip(),
@@ -1270,6 +1412,12 @@ def create_review(student, rating, text, author_role=AuthorRole.STUDENT,
         is_anonymous=is_anonymous,
         language=language or student.language,
     )
+    # objects.create() валидаторы поля не запускает — с ним в базу проходили
+    # и rating=99, и author_role длиннее поля (последний ронял хендлер бота
+    # ошибкой базы). full_clean() проверяет ровно то же, что проверила бы
+    # форма кабинета, и это единственный вход для отзыва: и сайт, и бот здесь.
+    review.full_clean()
+    review.save()
     notify_tutor_about_review(review)
     return review
 

@@ -275,17 +275,23 @@ class FeedbackView(LoginRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
-        services.post_message(
-            student=self.request.user,
-            author=self.request.user,
-            text=form.cleaned_data["text"],
-            files=form.cleaned_data["files"],
-            homework=form.cleaned_data["homework"],
-            # Файл, присланный к конкретной домашке, — это сдача работы.
-            is_submission=bool(
-                form.cleaned_data["homework"] and form.cleaned_data["files"]
-            ),
-        )
+        try:
+            services.post_message(
+                student=self.request.user,
+                author=self.request.user,
+                text=form.cleaned_data["text"],
+                files=form.cleaned_data["files"],
+                homework=form.cleaned_data["homework"],
+                # Файл, присланный к конкретной домашке, — это сдача работы.
+                is_submission=bool(
+                    form.cleaned_data["homework"] and form.cleaned_data["files"]
+                ),
+            )
+        except ValidationError as error:
+            # Упёрлись в ограничение частоты. Текст готовит services.
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+
         messages.success(self.request, _("Отправлено."))
         return super().form_valid(form)
 
@@ -307,13 +313,20 @@ class ReviewView(LoginRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
-        services.create_review(
-            student=self.request.user,
-            rating=form.cleaned_data["rating"],
-            text=form.cleaned_data["text"],
-            author_role=form.cleaned_data["author_role"],
-            is_anonymous=form.cleaned_data["is_anonymous"],
-        )
+        try:
+            services.create_review(
+                student=self.request.user,
+                rating=form.cleaned_data["rating"],
+                text=form.cleaned_data["text"],
+                author_role=form.cleaned_data["author_role"],
+                is_anonymous=form.cleaned_data["is_anonymous"],
+            )
+        except ValidationError as error:
+            # messages, а не сам error: full_clean() отдаёт словарь «поле → ошибки»,
+            # а в форме кабинета таких полей может и не быть.
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+
         messages.success(
             self.request,
             _("Спасибо! На сайте отзыв появится после того, как репетитор его посмотрит."),

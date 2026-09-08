@@ -27,5 +27,10 @@ class Command(BaseCommand):
         if hours < 1:
             self.stderr.write("--hours должно быть не меньше 1")
             return
-        deleted = services.purge_login_attempts(timedelta(hours=hours))
+        window = timedelta(hours=hours)
+        deleted = services.purge_login_attempts(window)
         self.stdout.write(f"Удалено записей о неудачных входах: {deleted}")
+        # Отметки частоты живут в другой таблице, но стареют так же и чистить
+        # их больше некому — иначе она растёт без конца.
+        actions = services.purge_action_attempts(window)
+        self.stdout.write(f"Удалено отметок частоты: {actions}")

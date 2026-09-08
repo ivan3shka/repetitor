@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from asgiref.sync import sync_to_async
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from bot import texts
@@ -182,6 +183,20 @@ def slot_options(student, lesson_id, limit):
     return [(slot.value, texts.slot_label(slot)) for slot in slots]
 
 
+def _moment(slot_value):
+    """Время из кнопки. None — прислали не время или время без пояса.
+
+    Значение приезжает в callback_data, то есть от клиента. Без разбора
+    fromisoformat падает на любой строке, а наивное время (без пояса) прошло
+    бы дальше и уронило расчёт: в базе у нас всё в UTC (§15 ТЗ).
+    """
+    try:
+        moment = datetime.fromisoformat(slot_value)
+    except (TypeError, ValueError):
+        return None
+    return moment if timezone.is_aware(moment) else None
+
+
 @sync_to_async
 def request_move(student, lesson_id, slot_value, comment=""):
     """Запрос на перенос. Возвращает подпись нового времени.
@@ -192,9 +207,10 @@ def request_move(student, lesson_id, slot_value, comment=""):
     lesson = services.get_lesson(student, lesson_id)
     if lesson is None:
         return None
-    request = services.request_move(
-        lesson, datetime.fromisoformat(slot_value), comment=comment
-    )
+    moment = _moment(slot_value)
+    if moment is None:
+        raise ValidationError(texts.bad_button())
+    request = services.request_move(lesson, moment, comment=comment)
     return texts.moment_label(request.requested_starts_at_utc)
 
 

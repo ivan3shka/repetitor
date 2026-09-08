@@ -118,3 +118,15 @@ class NotificationStatus(models.TextChoices):
     SENT = "sent", _("Отправлено в Telegram")
     CABINET = "cabinet", _("Показано плашкой в кабинете")
     FAILED = "failed", _("Не отправлено")
+
+
+class ActionKind(models.TextChoices):
+    """Что именно считаем при ограничении частоты. §13 ТЗ.
+
+    Строки лежат в базе — переименовывать их нельзя, иначе старые отметки
+    перестанут находиться и лимит на время откроется.
+    """
+
+    LEAD = "lead", _("Заявка с лендинга")
+    REVIEW = "review", _("Отзыв")
+    MESSAGE = "message", _("Сообщение в ленту")

@@ -3,11 +3,15 @@
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import menu, queries
+from bot import callbacks, menu, queries, texts
 from bot.filters import IsStudent, Linked, MenuButton
 from core.choices import AuthorRole
+
+# Оценка бывает только такой. Всё остальное в callback_data — подделка.
+RATINGS = range(1, 6)
 
 router = Router(name="review")
 router.message.filter(Linked(), IsStudent)
@@ -28,7 +32,7 @@ def _stars_keyboard():
         inline_keyboard=[
             [
                 InlineKeyboardButton(text="★" * n, callback_data=f"review:rate:{n}")
-                for n in range(1, 6)
+                for n in RATINGS
             ]
         ]
     )
@@ -44,7 +48,13 @@ async def start_review(message, state):
 
 @router.callback_query(Leaving.rating, F.data.startswith("review:rate:"))
 async def got_rating(callback, state):
-    await state.update_data(rating=int(callback.data.rsplit(":", 1)[1]))
+    rating = callbacks.number(callback.data, allowed=RATINGS)
+    if rating is None:
+        await callback.answer()
+        await callback.message.answer(texts.bad_button())
+        return
+
+    await state.update_data(rating=rating)
     await state.set_state(Leaving.text)
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(
@@ -84,7 +94,13 @@ async def need_text(message):
 
 @router.callback_query(Leaving.author, F.data.startswith("review:author:"))
 async def got_author(callback, state):
-    await state.update_data(author_role=callback.data.rsplit(":", 1)[1])
+    author_role = callbacks.choice(callback.data, AuthorRole.values)
+    if author_role is None:
+        await callback.answer()
+        await callback.message.answer(texts.bad_button())
+        return
+
+    await state.update_data(author_role=author_role)
     await state.set_state(Leaving.anonymity)
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(
@@ -108,13 +124,30 @@ async def got_author(callback, state):
 @router.callback_query(Leaving.anonymity, F.data.startswith("review:anon:"))
 async def save(callback, user, state):
     data = await state.get_data()
-    await queries.create_review(
-        student=user,
-        rating=data["rating"],
-        text=data["text"],
-        author_role=data.get("author_role", AuthorRole.STUDENT),
-        is_anonymous=callback.data.rsplit(":", 1)[1] == "yes",
-    )
+    rating = data.get("rating")
+    text = data.get("text")
+    await callback.answer()
+    if rating is None or not text:
+        # Шаг потерялся: бот перезапустили посреди разговора.
+        await state.clear()
+        await callback.message.answer(texts.bad_button())
+        return
+
+    try:
+        await queries.create_review(
+            student=user,
+            rating=rating,
+            text=text,
+            author_role=data.get("author_role", AuthorRole.STUDENT),
+            is_anonymous=callbacks.tail(callback.data) == "yes",
+        )
+    except ValidationError as error:
+        # Слишком часто или значение не прошло проверку — правила те же,
+        # что и у формы в кабинете, и текст берём оттуда же.
+        await state.clear()
+        await callback.message.answer("\n".join(str(item) for item in error.messages))
+        return
+
     await state.clear()
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(
@@ -123,4 +156,3 @@ async def save(callback, user, state):
             "как репетитор его посмотрит."
         )
     )
-    await callback.answer()

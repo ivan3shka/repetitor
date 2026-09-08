@@ -2,11 +2,12 @@
 
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
 from core import services
-from core.choices import AuthorRole, Language, NotificationKind
+from core.choices import ActionKind, AuthorRole, Language, NotificationKind
 from core.models import Notification, Review
 from core.tests.base import TestCase
 from core.tests.factories import make_lesson, make_student, make_tutor
@@ -209,3 +210,92 @@ class LandingTests(TestCase):
         response = self.client.get("/ru/")
         self.assertContains(response, "Без имени")
         self.assertNotContains(response, "Анна Соколова")
+
+
+class ReviewThrottleTests(TestCase):
+    """Порог на отзывы: каждый — уведомление репетитору (§10 и §13 ТЗ)."""
+
+    def setUp(self):
+        self.tutor = make_tutor()
+        self.student = make_student()
+        self.limit, _window = services.ACTION_LIMITS[ActionKind.REVIEW]
+
+    def _write(self, number):
+        return services.create_review(
+            self.student, rating=5, text=f"Отзыв номер {number}"
+        )
+
+    def test_first_reviews_go_through(self):
+        for number in range(self.limit):
+            self._write(number)
+        self.assertEqual(Review.objects.count(), self.limit)
+
+    def test_the_next_one_is_refused(self):
+        for number in range(self.limit):
+            self._write(number)
+        with self.assertRaises(ValidationError):
+            self._write(self.limit)
+        self.assertEqual(Review.objects.count(), self.limit)
+
+    def test_another_student_is_not_affected(self):
+        other = make_student(email="boris@test.local")
+        for number in range(self.limit):
+            self._write(number)
+        services.create_review(other, rating=5, text="Мне ещё можно")
+        self.assertEqual(Review.objects.count(), self.limit + 1)
+
+    def test_the_form_shows_the_refusal_instead_of_a_crash(self):
+        for number in range(self.limit):
+            self._write(number)
+        self.client.force_login(self.student)
+        response = self.client.post(
+            reverse("review"),
+            {"rating": 5, "text": "Ещё один", "author_role": AuthorRole.STUDENT},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Отзыв уже отправлен")
+        self.assertEqual(Review.objects.count(), self.limit)
+
+    def test_the_tutor_is_not_notified_about_the_refused_review(self):
+        for number in range(self.limit):
+            self._write(number)
+        with self.assertRaises(ValidationError):
+            self._write(self.limit)
+        self.assertEqual(
+            Notification.objects.filter(kind=NotificationKind.NEW_REVIEW).count(),
+            self.limit,
+        )
+
+
+class ReviewValidationTests(TestCase):
+    """Значения проверяются в services, а не только в форме кабинета.
+
+    Через бота отзыв приходит шагами, формы там нет. Раньше objects.create()
+    нёс в базу что угодно: оценку 99 мимо валидаторов поля и слишком длинную
+    роль автора, на которой падала уже сама база.
+    """
+
+    def setUp(self):
+        make_tutor()
+        self.student = make_student()
+
+    def test_rating_out_of_range_is_refused(self):
+        for rating in (0, 6, 99, -1):
+            with self.subTest(rating=rating):
+                with self.assertRaises(ValidationError):
+                    services.create_review(self.student, rating=rating, text="Текст")
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_unknown_author_role_is_refused(self):
+        with self.assertRaises(ValidationError):
+            services.create_review(
+                self.student, rating=5, text="Текст", author_role="A" * 50
+            )
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_normal_review_still_saves(self):
+        review = services.create_review(
+            self.student, rating=4, text="Всё хорошо", author_role=AuthorRole.PARENT
+        )
+        self.assertEqual(review.rating, 4)
+        self.assertEqual(review.author_role, AuthorRole.PARENT)

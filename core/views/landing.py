@@ -1,10 +1,12 @@
 """Публичные страницы: лендинг, приём заявки, политика конфиденциальности."""
 
+from django.core.exceptions import ValidationError
 from django.shortcuts import render
 from django.utils.translation import get_language
 
 from core import services
 from core.forms import LeadForm
+from core.ip import client_ip
 from core.models import CredentialItem, Direction, FaqItem, Review, SiteSettings
 
 
@@ -36,10 +38,18 @@ def lead_create(request):
 
     form = LeadForm(request.POST)
     if form.is_valid():
-        # Язык берём из интерфейса, а не из формы: так видно, на каком языке
-        # человек к нам пришёл, и на нём же потом отвечаем.
-        services.create_lead(language=get_language(), **form.cleaned_data)
-        return render(request, "landing/partials/lead_thanks.html")
+        try:
+            # Язык берём из интерфейса, а не из формы: так видно, на каком
+            # языке человек к нам пришёл, и на нём же потом отвечаем.
+            services.create_lead(
+                ip=client_ip(request), language=get_language(), **form.cleaned_data
+            )
+        except ValidationError as error:
+            # Закрытый набор и слишком частая отправка. Оба текста готовит
+            # services — показываем их над формой.
+            form.add_error(None, error.messages)
+        else:
+            return render(request, "landing/partials/lead_thanks.html")
 
     return render(
         request,

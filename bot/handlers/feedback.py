@@ -6,7 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import attachments, menu, queries, texts
+from bot import attachments, callbacks, menu, queries, texts
 from bot.albums import AlbumMiddleware
 from bot.filters import IsStudent, Linked, MenuButton
 
@@ -61,14 +61,26 @@ async def ask(message, user, state):
 @router.callback_query(F.data.startswith("send:"))
 async def pick(callback, state):
     """Запомнить выбор до следующего сообщения."""
-    value = callback.data.split(":", 1)[1]
-    await state.set_state(Sending.waiting)
+    value = callbacks.tail(callback.data)
     if value == "none":
-        await state.update_data(homework_id=None)
-        answer = gettext("Пришлите фото, файл или текст — всё уйдёт репетитору.")
+        homework_id = None
     else:
-        await state.update_data(homework_id=int(value))
-        answer = gettext("Пришлите работу — прикреплю к этой домашке.")
+        # Номер домашки приходит из кнопки, а прислать можно что угодно.
+        # Чужую всё равно не возьмут — выборка сужена по владельцу, — но
+        # «не число» уронило бы хендлер прямо здесь.
+        homework_id = callbacks.number(callback.data)
+        if homework_id is None:
+            await callback.answer()
+            await callback.message.answer(texts.bad_button())
+            return
+
+    await state.set_state(Sending.waiting)
+    await state.update_data(homework_id=homework_id)
+    answer = (
+        gettext("Пришлите фото, файл или текст — всё уйдёт репетитору.")
+        if homework_id is None
+        else gettext("Пришлите работу — прикреплю к этой домашке.")
+    )
 
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(answer)

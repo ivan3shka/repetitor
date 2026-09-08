@@ -5,7 +5,7 @@ from django.contrib import admin, messages
 from django.contrib.admin import helpers
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.contenttypes.admin import GenericTabularInline
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -477,6 +477,11 @@ class RescheduleRequestAdmin(admin.ModelAdmin):
             RescheduleRequest.objects.select_related("lesson", "lesson__student"),
             pk=request_id,
         )
+        # admin_view() спрашивает только is_staff. Штатные страницы рядом
+        # проверяют ещё и право на модель, а эта решает судьбу урока —
+        # значит, ей нужно право менять запрос, а не просто пропуск в админку.
+        if not self.has_change_permission(request, reschedule):
+            raise PermissionDenied
         form = ResolveRescheduleForm(request.POST or None)
 
         if request.method == "POST" and form.is_valid():
@@ -652,6 +657,11 @@ class ThreadAdmin(admin.ModelAdmin):
 
     def reply_view(self, request, thread_id):
         thread = get_object_or_404(Thread, pk=thread_id)
+        # Здесь видна вся личная переписка с учеником и отсюда же уходит ответ
+        # от имени репетитора. Право на просмотр не годится: даже открытие
+        # страницы гасит счётчик непрочитанного, то есть меняет ленту.
+        if not self.has_change_permission(request, thread):
+            raise PermissionDenied
 
         if request.method == "POST":
             form = TutorReplyForm(

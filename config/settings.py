@@ -40,6 +40,9 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    # Без неё X_FRAME_OPTIONS ниже — мёртвая настройка: заголовок ставит
+    # именно эта мидлварь, а не сам параметр.
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # После auth: смотрит на request.user. После locale: сравнивает имена
     # маршрутов, а они появляются только после разбора языкового префикса.
     "core.middleware.PasswordChangeRequiredMiddleware",

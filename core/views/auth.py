@@ -6,7 +6,6 @@ from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
 from core import services
-from core.ip import client_ip
 from core.forms import EmailAuthenticationForm, StyledPasswordChangeForm
 from core.views.language import apply_language
 
@@ -20,10 +19,11 @@ class LoginView(auth_views.LoginView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        # Вошёл — значит это не перебор. Счётчик неудач с этого адреса
-        # обнуляем, иначе ученик, вспомнивший пароль с пятой попытки,
-        # запирал бы сам себя (§13 ТЗ).
-        services.reset_login_attempts(client_ip(self.request))
+        # Вошёл — значит это не перебор. Обнуляем неудачи по этому логину,
+        # иначе ученик, вспомнивший пароль с пятой попытки, запирал бы сам
+        # себя (§13 ТЗ). Только по своему логину: чужие попытки с того же
+        # адреса — это чей-то перебор, и стирать их нельзя.
+        services.reset_login_attempts(self.request.user.email)
         # Дальше сайт говорит с человеком на его языке, а не на языке той
         # страницы, с которой он пришёл входить.
         return apply_language(response, self.request.user.language)
