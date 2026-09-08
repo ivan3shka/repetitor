@@ -337,6 +337,44 @@ class FeedbackTests(BotTestCase):
         self.assertEqual(Attachment.objects.count(), 0)
         self.assertIn("не принимаем", self.bot.last_text)
 
+    def test_heavy_file_is_not_downloaded_at_all(self):
+        """Вес смотрим по метаданным апдейта — в память такой файл не попадает.
+
+        У поддельного бота этого файла нет вовсе: попытка скачать уронила бы
+        тест. Значит, скачивания и не было (§13 ТЗ).
+        """
+        self.bot.files = {}
+        self.feed(
+            message_update(
+                document=make_document(
+                    file_name="scan.pdf", file_size=20 * 1024 * 1024
+                )
+            )
+        )
+
+        self.assertEqual(Message.objects.count(), 0)
+        self.assertEqual(Attachment.objects.count(), 0)
+        self.assertIn("scan.pdf", self.bot.last_text)
+        self.assertIn("слишком тяжёлое", self.bot.last_text)
+
+    def test_heavy_file_does_not_take_the_rest_of_the_album_with_it(self):
+        """Фото из той же пачки доедет, про пропущенное скажем отдельно."""
+        self.feed_together(
+            [
+                message_update(photo=make_photo(), media_group_id="album-2"),
+                message_update(
+                    document=make_document(
+                        file_name="scan.pdf", file_size=20 * 1024 * 1024
+                    ),
+                    media_group_id="album-2",
+                ),
+            ]
+        )
+
+        message = Message.objects.get()
+        self.assertEqual(message.attachments.count(), 1)
+        self.assertIn("scan.pdf", self.bot.last_text)
+
     def test_video_is_not_accepted_but_explained(self):
         self.feed(message_update(video=make_video()))
 

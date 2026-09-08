@@ -12,7 +12,7 @@ from django.utils.formats import date_format
 from django.utils.timezone import localtime
 from django.utils.translation import gettext, ngettext
 
-from core import services
+from core import files, services
 from core.choices import RequestStatus
 from core.locale import DAY, day, when
 from core.notifications import student_id_in, student_mark
@@ -68,6 +68,16 @@ def homework(homeworks):
 def files_added(count):
     """«Принял 3 файла» — часть подтверждения отправки."""
     return ngettext("%(count)d файл", "%(count)d файлов", count) % {"count": count}
+
+
+def files_too_big(names):
+    """Что не влезло по весу. Лимит тот же, что и на сайте (§13 ТЗ)."""
+    return gettext(
+        "Не взял, слишком тяжёлое (можно до %(limit)d МБ за раз): %(names)s"
+    ) % {
+        "limit": files.MAX_FILE_SIZE // 1024 // 1024,
+        "names": ", ".join(names),
+    }
 
 
 def homework_label(item):

@@ -94,12 +94,19 @@ def make_photo(file_id="photo-1"):
     )
 
 
-def make_document(file_id="doc-1", file_name="task.pdf", mime_type="application/pdf"):
+def make_document(
+    file_id="doc-1",
+    file_name="task.pdf",
+    mime_type="application/pdf",
+    file_size=None,
+):
+    """Документ. file_size телеграм присылает вместе с апдейтом, до скачивания."""
     return Document(
         file_id=file_id,
         file_unique_id=file_id,
         file_name=file_name,
         mime_type=mime_type,
+        file_size=file_size,
     )
 
 

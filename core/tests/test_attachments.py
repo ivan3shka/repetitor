@@ -70,6 +70,19 @@ class AttachmentAccessTests(MediaTestCase):
         response = self.client.get(self.url(self.message_file))
         self.assertIn("solution.jpg", response["Content-Disposition"])
 
+    def test_broken_name_does_not_break_the_download(self):
+        """Имена, попавшие в базу до проверки, тоже должны отдаваться.
+
+        Перевод строки в Content-Disposition — это BadHeaderError и 500.
+        """
+        self.message_file.original_name = "solution\n.jpg"
+        self.message_file.save(update_fields=["original_name"])
+
+        self.login(self.student)
+        response = self.client.get(self.url(self.message_file))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("solution.jpg", response["Content-Disposition"])
+
     def test_file_on_disk_has_another_name(self):
         """В media лежит случайное имя: имя от пользователя туда не попадает."""
         self.assertNotIn("solution", self.message_file.file.name)

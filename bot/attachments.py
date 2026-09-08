@@ -6,11 +6,18 @@
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from core import files as files_module
+
 logger = logging.getLogger(__name__)
+
+# Сколько байт бот готов держать в памяти за одну пачку. Скачанный файл лежит
+# в памяти целиком, а в альбоме их бывает десять: по 10 МБ каждый — и процесс
+# бота падает по памяти. Поэтому пачка целиком ограничена отдельно от файла.
+MAX_ALBUM_SIZE = 3 * files_module.MAX_FILE_SIZE
 
 
 @dataclass(frozen=True)
@@ -21,43 +28,76 @@ class Downloaded:
     # True, если в сообщении было что-то, чего мы не умеем принимать:
     # видео, кружок, голосовое. Хендлер об этом предупредит.
     has_unsupported: bool
+    # Имена файлов, которые мы не стали скачивать: слишком тяжёлые.
+    too_big: list = field(default_factory=list)
 
 
 def _pick(message):
-    """Что скачивать из сообщения: (file_id, имя файла) или None.
+    """Что скачивать: (file_id, имя, размер по метаданным) или None.
 
     У фотографии имени нет — телеграм отдаёт её как jpeg, поэтому имя
     придумываем сами. Размеров у фото несколько, берём самый большой:
     на нём видно, что написано в тетради.
+
+    Размер телеграм присылает вместе с апдейтом, ещё до скачивания; иногда
+    его нет — тогда None, и вес выяснится только по факту.
     """
     if message.photo:
         largest = message.photo[-1]
-        return largest.file_id, f"photo_{largest.file_unique_id}.jpg"
+        return (
+            largest.file_id,
+            f"photo_{largest.file_unique_id}.jpg",
+            largest.file_size,
+        )
     if message.document:
-        return message.document.file_id, message.document.file_name or "file"
+        return (
+            message.document.file_id,
+            files_module.display_name(message.document.file_name),
+            message.document.file_size,
+        )
     return None
 
 
 def _has_other_media(message):
     return any(
-        getattr(message, field, None)
-        for field in ("video", "audio", "voice", "video_note", "animation", "sticker")
+        getattr(message, kind, None)
+        for kind in ("video", "audio", "voice", "video_note", "animation", "sticker")
     )
 
 
 async def download(bot, messages):
-    """Скачать вложения всех сообщений пачки."""
+    """Скачать вложения всех сообщений пачки, не выходя за лимиты по памяти.
+
+    Вес каждого файла и вес всей пачки проверяются по метаданным апдейта,
+    до скачивания: bot.download() читает файл в память целиком, а телеграм
+    отдаёт документы весом до двух гигабайт. Что не влезло — не качаем,
+    имена возвращаем хендлеру, он о них скажет.
+    """
     files = []
     has_unsupported = False
+    too_big = []
+    left = MAX_ALBUM_SIZE
     for message in messages:
         picked = _pick(message)
         if picked is None:
             has_unsupported = has_unsupported or _has_other_media(message)
             continue
-        file_id, name = picked
+        file_id, name, size = picked
+        limit = min(files_module.MAX_FILE_SIZE, left)
+        if size is not None and size > limit:
+            too_big.append(name)
+            continue
+
         buffer = await bot.download(file_id)
-        files.append(SimpleUploadedFile(name, buffer.read()))
-    return Downloaded(files=files, has_unsupported=has_unsupported)
+        content = buffer.read()
+        # Размера в апдейте могло и не быть — тогда сверяем уже по факту.
+        if len(content) > limit:
+            too_big.append(name)
+            continue
+
+        left -= len(content)
+        files.append(SimpleUploadedFile(name, content))
+    return Downloaded(files=files, has_unsupported=has_unsupported, too_big=too_big)
 
 
 def texts_of(messages):

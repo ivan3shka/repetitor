@@ -12,6 +12,7 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, TemplateView, UpdateView
 
+from core import files as files_module
 from core import services
 from core.access import OwnObjectMixin, own_object_or_404
 from core.forms import (
@@ -351,7 +352,10 @@ def attachment_download(request, pk):
     return FileResponse(
         attachment.file.open("rb"),
         content_type=attachment.mime or "application/octet-stream",
-        filename=attachment.original_name,
+        # Имя чистим ещё раз, хотя оно чистится при загрузке: перевод строки
+        # в нём ломает заголовок Content-Disposition, и скачивание падает
+        # в 500. Записи, загруженные до этой проверки, тоже должны отдаваться.
+        filename=files_module.display_name(attachment.original_name),
     )
 
 

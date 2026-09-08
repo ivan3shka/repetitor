@@ -99,7 +99,9 @@ async def receive(message, user, state, album, bot):
     text = attachments.texts_of(album)
     if not text and not downloaded.files:
         await message.answer(
-            gettext(
+            texts.files_too_big(downloaded.too_big)
+            if downloaded.too_big
+            else gettext(
                 "Принимаю текст, фотографии и файлы jpg, png, heic и pdf. "
                 "Видео и голосовые — увы, нет."
             )
@@ -127,4 +129,6 @@ async def receive(message, user, state, album, bot):
         lines.append(posted.homework_label)
     if downloaded.has_unsupported:
         lines.append(gettext("Видео и голосовые я принять не могу — их пропустил."))
+    if downloaded.too_big:
+        lines.append(texts.files_too_big(downloaded.too_big))
     await message.answer("\n".join(lines))

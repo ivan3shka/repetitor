@@ -1,5 +1,6 @@
 """Приём файлов: что пускаем, во что превращаем. §13 ТЗ."""
 
+import warnings
 from io import BytesIO
 
 from django.core.exceptions import ValidationError
@@ -8,7 +9,12 @@ from PIL import Image
 
 from core import files
 from core.tests.base import TestCase
-from core.tests.factories import make_image_bytes, make_pdf_upload, make_upload
+from core.tests.factories import (
+    make_image_bytes,
+    make_pdf_upload,
+    make_png_declaring_size,
+    make_upload,
+)
 
 
 def open_prepared(prepared):
@@ -125,3 +131,62 @@ class ImageProcessingTests(TestCase):
         prepared = files.prepare_upload(upload)
         self.assertNotIn("passwd", prepared.content.name)
         self.assertTrue(prepared.content.name.endswith(".jpg"))
+
+
+class PixelBombTests(TestCase):
+    """Вес файла ничего не говорит о том, во что он развернётся. §13 ТЗ.
+
+    Картинки в этих тестах ненастоящие: в заголовке они объявляют размер,
+    которого в файле нет. Так и работает бомба — и так же её ловим, не
+    распаковывая: до пикселей дело не доходит.
+    """
+
+    def check_rejected(self, width, height):
+        content = make_png_declaring_size(width, height)
+        self.assertLess(len(content), files.MAX_FILE_SIZE)  # по весу прошла бы
+
+        upload = SimpleUploadedFile("bomb.png", content, "image/png")
+        # Pillow на такую картинку ещё и ругается в stderr. Ругань ожидаемая,
+        # в выводе тестов она только мешает.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with self.assertRaises(ValidationError) as caught:
+                files.validate_upload(upload)
+        self.assertEqual(caught.exception.code, "image_too_large")
+
+    def test_picture_over_the_limit_is_rejected(self):
+        self.check_rejected(8000, 8000)  # 64 Мп
+
+    def test_enormous_picture_is_rejected_too(self):
+        """900 Мп — это 2,7 ГБ в памяти. Такую Pillow не открывает и сам."""
+        self.check_rejected(30000, 30000)
+
+    def test_photo_from_a_phone_still_passes(self):
+        """48 Мп у современных телефонов — не бомба, такое принимаем."""
+        upload = SimpleUploadedFile(
+            "IMG_0044.png", make_png_declaring_size(8000, 6000), "image/png"
+        )
+        self.assertEqual(files.validate_upload(upload), ".png")
+
+
+class DisplayNameTests(TestCase):
+    """Имя файла едет в заголовок скачивания, поэтому чистим его сразу."""
+
+    def test_line_break_is_removed(self):
+        """С переводом строки внутри заголовок ломается и отдача падает в 500."""
+        self.assertEqual(files.display_name("solution\n.jpg"), "solution.jpg")
+
+    def test_directories_are_dropped(self):
+        self.assertEqual(files.display_name("../../etc/passwd"), "passwd")
+
+    def test_empty_name_gets_a_replacement(self):
+        self.assertEqual(files.display_name(""), "file")
+
+    def test_spaces_and_cyrillic_survive(self):
+        self.assertEqual(files.display_name("моя работа.pdf"), "моя работа.pdf")
+
+    def test_prepared_file_keeps_a_clean_name(self):
+        upload = SimpleUploadedFile(
+            "solution\n.jpg", make_image_bytes(), "image/jpeg"
+        )
+        self.assertEqual(files.prepare_upload(upload).original_name, "solution.jpg")

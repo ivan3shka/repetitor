@@ -30,6 +30,17 @@ MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 МБ на файл
 MAX_FILES = 10  # за одну отправку
 MAX_IMAGE_SIDE = 2000  # длинная сторона картинки после ужатия
 
+# Сколько пикселей готовы развернуть в память. Вес файла об этом не говорит:
+# png со сторонами 30000×30000 занимает пару мегабайт, а распакованный — почти
+# три гигабайта. Это «бомба сжатия», и защищаться от неё надо до распаковки:
+# размер картинки лежит в заголовке, его и смотрим. 50 Мп с запасом покрывают
+# любую телефонную камеру.
+MAX_IMAGE_PIXELS = 50_000_000
+
+# У Pillow есть такая же проверка со своим порогом. Переставляем его на наш,
+# чтобы картинка не развернулась в обход — например, в чужом коде.
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
 # Расширение → MIME. Всё, чего в этом списке нет, не принимаем.
 ALLOWED_TYPES = {
     ".jpg": "image/jpeg",
@@ -74,6 +85,18 @@ def _extension(name):
     return PurePosixPath(name or "").suffix.lower()
 
 
+def _too_large(name):
+    """Ошибка про слишком крупную картинку. Текст один на обе проверки."""
+    return ValidationError(
+        _(
+            "«%(name)s» слишком крупная: в ней больше %(limit)s Мп. "
+            "Подойдёт обычный снимок с телефона."
+        )
+        % {"name": name, "limit": MAX_IMAGE_PIXELS // 1_000_000},
+        code="image_too_large",
+    )
+
+
 def validate_upload(uploaded):
     """Проверить один файл. Не подходит — ValidationError с внятным текстом."""
     if uploaded.size > MAX_FILE_SIZE:
@@ -110,8 +133,17 @@ def validate_upload(uploaded):
             )
     else:
         try:
+            # Image.open читает только заголовок: пиксели ещё не разворачиваются,
+            # поэтому и формат, и размеры можно узнать безопасно.
             with Image.open(uploaded) as image:
                 image_format = image.format
+                width, height = image.size
+        except Image.DecompressionBombError:
+            # Совсем огромную картинку Pillow не открывает вовсе — у него свой
+            # порог, вдвое выше нашего. Отвечаем то же, что и на своей проверке
+            # ниже, иначе вместо понятного текста ученик получит 500.
+            uploaded.seek(0)
+            raise _too_large(uploaded.name)
         except (UnidentifiedImageError, OSError, ValueError):
             uploaded.seek(0)
             raise ValidationError(
@@ -126,6 +158,9 @@ def validate_upload(uploaded):
                 % {"name": uploaded.name},
                 code="file_broken",
             )
+        if width * height > MAX_IMAGE_PIXELS:
+            uploaded.seek(0)
+            raise _too_large(uploaded.name)
     uploaded.seek(0)
     return extension
 
@@ -148,6 +183,20 @@ def validate_uploads(files):
     return files
 
 
+def display_name(name):
+    """Имя, которое покажем человеку и поставим в заголовок при скачивании.
+
+    Перевод строки в имени ломает заголовок Content-Disposition, и скачивание
+    падает в 500. Каталоги отбрасываем заодно: «../../secret.jpg» — это
+    «secret.jpg», в имени файла им делать нечего.
+    """
+    cleaned = PurePosixPath((name or "").replace("\\", "/")).name
+    # isprintable() отсекает и перевод строки, и остальные управляющие символы,
+    # но оставляет обычный пробел — «моя работа.jpg» пройдёт как есть.
+    cleaned = "".join(char for char in cleaned if char.isprintable()).strip()
+    return cleaned[:255] or "file"
+
+
 def _storage_name(extension):
     """Имя файла на диске.
 
@@ -166,9 +215,8 @@ def _prepare_image(uploaded, extension):
     """
     uploaded.seek(0)
     with Image.open(uploaded) as image:
-        # Телефон часто пишет «снято боком» в EXIF, а не поворачивает пиксели.
-        # Без этого фото тетради приезжает лежащим на боку.
-        image = ImageOps.exif_transpose(image)
+        # Решаем по заголовку, до распаковки: файл, который мы отдадим как
+        # есть, разворачивать в память незачем.
         is_heic = extension in (".heic", ".heif")
         too_big = max(image.size) > MAX_IMAGE_SIDE
 
@@ -176,9 +224,20 @@ def _prepare_image(uploaded, extension):
             uploaded.seek(0)
             return PreparedFile(
                 content=ContentFile(uploaded.read(), name=_storage_name(extension)),
-                original_name=uploaded.name,
+                original_name=display_name(uploaded.name),
                 mime=ALLOWED_TYPES[extension],
             )
+
+        if too_big:
+            # JPEG умеет распаковываться сразу уменьшенным — тогда полного
+            # размера в памяти не бывает вовсе. Мельче, чем попросили, draft
+            # не сделает, поэтому качество ужатия не страдает.
+            image.draft(None, (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+
+        # Телефон часто пишет «снято боком» в EXIF, а не поворачивает пиксели.
+        # Без этого фото тетради приезжает лежащим на боку. Файлам, которые мы
+        # вернули выше нетронутыми, это не нужно: метка осталась в них самих.
+        image = ImageOps.exif_transpose(image)
 
         if too_big:
             image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.LANCZOS)
@@ -206,7 +265,7 @@ def _prepare_image(uploaded, extension):
 
 def _renamed(original_name, extension):
     """Показать ученику имя с новым расширением: он отдавал heic, лежит jpg."""
-    stem = PurePosixPath(original_name or "file").stem or "file"
+    stem = PurePosixPath(display_name(original_name)).stem or "file"
     return f"{stem}{extension}"
 
 
@@ -221,7 +280,7 @@ def prepare_upload(uploaded):
         uploaded.seek(0)
         return PreparedFile(
             content=ContentFile(uploaded.read(), name=_storage_name(extension)),
-            original_name=uploaded.name,
+            original_name=display_name(uploaded.name),
             mime=ALLOWED_TYPES[extension],
         )
     return _prepare_image(uploaded, extension)

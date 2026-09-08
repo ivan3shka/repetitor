@@ -2,6 +2,7 @@
 
 from datetime import time, timedelta
 from io import BytesIO
+from zlib import crc32
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
@@ -115,6 +116,20 @@ def make_image_bytes(image_format="JPEG", size=(200, 150), color=(200, 40, 40)):
     buffer = BytesIO()
     Image.new("RGB", size, color).save(buffer, format=image_format)
     return buffer.getvalue()
+
+
+def make_png_declaring_size(width, height):
+    """Маленький png, который в заголовке объявляет картинку любого размера.
+
+    Так выглядит «бомба сжатия»: файл на пару килобайт, а распакованный —
+    гигабайты. Настоящую такую картинку в тесте не сделать, да и не нужно:
+    проверка размеров смотрит именно в заголовок. Правим ширину и высоту
+    в IHDR и пересчитываем его контрольную сумму, иначе Pillow не откроет.
+    """
+    raw = bytearray(make_image_bytes("PNG", (10, 10)))
+    raw[16:24] = width.to_bytes(4, "big") + height.to_bytes(4, "big")
+    raw[29:33] = crc32(bytes(raw[12:29])).to_bytes(4, "big")
+    return bytes(raw)
 
 
 def make_upload(name="photo.jpg", image_format="JPEG", size=(200, 150)):
