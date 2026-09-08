@@ -33,6 +33,12 @@ class Moving(StatesGroup):
     comment = State()
 
 
+class Cancelling(StatesGroup):
+    """Ученик подтвердил отмену, и бот ждёт необязательную причину."""
+
+    comment = State()
+
+
 class Rejecting(StatesGroup):
     """Репетитор нажал «Отклонить», и бот ждёт комментарий ученику."""
 
@@ -214,24 +220,72 @@ async def confirm_cancel(callback, user, state):
 
 
 @router.callback_query(F.data.startswith("resched:cancelok:"), IsStudent)
-async def do_cancel(callback, user, state):
-    """Отмена ученика применяется сразу, решения репетитора не ждёт (§5 ТЗ)."""
+async def ask_cancel_reason(callback, user, state):
+    """Отмену подтвердили — спрашиваем причину. Сам урок отменит следующий шаг.
+
+    Причину спрашиваем так же, как комментарий к переносу и как кабинет:
+    репетитору важно знать, что случилось, а необязательной её делает кнопка
+    «Без причины» (§5 ТЗ).
+
+    Урок проверяем прямо здесь, до вопроса: чужой или несуществующий урок
+    не должен уводить в разговор, который всё равно кончится ничем.
+    """
     lesson_id = callbacks.number(callback.data)
+    lesson = await queries.lesson_of(user, lesson_id) if lesson_id else None
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)
-    if lesson_id is None:
+    if lesson is None:
         await callback.message.answer(texts.lesson_not_found())
         return
+
+    await state.set_state(Cancelling.comment)
+    await state.update_data(lesson_id=lesson.pk)
+    await callback.message.answer(
+        texts.ask_cancel_reason(),
+        reply_markup=_one_per_row(
+            [
+                InlineKeyboardButton(
+                    text=gettext("Без причины"),
+                    callback_data="resched:nocomment",
+                )
+            ]
+        ),
+    )
+
+
+@router.callback_query(Cancelling.comment, F.data == "resched:nocomment", IsStudent)
+async def cancel_without_reason(callback, user, state):
+    await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await _send_cancel(callback.message, user, state, comment="")
+
+
+@router.message(Cancelling.comment, F.text, Linked(), IsStudent)
+async def cancel_with_reason(message, user, state):
+    await _send_cancel(message, user, state, comment=message.text)
+
+
+async def _send_cancel(message, user, state, comment):
+    """Отменить урок и предложить вернуть его обратно.
+
+    Отмена ученика применяется сразу, решения репетитора не ждёт (§5 ТЗ).
+    """
+    data = await state.get_data()
+    await state.clear()
+    lesson_id = data.get("lesson_id")
+    if lesson_id is None:
+        await message.answer(texts.lesson_not_found())
+        return
     try:
-        label = await queries.cancel_lesson(user, lesson_id)
+        label = await queries.cancel_lesson(user, lesson_id, comment=comment)
     except ValidationError as error:
-        await callback.message.answer("\n".join(str(item) for item in error.messages))
+        await message.answer("\n".join(str(item) for item in error.messages))
         return
 
     if label is None:
-        await callback.message.answer(texts.lesson_not_found())
+        await message.answer(texts.lesson_not_found())
         return
-    await callback.message.answer(
+    await message.answer(
         texts.cancelled(label),
         reply_markup=_one_per_row(
             [

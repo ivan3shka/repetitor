@@ -7,11 +7,12 @@
 
 from aiogram import F, Router
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
 from bot import menu, queries
 from bot.filters import IsStudent, IsTutor, Linked
-from bot.handlers.start import ask_for_code, menu_text, show_menu_to
+from bot.handlers.start import ask_for_code, show_menu_to
 
 router = Router(name="fallback")
 
@@ -73,7 +74,15 @@ async def tutor_lost(message, user):
 
 @router.callback_query(F.data == "ask:send", Linked(), IsStudent)
 async def send_pending(callback, user, state):
-    """«Да, отправить» — кладём в ленту то, что человек уже написал."""
+    """«Да, отправить» — кладём в ленту то, что человек уже написал.
+
+    Отказ показываем словами. Здесь его ловить особенно важно: у ленты есть
+    ограничение частоты, и без этого нажатие на кнопку заканчивалось молчанием —
+    исключение доходило до aiogram, тот писал его в лог, и на этом всё. Ровно
+    тот случай, ради которого этот модуль и написан.
+
+    Текст и кнопку не трогаем: лимит отпустит — и то же нажатие сработает.
+    """
     data = await state.get_data()
     text = (data.get("pending_text") or "").strip()
     await callback.answer()
@@ -81,7 +90,15 @@ async def send_pending(callback, user, state):
         await callback.message.answer(gettext("Напишите вопрос ещё раз — отправлю."))
         return
 
-    await queries.post_to_thread(user, text=text)
+    try:
+        await queries.post_to_thread(user, text=text)
+    except ValidationError as error:
+        # Правила у бота и у сайта одни, и текст отказа готовит services.
+        await callback.message.answer(
+            "\n".join(str(item) for item in error.messages)
+        )
+        return
+
     await state.clear()
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(gettext("Отправил. Ответ придёт сюда же."))

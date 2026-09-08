@@ -1,0 +1,54 @@
+{% extends "cabinet/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Отмена урока" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'lesson' lesson.pk %}" class="text-small text-ink-soft hover:text-ink">← {% translate "К уроку" %}</a>
+
+  <h1 class="mt-4 font-head text-d2 font-semibold tracking-tight text-ink">
+    {% translate "Точно отменить урок?" %}
+  </h1>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <p class="text-small text-ink-soft">{{ lesson.starts_at_utc|date:"l, j E Y" }}</p>
+    <p class="mt-1 font-head text-d3 font-semibold text-ink">
+      {{ lesson.starts_at_utc|date:"H:i" }}–{{ lesson.ends_at_utc|date:"H:i" }}
+    </p>
+    <p class="mt-1 text-base text-ink-soft">{{ lesson.get_mode_display }}</p>
+
+    {% if can_change %}
+      <form method="post" class="mt-6">
+        {% csrf_token %}
+        <label for="{{ form.comment.id_for_label }}" class="text-small text-ink-soft">{{ form.comment.label }}</label>
+        {{ form.comment }}
+        <p class="mt-2 max-w-measure text-small text-ink-soft">
+          {% translate "Причину писать необязательно, но репетитору она помогает." %}
+        </p>
+        <div class="mt-5 flex flex-wrap items-center gap-3">
+          {# Имя confirm — то самое, без которого вьюха ничего не отменяет. #}
+          <button type="submit" name="confirm" value="yes" class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+            {% translate "Да, отменить" %}
+          </button>
+          <a href="{% url 'lesson' lesson.pk %}" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+            {% translate "Нет, оставить" %}
+          </a>
+        </div>
+      </form>
+      <p class="mt-5 max-w-measure text-small text-ink-soft">
+        {% translate "Пока до урока больше суток, отмену можно будет вернуть." %}
+      </p>
+    {% else %}
+      <p class="mt-6 max-w-measure text-ink-soft">
+        {% translate "Этот урок отменить уже нельзя: до начала меньше суток или он не запланирован. Если что-то случилось — напишите в ленте." %}
+      </p>
+      <a href="{% url 'lesson' lesson.pk %}" class="mt-4 inline-block rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+        {% translate "Вернуться к уроку" %}
+      </a>
+    {% endif %}
+  </div>
+
+</section>
+{% endblock %}

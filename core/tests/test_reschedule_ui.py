@@ -14,8 +14,20 @@ from django.utils import timezone, translation
 
 from bot import albums, menu
 from core import services
-from core.choices import Language, LessonStatus, RequestStatus, Role
-from core.models import Availability, Lesson, RescheduleRequest, User
+from core.choices import (
+    Language,
+    LessonStatus,
+    NotificationKind,
+    RequestStatus,
+    Role,
+)
+from core.models import (
+    Availability,
+    Lesson,
+    Notification,
+    RescheduleRequest,
+    User,
+)
 from core.tests.base import MediaTestCase, TestCase
 from core.tests.factories import (
     PASSWORD,
@@ -160,17 +172,53 @@ class CabinetCancelTests(TestCase):
         self.client.force_login(self.student)
         self.lesson = make_lesson(self.student, starts_at_utc=in_days(5, 10))
 
-    def test_cancel_works_and_offers_to_undo(self):
-        response = self.client.post(
+    def cancel(self, **fields):
+        """Пройти отмену целиком: со страницы подтверждения и с «confirm»."""
+        return self.client.post(
             reverse("lesson_cancel", args=[self.lesson.pk]),
-            {"comment": "Заболел"},
+            {"confirm": "yes", **fields},
             follow=True,
         )
+
+    def test_cancel_works_and_offers_to_undo(self):
+        response = self.cancel(comment="Заболел")
 
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.status, LessonStatus.CANCELLED)
         self.assertEqual(self.lesson.cancel_reason, "Заболел")
         self.assertContains(response, "Вернуть урок")
+
+    def test_cancel_asks_before_doing_anything(self):
+        """Отмена сразу видна репетитору, поэтому переспрашиваем — как бот."""
+        response = self.client.get(reverse("lesson_cancel", args=[self.lesson.pk]))
+
+        self.assertContains(response, "Точно отменить урок?")
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.status, LessonStatus.PLANNED)
+
+    def test_post_without_confirmation_changes_nothing(self):
+        """Кнопка подтверждения — она же и единственный способ отменить."""
+        response = self.client.post(
+            reverse("lesson_cancel", args=[self.lesson.pk]), {"comment": "Заболел"}
+        )
+
+        self.assertContains(response, "Точно отменить урок?")
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.status, LessonStatus.PLANNED)
+
+    def test_lesson_page_leads_to_the_confirmation(self):
+        response = self.client.get(reverse("lesson", args=[self.lesson.pk]))
+
+        self.assertContains(response, reverse("lesson_cancel", args=[self.lesson.pk]))
+
+    def test_a_lesson_that_cannot_be_cancelled_says_so(self):
+        self.lesson.starts_at_utc = timezone.now() + timedelta(hours=3)
+        self.lesson.save()
+
+        response = self.client.get(reverse("lesson_cancel", args=[self.lesson.pk]))
+
+        self.assertContains(response, "отменить уже нельзя")
+        self.assertNotContains(response, "Да, отменить")
 
     def test_undo_puts_the_lesson_back(self):
         services.cancel_by_student(self.lesson)
@@ -211,22 +259,25 @@ class CabinetCancelTests(TestCase):
 
         self.assertNotContains(response, "Отменённые уроки")
 
-    def test_get_does_not_cancel_anything(self):
-        response = self.client.get(reverse("lesson_cancel", args=[self.lesson.pk]))
-
-        self.assertEqual(response.status_code, 405)
-        self.lesson.refresh_from_db()
-        self.assertEqual(self.lesson.status, LessonStatus.PLANNED)
-
     def test_someone_elses_lesson_gives_404(self):
         other = make_student(email="boris@test.local", timezone="UTC")
         foreign = make_lesson(other, starts_at_utc=in_days(5, 12))
 
-        response = self.client.post(reverse("lesson_cancel", args=[foreign.pk]))
+        response = self.client.post(
+            reverse("lesson_cancel", args=[foreign.pk]), {"confirm": "yes"}
+        )
 
         self.assertEqual(response.status_code, 404)
         foreign.refresh_from_db()
         self.assertEqual(foreign.status, LessonStatus.PLANNED)
+
+    def test_someone_elses_confirmation_page_gives_404_too(self):
+        other = make_student(email="boris@test.local", timezone="UTC")
+        foreign = make_lesson(other, starts_at_utc=in_days(5, 12))
+
+        response = self.client.get(reverse("lesson_cancel", args=[foreign.pk]))
+
+        self.assertEqual(response.status_code, 404)
 
 
 class AdminResolveTests(TestCase):
@@ -416,15 +467,45 @@ class BotRescheduleTests(MediaTestCase):
         request = RescheduleRequest.objects.get()
         self.assertEqual(request.student_comment, "")
 
-    def test_cancel_asks_first_and_then_cancels(self):
+    def test_cancel_asks_first_then_asks_why_and_only_then_cancels(self):
         self.feed(callback_update(f"resched:cancel:{self.lesson.pk}"))
         self.assertIn("Точно отменить", self.bot.last_text)
 
         self.feed(callback_update(f"resched:cancelok:{self.lesson.pk}"))
+        self.assertIn("Что случилось", self.bot.last_text)
+        self.lesson.refresh_from_db()
+        self.assertEqual(
+            self.lesson.status, LessonStatus.PLANNED, "до причины ничего не отменяем"
+        )
+
+        self.feed(message_update(text="Заболел"))
 
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.status, LessonStatus.CANCELLED)
+        self.assertEqual(self.lesson.cancel_reason, "Заболел")
         self.assertIn(f"resched:undo:{self.lesson.pk}", self.callbacks())
+
+    def test_the_reason_reaches_the_tutor(self):
+        """Кабинет причину спрашивает и передаёт — бот обязан так же."""
+        self.feed(callback_update(f"resched:cancelok:{self.lesson.pk}"))
+        self.feed(message_update(text="Уезжаю к бабушке"))
+
+        request = RescheduleRequest.objects.get()
+        self.assertEqual(request.student_comment, "Уезжаю к бабушке")
+        notification = Notification.objects.get(
+            kind=NotificationKind.RESCHEDULE_REQUEST
+        )
+        self.assertEqual(notification.user, self.tutor)
+        self.assertIn("Уезжаю к бабушке", notification.text)
+
+    def test_cancel_without_a_reason(self):
+        """Причина необязательна — ровно как комментарий к переносу."""
+        self.feed(callback_update(f"resched:cancelok:{self.lesson.pk}"))
+        self.feed(callback_update("resched:nocomment"))
+
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.status, LessonStatus.CANCELLED)
+        self.assertEqual(self.lesson.cancel_reason, "")
 
     def test_undo_from_the_chat(self):
         services.cancel_by_student(self.lesson)
@@ -445,6 +526,8 @@ class BotRescheduleTests(MediaTestCase):
 
         foreign.refresh_from_db()
         self.assertEqual(foreign.status, LessonStatus.PLANNED)
+        # Про причину чужого урока даже не спрашиваем: разговор всё равно
+        # кончился бы ничем.
         self.assertIn("Не нашёл", self.bot.last_text)
 
     def test_tutor_approves_from_the_chat(self):

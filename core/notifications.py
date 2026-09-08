@@ -17,9 +17,17 @@ from django.utils.translation import gettext
 from core.choices import RequestKind, RequestStatus
 from core.locale import day, user_context, when
 
-# Пометка ученика в сообщении репетитору: по ней реплай в боте находит,
-# чью ленту продолжать. Ставим и читаем в одном месте, чтобы формат не разъехался.
+# Пометки в сообщении репетитору: по ним реплай в боте находит, чью ленту
+# продолжать и к какой домашке относится ответ. Ставим и читаем в одном месте,
+# чтобы формат не разъехался.
+#
+# Пометки не переводятся нарочно. Переведи их — и регулярка перестанет
+# находить своё же: сообщение писалось на языке репетитора, а разбирается
+# потом, когда активен уже неизвестно какой.
 STUDENT_MARK = re.compile(r"#(\d+)")
+# «#дз17» под «#(\d+)» не подходит: после решётки идёт буква. Поэтому две
+# пометки в одном тексте не путаются между собой.
+HOMEWORK_MARK = re.compile(r"#дз(\d+)")
 
 # Сколько букв сообщения показываем в уведомлении. Дальше — в ленте.
 PREVIEW = 200
@@ -34,6 +42,31 @@ def student_id_in(text):
     """Чью ленту продолжает этот текст. None — пометки нет."""
     found = STUDENT_MARK.search(text or "")
     return int(found.group(1)) if found else None
+
+
+def homework_mark(homework):
+    """«#дз17» — метка домашки, чтобы ответ реплаем попал в неё же."""
+    return f"#дз{homework.pk}"
+
+
+def homework_id_in(text):
+    """К какой домашке относится этот текст. None — пометки нет."""
+    found = HOMEWORK_MARK.search(text or "")
+    return int(found.group(1)) if found else None
+
+
+def homework_line(homework):
+    """Строка «к какой домашке» с пометкой для ответа. Пусто — домашки нет.
+
+    Одна на уведомление репетитору и на карточку непрочитанного: ответить
+    реплаем можно и туда, и туда, и пометка должна быть в обеих.
+    """
+    if homework is None:
+        return ""
+    return gettext("Домашка до %(due)s · %(mark)s") % {
+        "due": day(homework.due_at_utc),
+        "mark": homework_mark(homework),
+    }
 
 
 def _files(count):
@@ -163,13 +196,22 @@ def new_lead(reader, lead):
         return "\n".join(lines)
 
 
-def new_message(reader, student, message, files=0):
-    """Ученик прислал работу или вопрос. С пометкой «#42» — для ответа реплаем."""
+def new_message(reader, student, message, files=0, homework=None):
+    """Ученик прислал работу или вопрос. С пометкой «#42» — для ответа реплаем.
+
+    `homework` приходит аргументом, а не достаётся из message: за соседними
+    объектами этот модуль в базу не ходит. Если работа сдана по домашке,
+    в текст уходит и её пометка — тогда ответ репетитора реплаем станет
+    «домашка проверена», а не просто ответом в ленте (§10 ТЗ).
+    """
     with user_context(reader):
         lines = [
             gettext("Сообщение в ленте · %(name)s · %(mark)s")
             % {"name": student.full_name, "mark": student_mark(student)}
         ]
+        homework_note = homework_line(homework)
+        if homework_note:
+            lines.append(homework_note)
         if message.text:
             lines += ["", _preview(message.text)]
         if files:

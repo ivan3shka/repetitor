@@ -1226,7 +1226,11 @@ def notify_about_message(message):
             tutor,
             NotificationKind.NEW_MESSAGE,
             f"message:{message.pk}",
-            notifications.new_message(tutor, student, message, files),
+            # Домашку передаём явно: по её пометке ответ репетитора реплаем
+            # в боте попадёт в ту же домашку, что и в админке (§10 ТЗ).
+            notifications.new_message(
+                tutor, student, message, files, message.homework
+            ),
         )
 
     if message.homework_id:
@@ -1306,7 +1310,11 @@ def unread_threads(limit=10):
         UnreadThread(
             student=thread.student,
             count=thread.unread_for_tutor,
-            last=thread.messages.order_by("created_at").last(),
+            last=(
+                thread.messages.select_related("homework")
+                .order_by("created_at")
+                .last()
+            ),
         )
         for thread in threads
     ]
@@ -2212,6 +2220,31 @@ def _buttons_for(notification):
     return notifications.reschedule_buttons(notification.user, request_id)
 
 
+# Уведомления, текст которых и есть сам ответ репетитора. Ученику они уходят
+# целиком, вместе с текстом, — читать их второй раз в кабинете нечего.
+THREAD_KINDS = frozenset(
+    {NotificationKind.THREAD_REPLY, NotificationKind.HOMEWORK_CHECKED}
+)
+
+
+def _mark_delivered_thread_read(notification):
+    """Ответ дошёл до чата — значит, ученик его уже видит.
+
+    Экрана ленты у ученика в боте нет: ответ репетитора приходит ему обычным
+    сообщением. Гасить плашку «есть непрочитанное» в кабинете после этого
+    было некому, и она висела там вечно (§7 и §10 ТЗ). Здесь тот же вызов,
+    что делает кабинет, когда ученик открывает ленту.
+
+    Репетитора это правило не касается нарочно: его «Непрочитанные» — очередь
+    работы, и снимается она ответом, а не доставкой уведомления.
+    """
+    if notification.kind not in THREAD_KINDS:
+        return
+    if notification.user.role == Role.TUTOR:
+        return
+    mark_thread_read(notification.user, notification.user)
+
+
 def _deliver_one(pk, send):
     """Одно уведомление: взять из очереди, отправить, записать исход.
 
@@ -2234,7 +2267,10 @@ def _deliver_one(pk, send):
         notification.text,
         _buttons_for(notification),
     )
-    return _record_result(notification, error)
+    result = _record_result(notification, error)
+    if result == "sent":
+        _mark_delivered_thread_read(notification)
+    return result
 
 
 @transaction.atomic

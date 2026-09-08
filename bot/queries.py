@@ -22,7 +22,6 @@ from core import services
 # Сколько ближайших уроков показываем в чате. Дальше — в кабинете.
 SCHEDULE_LIMIT = 10
 
-get_user = sync_to_async(services.user_by_telegram_id)
 link_telegram = sync_to_async(services.link_telegram)
 
 
@@ -83,12 +82,27 @@ def post_to_thread(student, text="", files=(), homework_id=None):
 
 
 @sync_to_async
-def reply_to_student(tutor, student_id, text="", files=()):
-    """Ответ репетитора в ленту ученика. Возвращает ученика или None."""
+def reply_to_student(tutor, student_id, text="", files=(), homework_id=None):
+    """Ответ репетитора в ленту ученика. Возвращает ученика или None.
+
+    Домашку ищем среди домашек этого ученика: её номер приехал из текста
+    сообщения, а текст можно и подделать (§13 ТЗ). Пометки не было — обычный
+    ответ в ленте, ровно как без выбора домашки в админке.
+
+    Ответил — значит, прочитал: счётчик непрочитанного гасим здесь же, тем же
+    вызовом, что делает страница ленты в админке. Иначе лента остаётся в
+    «Непрочитанных» навсегда, ответить на неё второй раз уже нечем.
+    """
     student = services.get_student(student_id)
     if student is None:
         return None
-    services.post_message(student=student, author=tutor, text=text, files=files)
+    homework = (
+        services.homework_for_student(student, homework_id) if homework_id else None
+    )
+    services.post_message(
+        student=student, author=tutor, text=text, files=files, homework=homework
+    )
+    services.mark_thread_read(student, tutor)
     return student
 
 
@@ -215,12 +229,15 @@ def request_move(student, lesson_id, slot_value, comment=""):
 
 
 @sync_to_async
-def cancel_lesson(student, lesson_id):
-    """Отмена урока учеником. Возвращает подпись отменённого урока."""
+def cancel_lesson(student, lesson_id, comment=""):
+    """Отмена урока учеником. Возвращает подпись отменённого урока.
+
+    Причина уходит репетитору вместе с отменой — та же, что просит кабинет.
+    """
     lesson = services.get_lesson(student, lesson_id)
     if lesson is None:
         return None
-    services.cancel_by_student(lesson)
+    services.cancel_by_student(lesson, comment=comment)
     return texts.lesson_label(lesson)
 
 

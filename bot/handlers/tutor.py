@@ -18,10 +18,13 @@ async def reply(message, user, album, bot):
     """Реплай на сообщение о письме ученика — это ответ в его ленту.
 
     Кому отвечаем, понятно по пометке «#42» в том сообщении: бот сам её туда
-    и поставил. Ленту ищем по этому id, а сам ответ кладёт services — та же
-    функция, что и в админке.
+    и поставил. Рядом бывает вторая пометка, «#дз17», — тогда ответ идёт в эту
+    домашку и ученик получит «домашка проверена», а не «ответ в ленте» (§10 ТЗ).
+    Ленту ищем по id, а сам ответ кладёт services — та же функция, что и
+    в админке.
     """
     student_id = texts.student_id_from(message.reply_to_message)
+    homework_id = texts.homework_id_from(message.reply_to_message)
     if student_id is None:
         await message.answer(
             gettext(
@@ -45,7 +48,11 @@ async def reply(message, user, album, bot):
 
     try:
         student = await queries.reply_to_student(
-            user, student_id, text=text, files=downloaded.files
+            user,
+            student_id,
+            text=text,
+            files=downloaded.files,
+            homework_id=homework_id,
         )
     except ValidationError as error:
         await message.answer("\n".join(str(item) for item in error.messages))

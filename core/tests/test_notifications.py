@@ -313,6 +313,63 @@ class DeliveryWindowTests(TransactionTestCase):
         )
 
 
+class ThreadReadOnDeliveryTests(TestCase):
+    """Ответ дошёл до чата — плашка непрочитанного в кабинете гаснет.
+
+    Экрана ленты у ученика в боте нет: ответ репетитора приходит ему обычным
+    сообщением, целиком. Гасить счётчик после этого было некому, и плашка
+    «есть непрочитанное» висела в кабинете вечно (§7 и §10 ТЗ).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(telegram_id=TUTOR_CHAT)
+        self.student = make_student(telegram_id=STUDENT_CHAT, timezone=BUENOS_AIRES)
+        self.telegram = FakeTelegram()
+
+    def test_delivered_reply_clears_the_student_counter(self):
+        services.post_message(
+            student=self.student, author=self.tutor, text="Смотри пример"
+        )
+        self.assertEqual(services.unread_for_student(self.student), 1)
+
+        services.deliver_pending(self.telegram)
+
+        self.assertEqual(services.unread_for_student(self.student), 0)
+
+    def test_delivered_homework_check_clears_it_too(self):
+        homework = make_homework(self.student)
+        services.post_message(
+            student=self.student,
+            author=self.tutor,
+            text="Всё верно",
+            homework=homework,
+        )
+
+        services.deliver_pending(self.telegram)
+
+        self.assertEqual(services.unread_for_student(self.student), 0)
+
+    def test_undelivered_reply_keeps_the_banner(self):
+        """Без Telegram плашка и есть само уведомление — гасить её рано."""
+        offline = make_student(email="offline@test.local", full_name="Пётр Без Чата")
+        services.post_message(student=offline, author=self.tutor, text="Ответ Петру")
+
+        services.deliver_pending(self.telegram)
+
+        self.assertEqual(services.unread_for_student(offline), 1)
+
+    def test_the_tutor_queue_is_not_cleared_by_delivery(self):
+        """«Непрочитанные» репетитора — очередь работы, снимается ответом."""
+        services.post_message(
+            student=self.student, author=self.student, text="Не понимаю задачу 9"
+        )
+
+        services.deliver_pending(self.telegram)
+
+        self.assertEqual(services.get_thread(self.student).unread_for_tutor, 1)
+
+
 class EventTests(TestCase):
     """События из таблицы §10 кладут записи в очередь."""
 
@@ -354,6 +411,36 @@ class EventTests(TestCase):
         self.assertEqual(notification.user, self.student)
         self.assertEqual(notification.kind, NotificationKind.THREAD_REPLY)
         self.assertIn("Смотри пример", notification.text)
+
+    def test_submission_carries_the_homework_mark_to_the_tutor(self):
+        """По этой пометке ответ реплаем в боте попадёт в ту же домашку."""
+        homework = make_homework(self.student)
+        services.post_message(
+            student=self.student,
+            author=self.student,
+            text="Вот моя работа",
+            homework=homework,
+            is_submission=True,
+        )
+
+        notification = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE)
+        self.assertIn(f"#дз{homework.pk}", notification.text)
+        # Пометка ученика от пометки домашки не страдает: разбираются они
+        # разными регулярками и находят каждая своё.
+        self.assertEqual(
+            notifications.student_id_in(notification.text), self.student.pk
+        )
+        self.assertEqual(
+            notifications.homework_id_in(notification.text), homework.pk
+        )
+
+    def test_a_plain_question_has_no_homework_mark(self):
+        services.post_message(
+            student=self.student, author=self.student, text="А когда контрольная?"
+        )
+
+        notification = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE)
+        self.assertIsNone(notifications.homework_id_in(notification.text))
 
     def test_reply_to_a_homework_is_a_check(self):
         homework = make_homework(self.student)

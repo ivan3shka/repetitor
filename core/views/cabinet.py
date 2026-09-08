@@ -6,7 +6,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
@@ -87,7 +87,6 @@ class LessonView(LoginRequiredMixin, OwnObjectMixin, DetailView):
         context["can_change"] = services.can_change_lesson(self.object)
         context["can_undo"] = services.can_undo_cancel(self.object)
         context["request_pending"] = services.pending_request(self.object)
-        context["cancel_form"] = CancelForm()
         return context
 
 
@@ -152,26 +151,44 @@ def _slots_by_day(slots):
 
 @login_required
 def lesson_cancel(request, pk):
-    """Отмена урока учеником. Применяется сразу (§5 ТЗ).
+    """Отмена урока учеником: сначала переспрашиваем, потом отменяем (§5 ТЗ).
 
-    Только POST: отмена меняет расписание, по ссылке такое делать нельзя.
+    Отмена применяется сразу и сразу видна репетитору, поэтому шага
+    подтверждения ей полагается столько же, сколько в боте и сколько у
+    массовой отмены в админке: раньше кабинет отменял урок первым же POST'ом,
+    и одно и то же действие вело себя по-разному в двух местах.
+
+    GET показывает вопрос и ничего не меняет. Отменяет только POST с явным
+    «confirm» — тот, что уходит с этой страницы: случайно отправленная форма
+    расписание не трогает.
     """
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
-
     lesson = own_object_or_404(request.user, Lesson.objects.all(), pk=pk)
-    form = CancelForm(request.POST)
-    comment = form.cleaned_data["comment"] if form.is_valid() else ""
-    try:
-        services.cancel_by_student(lesson, comment=comment)
-    except ValidationError as error:
-        messages.error(request, " ".join(error.messages))
-    else:
-        messages.success(
-            request,
-            _("Урок отменён. Пока до него больше суток, отмену можно вернуть."),
-        )
-    return redirect("lesson", pk=lesson.pk)
+    form = CancelForm(request.POST or None)
+
+    if request.method == "POST" and "confirm" in request.POST:
+        comment = form.cleaned_data["comment"] if form.is_valid() else ""
+        try:
+            services.cancel_by_student(lesson, comment=comment)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(
+                request,
+                _("Урок отменён. Пока до него больше суток, отмену можно вернуть."),
+            )
+        return redirect("lesson", pk=lesson.pk)
+
+    return render(
+        request,
+        "cabinet/lesson_cancel.html",
+        {
+            # Правило «не позже чем за сутки» ещё раз проверит services —
+            # прятать кнопку защитой не считается (§5 и §13 ТЗ).
+            "lesson": lesson,
+            "form": form,
+            "can_change": services.can_change_lesson(lesson),
+        },
+    )
 
 
 @login_required

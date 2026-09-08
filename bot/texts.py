@@ -15,7 +15,16 @@ from django.utils.translation import gettext, ngettext
 from core import files, services
 from core.choices import RequestStatus
 from core.locale import DAY, day, when
-from core.notifications import student_id_in, student_mark
+from core.notifications import (
+    homework_id_in,
+    homework_line,
+    student_id_in,
+    student_mark,
+)
+
+
+def _marked_text(message):
+    return (message.text or message.caption or "") if message is not None else ""
 
 
 def student_id_from(message):
@@ -24,9 +33,18 @@ def student_id_from(message):
     Пометку «#42» ставит уведомление из очереди (core/notifications.py),
     читаем её здесь: репетитор отвечает на то сообщение реплаем.
     """
-    if message is None:
-        return None
-    return student_id_in(message.text or message.caption or "")
+    return student_id_in(_marked_text(message))
+
+
+def homework_id_from(message):
+    """К какой домашке относится этот реплай. None — пометки нет.
+
+    Пометку «#дз17» ставит то же уведомление, если ученик прислал работу
+    по домашке. Ответ на него — это «домашка проверена», а не просто ответ
+    в ленте: в §10 ТЗ это два разных события, и зависеть они должны от того,
+    на что отвечают, а не от того, откуда репетитор отвечает.
+    """
+    return homework_id_in(_marked_text(message))
 
 
 def schedule(lessons):
@@ -101,6 +119,11 @@ PREVIEW = 200
 def unread_card(item):
     """Одна лента, ждущая ответа. С пометкой «#42» — на неё и отвечают реплаем."""
     lines = [f"{item.student.full_name} · {student_mark(item.student)}"]
+    # Пометка домашки — та же, что в уведомлении: ответить реплаем можно
+    # и сюда, и туда, и событие ученику должно получиться одно и то же.
+    homework_note = homework_line(item.last.homework if item.last else None)
+    if homework_note:
+        lines.append(homework_note)
     lines.append(
         ngettext("%(count)d новое сообщение", "%(count)d новых сообщений", item.count)
         % {"count": item.count}
@@ -256,6 +279,14 @@ def resolved(reschedule):
     if reschedule.status == RequestStatus.APPROVED:
         return gettext("Перенос подтверждён. Ученику сообщил.")
     return gettext("Запрос отклонён. Ученику сообщил.")
+
+
+def ask_cancel_reason():
+    """Причину отмены спрашиваем ровно так же, как комментарий к переносу."""
+    return gettext(
+        "Что случилось? Напишите пару слов — репетитор их увидит. "
+        "Или нажмите «Без причины»."
+    )
 
 
 def ask_reject_comment():

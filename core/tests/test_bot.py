@@ -18,7 +18,7 @@ from django.utils.formats import date_format
 from bot import albums, menu
 from bot.context import UserMiddleware
 from core import services
-from core.choices import AuthorRole, Language, NotificationKind
+from core.choices import ActionKind, AuthorRole, Language, NotificationKind
 from core.models import (
     Attachment,
     Message,
@@ -507,6 +507,120 @@ class TutorReplyTests(BotTestCase):
             ).exists()
         )
 
+    def test_reply_marks_the_thread_read_for_the_tutor(self):
+        """Ответил — значит, прочитал.
+
+        Гасить счётчик из бота было некому, и ответ репетитора не убирал ленту
+        из «Непрочитанных»: она висела там навсегда. В админке страница ленты
+        гасит его сама, и разъезжаться этому нельзя.
+        """
+        self.send_to_feed(text="Не понимаю задачу 9")
+        thread = services.get_thread(self.student)
+        self.assertEqual(thread.unread_for_tutor, 1)
+
+        self.feed(
+            message_update(
+                text="Посмотри пример на странице 40",
+                telegram_id=TUTOR_CHAT,
+                chat_id=TUTOR_CHAT,
+                reply_to_message=make_message(
+                    text=f"Сообщение в ленте · Аня · #{self.student.pk}",
+                    chat_id=TUTOR_CHAT,
+                ),
+            )
+        )
+
+        thread.refresh_from_db()
+        self.assertEqual(thread.unread_for_tutor, 0)
+        self.assertEqual(
+            services.unread_threads(), [], "лента ушла из «Непрочитанных»"
+        )
+
+    def test_reply_to_a_homework_notice_is_a_check(self):
+        """Ответ по домашке — «домашка проверена», откуда бы он ни пришёл.
+
+        Из админки это событие получалось, из бота — нет: там ответ всегда
+        уходил как обычный ответ в ленте. В §10 ТЗ это два разных события,
+        и зависеть они должны от того, на что отвечают.
+        """
+        homework = make_homework(self.student)
+        services.post_message(
+            student=self.student,
+            author=self.student,
+            text="Вот моя работа",
+            homework=homework,
+            is_submission=True,
+        )
+        notice = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE).text
+        self.assertIn(f"#дз{homework.pk}", notice, "пометка домашки в уведомлении")
+
+        self.feed(
+            message_update(
+                text="Всё верно",
+                telegram_id=TUTOR_CHAT,
+                chat_id=TUTOR_CHAT,
+                reply_to_message=make_message(text=notice, chat_id=TUTOR_CHAT),
+            )
+        )
+
+        reply = Message.objects.get(author=self.tutor)
+        self.assertEqual(reply.homework, homework)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.student, kind=NotificationKind.HOMEWORK_CHECKED
+            ).exists()
+        )
+
+    def test_reply_without_a_homework_mark_stays_a_thread_reply(self):
+        """Вопрос без домашки так вопросом и остаётся."""
+        self.send_to_feed(text="А когда контрольная?")
+        notice = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE).text
+
+        self.feed(
+            message_update(
+                text="В пятницу",
+                telegram_id=TUTOR_CHAT,
+                chat_id=TUTOR_CHAT,
+                reply_to_message=make_message(text=notice, chat_id=TUTOR_CHAT),
+            )
+        )
+
+        reply = Message.objects.get(author=self.tutor)
+        self.assertIsNone(reply.homework)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.student, kind=NotificationKind.THREAD_REPLY
+            ).exists()
+        )
+
+    def test_a_foreign_homework_mark_is_ignored(self):
+        """Номер домашки приезжает текстом, а текст подделывается (§13 ТЗ).
+
+        Заодно проверяем, что две пометки в одном сообщении не путаются:
+        ответ всё равно уходит тому ученику, чей номер стоит первым.
+        """
+        other = make_student(email="boris@test.local")
+        foreign = make_homework(other)
+
+        self.feed(
+            message_update(
+                text="Всё верно",
+                telegram_id=TUTOR_CHAT,
+                chat_id=TUTOR_CHAT,
+                reply_to_message=make_message(
+                    text=(
+                        f"Сообщение в ленте · Аня · #{self.student.pk}\n"
+                        f"Домашка до 1 января · #дз{foreign.pk}"
+                    ),
+                    chat_id=TUTOR_CHAT,
+                ),
+            )
+        )
+
+        reply = Message.objects.get(author=self.tutor)
+        self.assertEqual(reply.thread.student, self.student)
+        self.assertIsNone(reply.homework, "чужая домашка не подцепится")
+
     def test_reply_without_a_mark_is_explained(self):
         self.feed(
             message_update(
@@ -585,6 +699,28 @@ class LostMessageTests(BotTestCase):
                 user=self.tutor, kind=NotificationKind.NEW_MESSAGE
             ).exists(),
             "репетитор узнает о вопросе",
+        )
+
+    def test_a_refused_send_is_explained_not_swallowed(self):
+        """Упёрлись в лимит — говорим об этом.
+
+        Раньше отказ services доходил до aiogram, тот писал его в лог, и на
+        этом всё: человек нажал «Да, отправить» и не получил ничего. Ровно то
+        молчание, ради которого этот роутер и написан.
+        """
+        limit, _window = services.ACTION_LIMITS[ActionKind.MESSAGE]
+        for number in range(limit):
+            services.post_message(
+                student=self.student, author=self.student, text=f"вопрос {number}"
+            )
+
+        self.feed(message_update(text="а когда каникулы"))
+        self.feed(callback_update("ask:send"))
+
+        self.assertIn("Слишком много сообщений", self.bot.last_text)
+        self.assertFalse(
+            Message.objects.filter(text="а когда каникулы").exists(),
+            "сообщение в ленту не ушло",
         )
 
     def test_schedule_button_shows_the_schedule(self):
