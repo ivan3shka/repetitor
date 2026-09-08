@@ -34,6 +34,7 @@ urlpatterns = [
     path("cabinet/homework/<int:pk>/", views.HomeworkView.as_view(), name="homework"),
     path("cabinet/feedback/", views.FeedbackView.as_view(), name="feedback"),
     path("cabinet/file/<int:pk>/", views.attachment_download, name="attachment"),
+    path("cabinet/review/", views.ReviewView.as_view(), name="review"),
     path("cabinet/profile/", views.ProfileView.as_view(), name="profile"),
     path("cabinet/timezone/", views.detect_timezone, name="detect_timezone"),
     path("cabinet/telegram/", views.telegram_connect, name="telegram_connect"),

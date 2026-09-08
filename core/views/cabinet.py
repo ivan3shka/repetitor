@@ -14,7 +14,13 @@ from django.views.generic import DetailView, FormView, TemplateView, UpdateView
 
 from core import services
 from core.access import OwnObjectMixin, own_object_or_404
-from core.forms import CancelForm, MessageForm, ProfileForm, RescheduleForm
+from core.forms import (
+    CancelForm,
+    MessageForm,
+    ProfileForm,
+    RescheduleForm,
+    ReviewForm,
+)
 from core.models import Attachment, Homework, Lesson
 from core.views.language import apply_language
 
@@ -281,6 +287,37 @@ class FeedbackView(LoginRequiredMixin, FormView):
             ),
         )
         messages.success(self.request, _("Отправлено."))
+        return super().form_valid(form)
+
+
+class ReviewView(LoginRequiredMixin, FormView):
+    """Отзыв. Доступен всегда, автоматически предлагается после 5 уроков (§7 ТЗ).
+
+    Отправленное редактировать и удалять нельзя, поэтому прошлые отзывы
+    показываются рядом с формой просто текстом.
+    """
+
+    form_class = ReviewForm
+    template_name = "cabinet/review.html"
+    success_url = reverse_lazy("review")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["reviews"] = services.student_reviews(self.request.user)
+        return context
+
+    def form_valid(self, form):
+        services.create_review(
+            student=self.request.user,
+            rating=form.cleaned_data["rating"],
+            text=form.cleaned_data["text"],
+            author_role=form.cleaned_data["author_role"],
+            is_anonymous=form.cleaned_data["is_anonymous"],
+        )
+        messages.success(
+            self.request,
+            _("Спасибо! На сайте отзыв появится после того, как репетитор его посмотрит."),
+        )
         return super().form_valid(form)
 
 

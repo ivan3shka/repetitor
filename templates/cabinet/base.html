@@ -23,6 +23,9 @@
       <a href="{% url 'feedback' %}" class="text-small {% if request.resolver_match.url_name == 'feedback' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Лента" %}
       </a>
+      <a href="{% url 'review' %}" class="text-small {% if request.resolver_match.url_name == 'review' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Отзыв" %}
+      </a>
       <a href="{% url 'profile' %}" class="text-small {% if request.resolver_match.url_name == 'profile' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Профиль" %}
       </a>

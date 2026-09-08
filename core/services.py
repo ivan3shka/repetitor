@@ -1274,6 +1274,11 @@ def create_review(student, rating, text, author_role=AuthorRole.STUDENT,
     return review
 
 
+def student_reviews(student):
+    """Отзывы этого ученика, свежие сверху. Правок и удаления нет (§7 ТЗ)."""
+    return Review.objects.filter(student=student)
+
+
 def notify_tutor_about_review(review):
     """Положить в очередь уведомление репетитору о новом отзыве (§10 ТЗ)."""
     tutor = get_tutor()
@@ -1796,7 +1801,7 @@ def notify_student_about_review_invite(student):
         NotificationKind.REVIEW_INVITE,
         f"review-invite:{student.pk}",
         notifications.review_invite(student),
-        link=_cabinet_link(student, "feedback"),
+        link=_cabinet_link(student, "review"),
     )
 
 

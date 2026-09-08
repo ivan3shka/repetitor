@@ -34,6 +34,7 @@ from core.models import (
     LoginAttempt,
     Notification,
     RescheduleRequest,
+    Review,
     SiteSettings,
     StudentProfile,
     Thread,
@@ -527,6 +528,65 @@ class RescheduleRequestAdmin(admin.ModelAdmin):
         self.message_user(request, _("Подтверждено: %(count)d") % {"count": approved})
 
     actions = ["approve"]
+
+
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    """Отзывы: публикация и подпись на сайте (§8 ТЗ).
+
+    Текст, оценку и автора репетитор не правит — это чужие слова. Меняются
+    только три вещи: публиковать ли, под какой подписью и прятать ли имя.
+    """
+
+    list_display = (
+        "created_at",
+        "student",
+        "rating",
+        "author_role",
+        "is_anonymous",
+        "is_published",
+        "display_signature",
+    )
+    list_display_links = ("created_at", "student")
+    list_filter = ("is_published", "rating", "author_role", "language")
+    list_editable = ("is_published", "display_signature")
+    search_fields = ("student__full_name", "student__email", "text")
+    date_hierarchy = "created_at"
+    actions = ["publish", "unpublish"]
+    readonly_fields = ("student", "rating", "text", "author_role", "language", "created_at")
+    fields = (
+        "student",
+        "created_at",
+        "rating",
+        "author_role",
+        "language",
+        "text",
+        "is_anonymous",
+        "display_signature",
+        "is_published",
+    )
+
+    def has_add_permission(self, request):
+        # Отзыв пишет ученик — из кабинета или из бота, но не репетитор за него.
+        return False
+
+    @admin.action(description=_("Опубликовать на сайте"))
+    def publish(self, request, queryset):
+        count = queryset.update(is_published=True)
+        self.message_user(
+            request,
+            _("Опубликовано отзывов: %(count)d.") % {"count": count},
+            messages.SUCCESS,
+        )
+
+    @admin.action(description=_("Снять с публикации"))
+    def unpublish(self, request, queryset):
+        count = queryset.update(is_published=False)
+        self.message_user(
+            request,
+            _("Снято с публикации: %(count)d.") % {"count": count},
+            messages.SUCCESS,
+        )
 
 
 @admin.register(Notification)

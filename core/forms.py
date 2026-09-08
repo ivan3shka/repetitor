@@ -13,6 +13,7 @@ from django.utils.translation import ngettext
 from core import files as files_module
 from core import services
 from core.ip import client_ip
+from core.choices import AuthorRole
 from core.models import Homework, Lead, User
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
@@ -319,6 +320,51 @@ class CancelForm(forms.Form):
             }
         ),
     )
+
+
+class ReviewForm(forms.Form):
+    """Отзыв из кабинета: звёзды, текст, кто пишет и скрывать ли имя (§7 ТЗ).
+
+    Не ModelForm: отзыв заводит services.create_review — он же ставит язык
+    и уведомляет репетитора. Форма только собирает и проверяет введённое.
+    """
+
+    RATINGS = [(number, "★" * number) for number in range(1, 6)]
+
+    rating = forms.TypedChoiceField(
+        label=_("Оценка"),
+        choices=RATINGS,
+        coerce=int,
+        widget=forms.RadioSelect(attrs={"class": "peer sr-only"}),
+        help_text=_("На сайте не показывается — её видит только репетитор."),
+    )
+    text = forms.CharField(
+        label=_("Отзыв"),
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 5,
+                "placeholder": _("Что изменилось, что понравилось, что нет"),
+            }
+        ),
+    )
+    author_role = forms.ChoiceField(
+        label=_("Кто пишет"),
+        choices=AuthorRole.choices,
+        initial=AuthorRole.STUDENT,
+        widget=forms.RadioSelect(attrs={"class": "peer sr-only"}),
+    )
+    is_anonymous = forms.BooleanField(
+        label=_("Отправить анонимно"),
+        required=False,
+        help_text=_("Имя не попадёт на сайт."),
+    )
+
+    def clean_text(self):
+        text = self.cleaned_data["text"].strip()
+        if not text:
+            raise forms.ValidationError(_("Напишите пару слов."))
+        return text
 
 
 class ResolveRescheduleForm(forms.Form):
