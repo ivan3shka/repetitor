@@ -14,6 +14,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from django.conf import settings
 
 from bot.context import UserMiddleware
+from bot.db import DatabaseMiddleware
 from bot.handlers import ROUTERS
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,9 @@ def build_dispatcher():
     лежит в базе.
     """
     dispatcher = Dispatcher(storage=MemoryStorage())
+    # Порядок важен. Сначала база: соединение должно быть живым до того, как
+    # кто-нибудь в неё пойдёт, а UserMiddleware идёт туда первой же строкой.
+    dispatcher.update.outer_middleware(DatabaseMiddleware())
     # Внешняя мидлварь: язык и пояс должны быть включены до того, как
     # хендлеры и фильтры начнут что-то показывать.
     dispatcher.update.outer_middleware(UserMiddleware())
