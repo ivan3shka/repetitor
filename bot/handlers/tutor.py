@@ -34,11 +34,13 @@ async def reply(message, user, album, bot):
     downloaded = await attachments.download(bot, album)
     text = attachments.texts_of(album)
     if not text and not downloaded.files:
-        await message.answer(
-            texts.files_too_big(downloaded.too_big)
-            if downloaded.too_big
-            else gettext("Пустой ответ отправлять не буду.")
-        )
+        if downloaded.failed:
+            answer = texts.files_failed(downloaded.failed)
+        elif downloaded.too_big:
+            answer = texts.files_too_big(downloaded.too_big)
+        else:
+            answer = gettext("Пустой ответ отправлять не буду.")
+        await message.answer(answer)
         return
 
     try:
@@ -58,6 +60,8 @@ async def reply(message, user, album, bot):
         lines.append(texts.files_added(len(downloaded.files)))
     if downloaded.too_big:
         lines.append(texts.files_too_big(downloaded.too_big))
+    if downloaded.failed:
+        lines.append(texts.files_failed(downloaded.failed))
     await message.answer("\n".join(lines))
 
 

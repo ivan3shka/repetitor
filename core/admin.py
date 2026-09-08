@@ -310,8 +310,20 @@ class HomeworkAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
         # Файлы кладём через сервис — он один на сайт, админку и бота.
         files = form.cleaned_data.get("files")
-        if files:
+        if not files:
+            return
+        try:
             services.save_attachments(obj, files, uploaded_by=request.user)
+        except ValidationError as error:
+            # Форма проверяет файлы по заголовку, а оборванный файл виден
+            # только при распаковке — уже здесь. Само задание при этом
+            # сохранено, поэтому говорим ровно о файлах, а не роняем страницу.
+            self.message_user(
+                request,
+                _("Задание сохранено, но файлы не приложились. %(why)s")
+                % {"why": " ".join(error.messages)},
+                level=messages.ERROR,
+            )
 
 
 @admin.register(Lesson)

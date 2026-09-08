@@ -421,6 +421,50 @@ class FeedbackTests(BotTestCase):
         self.assertIn("Такой команды нет", " ".join(self.bot.texts))
 
 
+class UnreadableFileTests(BotTestCase):
+    """Файл, который не прочитался, — это ответ в чат, а не молчание.
+
+    Оба случая раньше кончались одинаково: исключение доходило до aiogram,
+    тот писал его в лог, и на этом всё. Ученик был уверен, что работу сдал.
+    """
+
+    def test_download_failure_is_reported_to_the_student(self):
+        self.bot = FakeBot(broken={"photo-1"})
+        self.feed(message_update(photo=make_photo(), caption=""))
+
+        self.assertEqual(Message.objects.count(), 0)
+        self.assertIn("Не получилось прочитать", self.bot.last_text)
+        self.assertIn("ещё раз", self.bot.last_text)
+
+    def test_caption_survives_a_download_failure(self):
+        """Подпись не теряем, но про непрочитанный файл говорим."""
+        self.bot = FakeBot(broken={"photo-1"})
+        self.feed(message_update(photo=make_photo(), caption="Вот задача 4"))
+
+        message = Message.objects.get()
+        self.assertEqual(message.text, "Вот задача 4")
+        self.assertEqual(Attachment.objects.count(), 0)
+        self.assertIn("Не получилось прочитать", self.bot.last_text)
+
+    def test_truncated_photo_is_reported_to_the_student(self):
+        """Файл доехал, но распаковаться не смог — отказ приходит в чат."""
+        whole = make_image_bytes("JPEG", (2400, 1800))
+        self.bot = FakeBot(files={"photo-1": whole[: len(whole) // 2]})
+
+        self.feed(message_update(photo=make_photo(), caption="Работа"))
+
+        self.assertEqual(Message.objects.count(), 0)
+        self.assertIn("не удалось прочитать", self.bot.last_text)
+
+    def test_good_photo_still_goes_through(self):
+        """Правило не должно отказывать целым файлам."""
+        self.bot = FakeBot(files={"photo-1": make_image_bytes("JPEG", (2400, 1800))})
+        self.feed(message_update(photo=make_photo(), caption="Работа"))
+
+        self.assertEqual(Attachment.objects.count(), 1)
+        self.assertIn("Отправлено репетитору", self.bot.last_text)
+
+
 class TutorReplyTests(BotTestCase):
     """Репетитор отвечает ученику реплаем прямо в чате. §9 ТЗ."""
 

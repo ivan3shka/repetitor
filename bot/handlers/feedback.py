@@ -98,14 +98,18 @@ async def receive(message, user, state, album, bot):
     downloaded = await attachments.download(bot, album)
     text = attachments.texts_of(album)
     if not text and not downloaded.files:
-        await message.answer(
-            texts.files_too_big(downloaded.too_big)
-            if downloaded.too_big
-            else gettext(
+        # Отправлять нечего. Причину называем: «пришлите ещё раз» и «файл
+        # слишком тяжёлый» — это разные советы.
+        if downloaded.failed:
+            answer = texts.files_failed(downloaded.failed)
+        elif downloaded.too_big:
+            answer = texts.files_too_big(downloaded.too_big)
+        else:
+            answer = gettext(
                 "Принимаю текст, фотографии и файлы jpg, png, heic и pdf. "
                 "Видео и голосовые — увы, нет."
             )
-        )
+        await message.answer(answer)
         return
 
     data = await state.get_data()
@@ -131,4 +135,6 @@ async def receive(message, user, state, album, bot):
         lines.append(gettext("Видео и голосовые я принять не могу — их пропустил."))
     if downloaded.too_big:
         lines.append(texts.files_too_big(downloaded.too_big))
+    if downloaded.failed:
+        lines.append(texts.files_failed(downloaded.failed))
     await message.answer("\n".join(lines))

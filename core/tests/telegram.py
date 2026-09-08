@@ -12,8 +12,9 @@ from io import BytesIO
 from itertools import count
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramNetworkError
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.methods import SendMessage
+from aiogram.methods import GetFile, SendMessage
 from aiogram.types import (
     CallbackQuery,
     Chat,
@@ -53,11 +54,13 @@ def shared_dispatcher():
 class FakeBot(Bot):
     """Бот, который никуда не ходит: складывает вызовы в список."""
 
-    def __init__(self, files=None):
+    def __init__(self, files=None, broken=()):
         super().__init__(token=TEST_TOKEN)
         self.calls = []
         # file_id → содержимое файла, которое «отдаст» телеграм.
         self.files = files or {}
+        # file_id, на которых скачивание падает: моргнула сеть, файл протух.
+        self.broken = set(broken)
 
     async def __call__(self, method, request_timeout=None):
         self.calls.append(method)
@@ -67,6 +70,10 @@ class FakeBot(Bot):
 
     async def download(self, file, destination=None, **kwargs):
         file_id = getattr(file, "file_id", file)
+        if file_id in self.broken:
+            raise TelegramNetworkError(
+                method=GetFile(file_id=file_id), message="сеть отвалилась"
+            )
         return BytesIO(self.files[file_id])
 
     # --- что тест обычно спрашивает --------------------------------------

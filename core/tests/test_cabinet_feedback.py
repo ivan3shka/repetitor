@@ -16,6 +16,7 @@ from core.tests.factories import (
     make_homework,
     make_image_bytes,
     make_student,
+    make_truncated_upload,
     make_tutor,
     make_upload,
 )
@@ -67,6 +68,22 @@ class FeedbackViewTests(MediaTestCase):
         self.assertEqual(Message.objects.count(), 0)
         self.assertEqual(Attachment.objects.count(), 0)
         self.assertContains(response, "а можно не больше")
+
+    def test_truncated_photo_gives_a_form_error_not_a_500(self):
+        """Недокачанное фото — обычная ошибка над формой.
+
+        Обрыв виден только при распаковке, уже внутри services. Раньше
+        оттуда наружу уходил OSError и страница падала в 500.
+        """
+        response = self.client.post(
+            self.url,
+            {"text": "Работа", "files": [make_truncated_upload("работа.jpg")]},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "не удалось прочитать")
+        self.assertEqual(Message.objects.count(), 0, "полусохранённого сообщения быть не должно")
+        self.assertEqual(Attachment.objects.count(), 0)
 
     def test_heic_arrives_as_jpg(self):
         upload = SimpleUploadedFile(

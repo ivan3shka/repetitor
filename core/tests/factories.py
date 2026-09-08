@@ -138,6 +138,20 @@ def make_upload(name="photo.jpg", image_format="JPEG", size=(200, 150)):
     return SimpleUploadedFile(name, content, content_type="image/jpeg")
 
 
+def make_truncated_upload(name="photo.jpg", size=(2400, 1800)):
+    """Недокачанная фотография: заголовок целый, пиксели кончаются на середине.
+
+    Так приезжает снимок с телефона на плохой связи. Проверка по заголовку
+    такой файл пропускает — формат и размеры в нём на месте; ломается только
+    распаковка. Размер берём больше 2000px нарочно: файл поменьше мы отдаём
+    на диск как есть, не разворачивая, и обрыв в нём никак не проявляется.
+    """
+    content = make_image_bytes("JPEG", size)
+    return SimpleUploadedFile(
+        name, content[: len(content) // 2], content_type="image/jpeg"
+    )
+
+
 def make_pdf_upload(name="task.pdf"):
     return SimpleUploadedFile(name, b"%PDF-1.4 \n1 0 obj\n", content_type="application/pdf")
 

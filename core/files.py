@@ -269,18 +269,43 @@ def _renamed(original_name, extension):
     return f"{stem}{extension}"
 
 
+def unreadable(name):
+    """Ошибка про файл, который не дочитался. Текст один на все такие случаи."""
+    return ValidationError(
+        _(
+            "«%(name)s» не удалось прочитать — похоже, файл передался не "
+            "полностью. Пришлите его ещё раз."
+        )
+        % {"name": name},
+        code="file_unreadable",
+    )
+
+
 def prepare_upload(uploaded):
     """Проверить файл и вернуть то, что кладём на диск.
 
     HEIC превращается в jpg, большая картинка ужимается до 2000px по длинной
     стороне, pdf уходит как есть.
+
+    Целостность файла проверить заранее нельзя: validate_upload читает только
+    заголовок и по нему судит о формате и размерах — так и надо, разворачивать
+    в память что попало опасно. Но у оборванной закачки заголовок целый, а
+    пиксели кончаются на середине, и узнаётся это здесь, при распаковке.
+    Раньше отсюда наружу уходил OSError: в кабинете он превращался в 500, а
+    в боте его молча съедал aiogram — ученик отправлял работу и не получал
+    ни ответа, ни ошибки. Поэтому переводим его в обычный отказ формы.
     """
     extension = validate_upload(uploaded)
-    if extension == ".pdf":
-        uploaded.seek(0)
-        return PreparedFile(
-            content=ContentFile(uploaded.read(), name=_storage_name(extension)),
-            original_name=display_name(uploaded.name),
-            mime=ALLOWED_TYPES[extension],
-        )
-    return _prepare_image(uploaded, extension)
+    try:
+        if extension == ".pdf":
+            uploaded.seek(0)
+            return PreparedFile(
+                content=ContentFile(uploaded.read(), name=_storage_name(extension)),
+                original_name=display_name(uploaded.name),
+                mime=ALLOWED_TYPES[extension],
+            )
+        return _prepare_image(uploaded, extension)
+    except OSError as error:
+        # UnidentifiedImageError тоже сюда: он наследник OSError.
+        logger.info("Файл %r не прочитался: %s", uploaded.name, error)
+        raise unreadable(display_name(uploaded.name)) from error

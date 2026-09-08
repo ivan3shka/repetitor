@@ -8,6 +8,7 @@
 import logging
 from dataclasses import dataclass, field
 
+from aiogram.exceptions import TelegramAPIError
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from core import files as files_module
@@ -30,6 +31,9 @@ class Downloaded:
     has_unsupported: bool
     # Имена файлов, которые мы не стали скачивать: слишком тяжёлые.
     too_big: list = field(default_factory=list)
+    # Имена файлов, которые телеграм не отдал: моргнула сеть или файл у него
+    # уже протух. Промолчать нельзя — отправитель уверен, что работа ушла.
+    failed: list = field(default_factory=list)
 
 
 def _pick(message):
@@ -72,10 +76,16 @@ async def download(bot, messages):
     до скачивания: bot.download() читает файл в память целиком, а телеграм
     отдаёт документы весом до двух гигабайт. Что не влезло — не качаем,
     имена возвращаем хендлеру, он о них скажет.
+
+    Сбой скачивания не роняет всю пачку: остальные файлы доезжают, а имя
+    непрочитанного возвращается отдельным списком. Раньше исключение отсюда
+    доходило до aiogram, тот его записывал в лог, и на этом всё кончалось —
+    человек в чате не получал вообще ничего.
     """
     files = []
     has_unsupported = False
     too_big = []
+    failed = []
     left = MAX_ALBUM_SIZE
     for message in messages:
         picked = _pick(message)
@@ -88,8 +98,16 @@ async def download(bot, messages):
             too_big.append(name)
             continue
 
-        buffer = await bot.download(file_id)
-        content = buffer.read()
+        try:
+            buffer = await bot.download(file_id)
+            content = buffer.read()
+        except (TelegramAPIError, OSError) as error:
+            # TelegramAPIError — отказ телеграма, OSError — оборванная сеть
+            # и таймаут (asyncio.TimeoutError это тот же TimeoutError).
+            logger.warning("Не скачался файл %s (%s): %s", name, file_id, error)
+            failed.append(name)
+            continue
+
         # Размера в апдейте могло и не быть — тогда сверяем уже по факту.
         if len(content) > limit:
             too_big.append(name)
@@ -97,7 +115,12 @@ async def download(bot, messages):
 
         left -= len(content)
         files.append(SimpleUploadedFile(name, content))
-    return Downloaded(files=files, has_unsupported=has_unsupported, too_big=too_big)
+    return Downloaded(
+        files=files,
+        has_unsupported=has_unsupported,
+        too_big=too_big,
+        failed=failed,
+    )
 
 
 def texts_of(messages):

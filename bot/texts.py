@@ -80,6 +80,13 @@ def files_too_big(names):
     }
 
 
+def files_failed(names):
+    """Что телеграм не отдал. Ошибка не наша, но молчать о ней нельзя."""
+    return gettext(
+        "Не получилось прочитать: %(names)s. Пришлите эти файлы ещё раз."
+    ) % {"names": ", ".join(names)}
+
+
 def homework_label(item):
     """Как домашка называется в кнопке выбора."""
     return gettext("Домашка до %(due)s") % {"due": day(item.due_at_utc)}

@@ -13,6 +13,7 @@ from core.tests.factories import (
     make_image_bytes,
     make_pdf_upload,
     make_png_declaring_size,
+    make_truncated_upload,
     make_upload,
 )
 
@@ -190,3 +191,30 @@ class DisplayNameTests(TestCase):
             "solution\n.jpg", make_image_bytes(), "image/jpeg"
         )
         self.assertEqual(files.prepare_upload(upload).original_name, "solution.jpg")
+
+
+class TruncatedFileTests(TestCase):
+    """Оборванная закачка — понятный отказ, а не OSError наружу.
+
+    Заголовок у такого файла целый, поэтому validate_upload его пропускает
+    и обязан пропускать: разворачивать в память что попало нельзя. Обрыв
+    вылезает при распаковке, и вот там его и надо перевести в отказ формы —
+    иначе в кабинете 500, а в боте молчание.
+    """
+
+    def test_truncated_photo_is_rejected_with_a_clear_error(self):
+        upload = make_truncated_upload("работа.jpg")
+
+        # По заголовку файл выглядит нормальным — так и должно быть.
+        self.assertEqual(files.validate_upload(upload), ".jpg")
+
+        with self.assertRaises(ValidationError) as caught:
+            files.prepare_upload(upload)
+        self.assertEqual(caught.exception.code, "file_unreadable")
+        self.assertIn("работа.jpg", caught.exception.messages[0])
+        self.assertIn("ещё раз", caught.exception.messages[0])
+
+    def test_whole_photo_still_goes_through(self):
+        """Проверка не должна отказывать целым файлам."""
+        prepared = files.prepare_upload(make_upload("целая.jpg", size=(2400, 1800)))
+        self.assertEqual(max(open_prepared(prepared).size), files.MAX_IMAGE_SIDE)
