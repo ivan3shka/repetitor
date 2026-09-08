@@ -195,6 +195,44 @@ class ResolveTests(RescheduleTestCase):
         self.assertEqual(notification.user, self.student)
         self.assertIn("Ок", notification.text)
 
+    def test_approval_of_a_past_slot_is_refused(self):
+        """Запрос мог пролежать неделю: подтверждать его в прошлое нельзя.
+
+        Раньше такое подтверждение спокойно создавало урок задним числом.
+        """
+        later = self.slot + timedelta(hours=1)
+
+        with self.assertRaises(services.RescheduleError):
+            services.resolve_reschedule(self.request, approved=True, now=later)
+
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.status, LessonStatus.PLANNED)
+        self.assertEqual(Lesson.objects.count(), 1, "урок задним числом не создан")
+
+    def test_rejection_of_a_past_slot_still_works(self):
+        """Отклонить залежавшийся запрос надо уметь — иначе очередь не разобрать."""
+        later = self.slot + timedelta(hours=1)
+
+        services.resolve_reschedule(
+            self.request, approved=False, tutor_comment="Поздно", now=later
+        )
+
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, RequestStatus.REJECTED)
+
+    def test_approval_is_refused_when_the_lesson_is_already_gone(self):
+        """Урок отменили, пока запрос лежал: переносить больше нечего."""
+        services.cancel_lesson(self.lesson, by=Role.TUTOR, reason="Заболел")
+
+        with self.assertRaises(services.RescheduleError):
+            services.resolve_reschedule(self.request, approved=True)
+
+        self.assertEqual(
+            Lesson.objects.filter(status=LessonStatus.PLANNED).count(),
+            0,
+            "на месте отменённого урока появился новый",
+        )
+
     def test_rejection_changes_nothing_but_reaches_the_student(self):
         services.resolve_reschedule(
             self.request, approved=False, tutor_comment="В это время не могу"
@@ -527,6 +565,48 @@ class HoldExpiryTests(RescheduleTestCase):
 
         with self.assertRaises(services.SlotTaken):
             services.request_move(self.lesson, self.slot)
+
+    def test_expired_hold_stops_blocking_its_own_student(self):
+        """Пропущенный репетитором запрос не должен запирать ученика.
+
+        Слот через 48 часов возвращается всем остальным — значит, и автору
+        запроса тоже. Иначе он не может ни перенести урок ещё раз, ни
+        отменить его через перенос, и так до самого начала занятия.
+        """
+        stale = services.request_move(self.lesson, self.slot)
+        stale.hold_until = timezone.now() - timedelta(minutes=1)
+        stale.save(update_fields=["hold_until"])
+
+        self.assertIsNone(
+            services.pending_request(self.lesson),
+            "истёкшее удержание всё ещё считается живым запросом",
+        )
+
+        another_slot = in_days(9, 10)
+        window_for(another_slot)
+        fresh = services.request_move(self.lesson, another_slot)
+
+        self.assertEqual(fresh.requested_starts_at_utc, another_slot)
+        self.assertEqual(
+            RescheduleRequest.objects.filter(lesson=self.lesson).count(), 2
+        )
+
+    def test_live_hold_still_blocks_its_own_student(self):
+        """Пока удержание живо, второй запрос по тому же уроку не заводится."""
+        services.request_move(self.lesson, self.slot)
+
+        another_slot = in_days(9, 10)
+        window_for(another_slot)
+        with self.assertRaises(services.RescheduleError):
+            services.request_move(self.lesson, another_slot)
+
+    def test_tutor_still_sees_the_expired_request_in_the_queue(self):
+        """Ученика отпустили, но из очереди репетитора запрос не пропал."""
+        stale = services.request_move(self.lesson, self.slot)
+        stale.hold_until = timezone.now() - timedelta(minutes=1)
+        stale.save(update_fields=["hold_until"])
+
+        self.assertIn(stale, list(services.pending_requests()))
 
 
 class RescheduleRequestModelTests(RescheduleTestCase):

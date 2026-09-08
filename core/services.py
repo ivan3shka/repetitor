@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo, available_timezones
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.crypto import get_random_string
@@ -1539,9 +1540,24 @@ def can_change_lesson(lesson, now=None):
     )
 
 
-def pending_request(lesson):
-    """Запрос по этому уроку, который ещё ждёт решения. None — такого нет."""
-    return lesson.reschedule_requests.filter(status=RequestStatus.PENDING).first()
+def pending_request(lesson, now=None):
+    """Запрос по этому уроку, который ждёт решения и ещё держит слот.
+
+    Истёкшее удержание не считается. Через 48 часов слот и так возвращается
+    всем остальным (§5 ТЗ) — держать после этого одного лишь автора запроса
+    не за что. Иначе один пропущенный репетитором запрос запирал ученику урок
+    до самого начала: перенести нельзя («уже есть запрос»), отменить через
+    перенос тоже, и сделать он ничего не может.
+
+    Репетитор такой запрос по-прежнему видит в своей очереди и может решить —
+    занятость слота всё равно проверяется заново в момент решения.
+    """
+    now = now or timezone.now()
+    return (
+        lesson.reschedule_requests.filter(status=RequestStatus.PENDING)
+        .filter(Q(hold_until__isnull=True) | Q(hold_until__gt=now))
+        .first()
+    )
 
 
 def reschedule_options(lesson, now=None):
@@ -1561,7 +1577,7 @@ def reschedule_options(lesson, now=None):
         mode=lesson.mode,
         now=now,
         exclude_lesson=lesson,
-        exclude_request=pending_request(lesson),
+        exclude_request=pending_request(lesson, now),
     )
 
 
@@ -1581,7 +1597,7 @@ def request_move(lesson, starts_at_utc, comment="", now=None):
         raise RescheduleError(
             _("Перенести урок можно не позже чем за сутки до начала.")
         )
-    if pending_request(lesson) is not None:
+    if pending_request(lesson, now) is not None:
         raise RescheduleError(_("По этому уроку уже есть запрос — ждём решения."))
     if starts_at_utc - now <= MIN_LEAD_TIME:
         raise RescheduleError(_("Записаться можно не раньше чем через сутки."))
@@ -1743,6 +1759,24 @@ def resolve_reschedule(request, approved, tutor_comment="", now=None):
         raise RescheduleError(_("Этот запрос уже решён."))
 
     lesson = request.lesson
+    # Отклонить можно что угодно — это и есть способ разобрать залежавшуюся
+    # очередь. А вот подтверждать нечего, если урока в расписании больше нет
+    # или просят на время, которое уже прошло. Запрос мог пролежать без
+    # решения не один день: за это время урок успевают отменить, перенести
+    # другим запросом или просто провести.
+    if approved:
+        if lesson.status != LessonStatus.PLANNED:
+            raise RescheduleError(
+                _("Урока уже нет в расписании: его отменили или перенесли.")
+            )
+        if (
+            request.kind == RequestKind.MOVE
+            and request.requested_starts_at_utc <= now
+        ):
+            raise RescheduleError(
+                _("Это время уже прошло — перенести на него нельзя.")
+            )
+
     if approved and request.kind == RequestKind.MOVE:
         if not slot_is_free(
             request.requested_starts_at_utc,
