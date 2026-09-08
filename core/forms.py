@@ -17,10 +17,14 @@ from core.choices import AuthorRole
 from core.models import Homework, Lead, User
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
+# Утолщение рисуем внутренней тенью, а не увеличением border с 1px до 2px:
+# тень не влияет на размеры элемента, поэтому фокус не двигает вёрстку. С
+# border-2 селект при клике подрастал на 2px и перекладывал страницу под собой,
+# из-за чего Chrome закрывал уже открывшийся нативный список.
 INPUT_CLASSES = (
     "w-full rounded-ctl border border-grid bg-surface px-3 py-2 text-base "
     "text-ink placeholder:text-ink-soft focus:border-ink focus:outline-none "
-    "focus:ring-0 focus:border-2"
+    "focus:shadow-[inset_0_0_0_2px_theme(colors.ink)]"
 )
 
 
