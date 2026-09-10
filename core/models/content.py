@@ -3,8 +3,11 @@
 Переводы — явными полями _ru / _es, отдельную библиотеку не подключаем.
 """
 
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+from core.choices import Role
 
 
 class SortableItem(models.Model):
@@ -67,6 +70,20 @@ class SiteSettings(models.Model):
         _("Идёт набор"),
         default=True,
         help_text=_("Снять галочку — формы заявки на сайте спрячутся"),
+    )
+
+    tutor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        limit_choices_to={"role": Role.TUTOR},
+        related_name="+",
+        verbose_name=_("Репетитор"),
+        help_text=_(
+            "Чей это сайт: кому уходят уведомления и в чьём поясе заданы "
+            "окна доступности. Пусто — берётся единственный репетитор в базе."
+        ),
     )
 
     class Meta:

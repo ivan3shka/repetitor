@@ -4,6 +4,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.db.utils import IntegrityError
 from django.utils import timezone
 
+from core import services
 from core.choices import Role
 from core.models import StudentProfile, TelegramLinkCode
 from core.tests.base import TestCase
@@ -52,6 +53,63 @@ class StudentProfileTests(TestCase):
         student = make_student()
         student.delete()
         self.assertEqual(StudentProfile.objects.count(), 0)
+
+
+class StudentProfileAutoCreationTests(TestCase):
+    """Профиль заводится сам, а не зависит от того, заметили ли инлайн.
+
+    До этого профиль создавался только руками в админке, а на форме создания
+    ученика инлайна нет вовсе — у живых учеников профиля не оказалось, и
+    ссылка на созвон с форматом занятий брать было неоткуда.
+    """
+
+    def test_profile_appears_on_plain_create_user(self):
+        # Через create_user, мимо всякой админки и фабрики с профилем.
+        student = User.objects.create_user(
+            email="fresh@test.local",
+            password=PASSWORD,
+            full_name="Настя",
+            role=Role.STUDENT,
+        )
+        self.assertTrue(StudentProfile.objects.filter(user=student).exists())
+
+    def test_tutor_does_not_get_a_student_profile(self):
+        make_tutor()
+        self.assertEqual(StudentProfile.objects.count(), 0)
+
+    def test_saving_again_does_not_duplicate_or_reset_the_profile(self):
+        student = make_student()
+        student.student_profile.meet_link = "https://meet.test/anna"
+        student.student_profile.save()
+
+        student.full_name = "Анна Соколова-Иванова"
+        student.save()
+
+        self.assertEqual(StudentProfile.objects.filter(user=student).count(), 1)
+        student.student_profile.refresh_from_db()
+        self.assertEqual(student.student_profile.meet_link, "https://meet.test/anna")
+
+    def test_profile_appears_when_a_user_becomes_a_student(self):
+        user = make_tutor(email="was-tutor@test.local")
+        self.assertEqual(StudentProfile.objects.count(), 0)
+
+        user.role = Role.STUDENT
+        user.save()
+
+        self.assertTrue(StudentProfile.objects.filter(user=user).exists())
+
+    def test_student_without_profile_is_still_usable(self):
+        """Ученик из старой базы, заведённый до появления сигнала.
+
+        Такие записи на сервере есть, и падать на них нельзя: профиль
+        подтянется при первом же сохранении.
+        """
+        student = make_student(with_profile=False)
+        self.assertFalse(StudentProfile.objects.filter(user=student).exists())
+
+        # Ничего не роняет и чинится обычным сохранением.
+        services.ensure_student_profile(student)
+        self.assertTrue(StudentProfile.objects.filter(user=student).exists())
 
 
 class TelegramLinkCodeTests(TestCase):

@@ -35,6 +35,7 @@ from core.models import (
     Homework,
     Lead,
     Lesson,
+    LessonSeries,
     LoginAttempt,
     Notification,
     RescheduleRequest,
@@ -55,7 +56,10 @@ class SiteSettingsAdmin(admin.ModelAdmin):
     """Настройки в единственном экземпляре: добавлять и удалять нечего."""
 
     fieldsets = (
-        (_("Общее"), {"fields": ("owner_name", "is_accepting_students")}),
+        (
+            _("Общее"),
+            {"fields": ("owner_name", "tutor", "is_accepting_students")},
+        ),
         (
             _("Обложка"),
             {
@@ -218,9 +222,10 @@ class UserAdmin(DjangoUserAdmin):
     )
 
     def get_inline_instances(self, request, obj=None):
-        # На форме создания профиля ещё нет — сначала заводим сам аккаунт,
-        # а класс, цель и ссылку на созвон заполняем на следующем шаге.
-        if obj is None:
+        # На форме создания профиля ещё нет — сначала заводим сам аккаунт.
+        # Дальше профиль появится сам (services.ensure_student_profile), и на
+        # странице правки инлайн будет уже с полями, а не пустой.
+        if obj is None or obj.role != Role.STUDENT:
             return []
         return super().get_inline_instances(request, obj)
 
@@ -328,6 +333,81 @@ class HomeworkAdmin(admin.ModelAdmin):
                 % {"why": " ".join(error.messages)},
                 level=messages.ERROR,
             )
+
+
+@admin.register(LessonSeries)
+class LessonSeriesAdmin(admin.ModelAdmin):
+    """Регулярная договорённость: «каждый вторник в 17:00». §5 ТЗ.
+
+    Уроки руками не заводятся — их строит по сериям extend_schedule. Пока у
+    ученика нет ни одной серии, расписание у него пустое, и ночная задача
+    ему ничего не создаст: строить не из чего.
+    """
+
+    list_display = (
+        "student",
+        "weekday",
+        "time_local",
+        "duration_minutes",
+        "mode",
+        "active_from",
+        "active_until",
+        "is_active",
+        "lessons_count",
+    )
+    list_filter = ("is_active", "weekday", "mode", "student")
+    search_fields = ("student__full_name", "student__email")
+    autocomplete_fields = ["student"]
+    ordering = ("student", "weekday", "time_local")
+
+    fieldsets = (
+        (None, {"fields": ("student",)}),
+        (
+            _("Когда"),
+            {
+                "fields": ("weekday", "time_local", "duration_minutes"),
+                "description": _(
+                    "Время местное для ученика, не ваше и не UTC: в базу оно "
+                    "уйдёт пересчитанным по его часовому поясу."
+                ),
+            },
+        ),
+        (_("Где и как"), {"fields": ("mode",)}),
+        (
+            _("Срок действия"),
+            {
+                "fields": ("active_from", "active_until", "is_active"),
+                "description": _(
+                    "«Действует по» пусто — договорённость бессрочная. Снять "
+                    "«Активна» — будущие уроки серии исчезнут, прошедшие "
+                    "останутся."
+                ),
+            },
+        ),
+    )
+
+    @admin.display(description=_("Уроков"))
+    def lessons_count(self, obj):
+        return obj.lessons.count()
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # Ждать ночного extend_schedule незачем: пересобираем уроки сразу,
+        # тем же кодом, что и ночная задача. Прошедшие и вручную
+        # перенесённые уроки apply_series_change не трогает (§5 ТЗ).
+        change_result = services.apply_series_change(obj)
+        self.message_user(
+            request,
+            _(
+                "Уроки пересобраны: создано %(created)d, изменено "
+                "%(updated)d, удалено %(deleted)d."
+            )
+            % {
+                "created": change_result.created,
+                "updated": change_result.updated,
+                "deleted": change_result.deleted,
+            },
+        )
 
 
 @admin.register(Lesson)

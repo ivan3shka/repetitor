@@ -31,6 +31,12 @@ services:
     build: .
     command: python manage.py run_bot
     env_file: .env
+    # Тот же том, что у web: бот сохраняет присланные файлы через общий
+    # services.save_attachments, и лежать они должны там же, откуда их
+    # потом отдаёт web. Без этой строки файл оседал внутри контейнера
+    # бота и пропадал при пересборке.
+    volumes:
+      - ./media:/app/media
     depends_on:
       db:
         condition: service_healthy

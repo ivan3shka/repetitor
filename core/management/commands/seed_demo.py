@@ -189,7 +189,11 @@ class Command(BaseCommand):
             student.set_password(DEMO_PASSWORD)
             student.save()
 
-        StudentProfile.objects.get_or_create(user=student, defaults=data["profile"])
+        # update_or_create, а не get_or_create: пустой профиль ученику уже
+        # завёл сигнал на post_save, и defaults до него бы не доехали.
+        StudentProfile.objects.update_or_create(
+            user=student, defaults=data["profile"]
+        )
         Thread.objects.get_or_create(student=student)
 
         series_data = data["series"]

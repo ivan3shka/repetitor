@@ -55,6 +55,7 @@ from core.models import (
     RescheduleRequest,
     Review,
     SiteSettings,
+    StudentProfile,
     TelegramLinkCode,
     Thread,
     User,
@@ -131,6 +132,24 @@ def issue_password(user):
     user.must_change_password = True
     user.save()
     return raw_password
+
+
+def ensure_student_profile(user):
+    """Завести ученику профиль, если его ещё нет. Возвращает профиль или None.
+
+    Профиль — не необязательное дополнение: в нём ссылка на созвон, формат
+    занятий по умолчанию и класс, то есть половина карточки урока. Раньше он
+    создавался только руками через инлайн в админке, а инлайн на форме
+    создания не показывается вовсе — и у живых учеников профиля не было.
+    Поэтому заводим его сами, на каждое сохранение пользователя-ученика.
+
+    Дёргать можно сколько угодно раз: get_or_create ничего не продублирует и
+    уже заполненный профиль не перезапишет.
+    """
+    if user.role != Role.STUDENT:
+        return None
+    profile, _created = StudentProfile.objects.get_or_create(user=user)
+    return profile
 
 
 def mark_password_changed(user):
@@ -448,8 +467,45 @@ UTC = ZoneInfo("UTC")
 
 
 def get_tutor():
-    """Репетитор. Он в проекте один, но в базе это обычный пользователь."""
-    return User.objects.filter(role=Role.TUTOR).order_by("pk").first()
+    """Репетитор: кому уходят уведомления и в чьём поясе заданы окна.
+
+    Порядок такой:
+
+    1. Явная ссылка в настройках сайта — она главнее всего.
+    2. Поле пустое, а репетитор в базе ровно один — берём его. Это обычный
+       случай для проекта из одного человека, настраивать там нечего.
+    3. Поле пустое, а репетиторов несколько — выбирать за хозяина сайта
+       нельзя. Раньше здесь стоял ``order_by("pk").first()``, и он молча
+       выбирал самого старого по pk: после ``seed_demo`` им оказывался
+       демо-аккаунт без ``telegram_id``, и все уведомления репетитору
+       оседали в очереди со статусом «в кабинете». Теперь это громкая
+       ошибка в лог, а на выходе None — событие не потеряется в очереди,
+       но и не уедет молча не тому человеку.
+    """
+    # Читаем только id и не через load(): та создаёт строку настроек, а
+    # get_tutor зовут из чтения, в том числе из шаблонов лендинга.
+    chosen = (
+        SiteSettings.objects.filter(pk=1).values_list("tutor", flat=True).first()
+    )
+    if chosen is not None:
+        return User.objects.filter(pk=chosen).first()
+
+    tutors = list(User.objects.filter(role=Role.TUTOR).order_by("pk")[:2])
+    if len(tutors) == 1:
+        return tutors[0]
+    if not tutors:
+        logger.error(
+            "В базе нет ни одного пользователя с ролью «репетитор»: "
+            "уведомления отправлять некому."
+        )
+        return None
+
+    logger.error(
+        "Репетиторов в базе несколько, а в настройках сайта не указано, "
+        "кто из них хозяин. Заполните поле «Репетитор» в «Настройки сайта» — "
+        "до тех пор уведомления репетитору отправлять некому."
+    )
+    return None
 
 
 def tutor_timezone():
@@ -460,9 +516,20 @@ def tutor_timezone():
     наоборот, время местное для ученика — так и написано в модели. Два этих
     времени путать нельзя, поэтому и там, и там перевод идёт через
     local_to_utc с явно указанным поясом.
+
+    Если репетитор не определился, откатываемся на пояс проекта, но с
+    жалобой в лог: тихий откат здесь сдвинул бы все окна разом, и заметить
+    это можно было бы только по разъехавшемуся расписанию.
     """
     tutor = get_tutor()
-    return tutor.timezone if tutor else settings.TIME_ZONE
+    if tutor is None:
+        logger.error(
+            "Пояс окон доступности не от кого взять, считаем их в %s. "
+            "Проверьте поле «Репетитор» в настройках сайта.",
+            settings.TIME_ZONE,
+        )
+        return settings.TIME_ZONE
+    return tutor.timezone
 
 
 def local_to_utc(day, time_local, tz_name):
@@ -1222,6 +1289,16 @@ def notify_about_message(message):
 
     if message.author.role != Role.TUTOR:
         tutor = get_tutor()
+        if tutor is None:
+            # Сообщение ученика уже записано, и терять его нельзя: эта
+            # функция зовётся внутри транзакции post_message, так что
+            # исключение отсюда откатило бы и саму ленту. Жалуемся в лог,
+            # а уведомление пропускаем — get_tutor уже объяснил, почему.
+            logger.error(
+                "Сообщение #%s записано, но уведомить репетитора некому.",
+                message.pk,
+            )
+            return None
         return enqueue(
             tutor,
             NotificationKind.NEW_MESSAGE,

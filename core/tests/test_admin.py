@@ -5,13 +5,23 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core import services
-from core.choices import AvailabilityMode, ExceptionType, RequestStatus
+from core.choices import (
+    AvailabilityMode,
+    Duration,
+    ExceptionType,
+    LessonStatus,
+    Mode,
+    RequestStatus,
+    Weekday,
+)
 from core.models import (
     Availability,
     AvailabilityException,
     Direction,
     FaqItem,
     Lead,
+    Lesson,
+    LessonSeries,
     SiteSettings,
 )
 from core.tests.base import TestCase
@@ -268,3 +278,84 @@ class AvailabilityAdminTests(TestCase):
         )
 
         self.assertLess(len(services.reschedule_options(lesson)), before)
+
+
+class LessonSeriesAdminTests(TestCase):
+    """Регулярное занятие заводится в админке. §5 и §8 ТЗ.
+
+    Раздела не было вовсе: LessonSeries не была зарегистрирована. Уроки
+    строит extend_schedule по сериям, и пока серию завести негде, у живого
+    ученика расписание остаётся пустым — ночная задача строит их не из чего.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(is_staff=True, is_superuser=True)
+        self.client.force_login(self.tutor)
+        self.student = make_student(timezone="UTC")
+
+    def series_fields(self, **overrides):
+        day = (timezone.now() + timedelta(days=1)).date()
+        fields = {
+            "student": str(self.student.pk),
+            "weekday": str(Weekday.TUESDAY),
+            "time_local": "17:00:00",
+            "duration_minutes": str(Duration.SHORT),
+            "mode": Mode.ONLINE,
+            "active_from": day.isoformat(),
+            "active_until": "",
+            "is_active": "on",
+        }
+        fields.update(overrides)
+        return fields
+
+    def test_series_pages_open(self):
+        for name in [
+            "admin:core_lessonseries_changelist",
+            "admin:core_lessonseries_add",
+        ]:
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_creating_a_series_builds_the_lessons(self):
+        response = self.client.post(
+            reverse("admin:core_lessonseries_add"), self.series_fields()
+        )
+
+        self.assertEqual(response.status_code, 302)
+        series = LessonSeries.objects.get(student=self.student)
+        # Ждать ночного extend_schedule не нужно: уроки уже есть.
+        lessons = Lesson.objects.filter(series=series)
+        self.assertTrue(lessons.exists())
+        self.assertTrue(all(x.status == LessonStatus.PLANNED for x in lessons))
+        self.assertTrue(all(x.student == self.student for x in lessons))
+
+    def test_nightly_task_adds_nothing_after_the_admin_already_built_them(self):
+        self.client.post(
+            reverse("admin:core_lessonseries_add"), self.series_fields()
+        )
+        before = Lesson.objects.count()
+
+        self.assertEqual(services.extend_schedule(), 0)
+        self.assertEqual(Lesson.objects.count(), before)
+
+    def test_deactivating_a_series_removes_future_lessons(self):
+        self.client.post(
+            reverse("admin:core_lessonseries_add"), self.series_fields()
+        )
+        series = LessonSeries.objects.get(student=self.student)
+        self.assertTrue(Lesson.objects.filter(series=series).exists())
+
+        fields = self.series_fields()
+        fields.pop("is_active")
+        self.client.post(
+            reverse("admin:core_lessonseries_change", args=[series.pk]), fields
+        )
+
+        self.assertFalse(
+            Lesson.objects.filter(series=series, status=LessonStatus.PLANNED).exists()
+        )
+
+    def test_student_field_offers_students(self):
+        response = self.client.get(reverse("admin:core_lessonseries_add"))
+        self.assertContains(response, 'name="student"')

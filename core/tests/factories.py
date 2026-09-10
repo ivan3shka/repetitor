@@ -50,8 +50,12 @@ def make_student(email="student@test.local", with_profile=True, **kwargs):
         role=Role.STUDENT,
         **kwargs,
     )
-    if with_profile:
-        StudentProfile.objects.create(user=student)
+    # Профиль ученику заводит сигнал на post_save, создавать его тут больше
+    # не надо. with_profile=False — это про базу, заведённую до появления
+    # сигнала: сносим профиль явно, чтобы такую ситуацию можно было
+    # воспроизвести в тесте.
+    if not with_profile:
+        StudentProfile.objects.filter(user=student).delete()
     return student
 
 
