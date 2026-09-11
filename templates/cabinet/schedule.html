@@ -39,9 +39,7 @@
   {% if past %}
     <h2 class="mt-12 font-head text-d3 font-semibold text-ink">{% translate "Прошедшие уроки" %}</h2>
     <div class="mt-3 grid gap-2">
-      {% for lesson in past %}
-        {% include "cabinet/partials/lesson_row.html" with show_status=True %}
-      {% endfor %}
+      {% include "cabinet/partials/past_lessons.html" %}
     </div>
   {% endif %}
 

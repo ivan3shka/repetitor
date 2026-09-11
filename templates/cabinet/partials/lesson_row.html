@@ -1,6 +1,8 @@
 {% load i18n %}
-{# Строка урока в списках расписания. Время рисуется в поясе пользователя:
-   его включает UserTimezoneMiddleware, в базе лежит UTC. #}
+{% comment %}
+  Строка урока в списках расписания. Время рисуется в поясе пользователя:
+  его включает UserTimezoneMiddleware, в базе лежит UTC.
+{% endcomment %}
 <a href="{% url 'lesson' lesson.pk %}"
    class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3 hover:border-ink">
   <span class="font-head text-lead font-semibold text-ink">{{ lesson.starts_at_utc|date:"H:i" }}</span>

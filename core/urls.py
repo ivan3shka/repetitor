@@ -18,6 +18,7 @@ urlpatterns = [
     # Кабинет
     path("cabinet/", views.CabinetHomeView.as_view(), name="cabinet"),
     path("cabinet/schedule/", views.ScheduleView.as_view(), name="schedule"),
+    path("cabinet/schedule/past/", views.past_lessons_page, name="past_lessons"),
     path("cabinet/lesson/<int:pk>/", views.LessonView.as_view(), name="lesson"),
     path(
         "cabinet/lesson/<int:pk>/reschedule/",

@@ -118,6 +118,25 @@ class CabinetReschedulePageTests(TestCase):
         self.assertContains(response, self.slot.isoformat())
         self.assertContains(response, "Отправить запрос")
 
+    def test_confirm_panel_appears_with_the_choice(self):
+        """Кнопка подтверждения появляется по выбору слота, а не ждёт внизу списка."""
+        body = self.client.get(self.url).content.decode()
+
+        self.assertIn('id="confirm"', body)
+        # Показывает её CSS — он и есть проверяемое поведение.
+        self.assertIn('input[name="slot"]:checked', body)
+        self.assertLess(body.index('id="confirm"'), body.index("Отправить запрос"))
+
+    def test_slots_stop_two_weeks_ahead(self):
+        """Дальше двух недель слоты не показываем: выбирать из сотен нечего."""
+        far = in_days(20, 10)
+        window_for(far)
+
+        body = self.client.get(self.url).content.decode()
+
+        self.assertIn(self.slot.isoformat(), body)
+        self.assertNotIn(far.isoformat(), body)
+
     def test_choosing_a_slot_creates_the_request(self):
         response = self.client.post(
             self.url, {"slot": self.slot.isoformat(), "comment": "Приболел"}

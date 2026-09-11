@@ -60,6 +60,28 @@ class CabinetPagesTests(TestCase):
         self.assertEqual(self.student.full_name, "Анна С.")
         self.assertEqual(self.student.timezone, "America/Argentina/Buenos_Aires")
 
+    def test_timezone_is_a_search_field_with_a_short_list_on_top(self):
+        """Шестьсот поясов списком не читаются: сверху четыре города, ниже поиск."""
+        response = self.client.get(reverse("profile"))
+
+        self.assertContains(response, "Буэнос-Айрес")
+        self.assertContains(response, "Москва")
+        self.assertContains(response, 'data-timezone="Asia/Yekaterinburg"')
+        self.assertContains(response, 'list="timezone-options"')
+        self.assertContains(response, '<datalist id="timezone-options">')
+        # В подсказках лежит весь список системы, а не четыре города сверху.
+        self.assertContains(response, '<option value="Asia/Tokyo">')
+
+    def test_unknown_timezone_is_refused_with_a_readable_reason(self):
+        """Печатать можно что угодно, а сохранится только настоящий пояс."""
+        response = self.client.post(
+            reverse("profile"), {"full_name": "Анна", "timezone": "Мордор/Барад-Дур"}
+        )
+
+        self.assertContains(response, "Такого пояса нет")
+        self.student.refresh_from_db()
+        self.assertNotEqual(self.student.timezone, "Мордор/Барад-Дур")
+
     def test_profile_shows_the_same_language_switcher(self):
         """Язык на странице профиля — не второй список, а тот же переключатель."""
         response = self.client.get(reverse("profile"))
@@ -179,6 +201,24 @@ class TelegramConnectTests(TestCase):
         link = TelegramLinkCode.objects.get(user=self.student)
         self.assertTrue(link.is_valid())
         self.assertContains(response, link.code)
+
+    def test_code_is_a_block_that_copies_itself(self):
+        """Код — крупный блок с кнопкой копирования, а не строчка в плашке."""
+        response = self.client.post(self.url, follow=True)
+
+        link = TelegramLinkCode.objects.get(user=self.student)
+        self.assertContains(response, f'data-code="{link.code}"')
+        self.assertContains(response, "скопировать")
+
+    def test_code_is_shown_once(self):
+        """Обновили страницу — кода на ней уже нет, а в базе он ещё живой."""
+        self.client.post(self.url, follow=True)
+        link = TelegramLinkCode.objects.get(user=self.student)
+
+        again = self.client.get(reverse("profile"))
+
+        self.assertNotContains(again, f'data-code="{link.code}"')
+        self.assertTrue(link.is_valid())
 
     def test_get_is_not_allowed(self):
         """Выдача кода меняет состояние, ссылкой её дёргать нельзя."""

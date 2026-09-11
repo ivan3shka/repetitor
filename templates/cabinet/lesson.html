@@ -62,8 +62,10 @@
       <a href="{% url 'reschedule' lesson.pk %}" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
         {% translate "Перенести" %}
       </a>
-      {# Ссылка, а не форма: отмену сначала переспрашивают на своей странице,
-         как это делает бот. Сам POST уходит уже оттуда. #}
+      {% comment %}
+        Ссылка, а не форма: отмену сначала переспрашивают на своей странице,
+        как это делает бот. Сам POST уходит уже оттуда.
+      {% endcomment %}
       <a href="{% url 'lesson_cancel' lesson.pk %}" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
         {% translate "Отменить" %}
       </a>

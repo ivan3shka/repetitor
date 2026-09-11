@@ -15,9 +15,10 @@ from asgiref.sync import async_to_sync
 from django.utils import timezone, translation
 from django.utils.formats import date_format
 
-from bot import albums, menu
+from bot import albums, drafts, menu
 from bot.context import UserMiddleware
-from core import services
+from bot.handlers.feedback import SEND_NOW
+from core import files, services
 from core.choices import ActionKind, AuthorRole, Language, NotificationKind
 from core.models import (
     Attachment,
@@ -128,6 +129,15 @@ class BotTestCase(MediaTestCase):
         albums.COLLECT_DELAY = 0.05
         self.addCleanup(setattr, albums, "COLLECT_DELAY", original)
 
+        # Черновик отправки живёт в памяти процесса и переживает тест.
+        self.addCleanup(drafts.forget_all)
+        # Таймер автоотправки в тестах не заводим: у каждого feed() свой цикл
+        # событий, и он закрывается раньше, чем таймер успевает сработать.
+        # Тест про сам таймер (DraftAutoSendTests) включает его обратно.
+        self.real_arm = drafts.arm
+        drafts.arm = lambda *args, **kwargs: None
+        self.addCleanup(setattr, drafts, "arm", self.real_arm)
+
         self.dispatcher = shared_dispatcher()
         self.bot = FakeBot(files={"photo-1": make_image_bytes()})
         self.tutor = make_tutor(telegram_id=TUTOR_CHAT)
@@ -168,13 +178,20 @@ class BotTestCase(MediaTestCase):
         return self.press(source, telegram_id=TUTOR_CHAT)
 
     def send_to_feed(self, **kwargs):
-        """Нажать «Отправить работу или вопрос» и прислать сообщение.
+        """Пройти отправку целиком: кнопка меню, сообщение, «Отправить».
 
-        Просто написать текст теперь мало: бот переспрашивает, вопрос это
-        или случайная фраза.
+        Просто написать текст мало: бот сначала переспрашивает, вопрос это
+        или случайная фраза, а потом копит присланное до подтверждения.
         """
         self.press(menu.SEND)
-        return self.feed(message_update(**kwargs))
+        self.feed(message_update(**kwargs))
+        return self.submit_draft()
+
+    def submit_draft(self, telegram_id=STUDENT_CHAT):
+        """Нажать «Отправить» под накопленным черновиком."""
+        return self.feed(
+            callback_update(SEND_NOW, telegram_id=telegram_id, chat_id=telegram_id)
+        )
 
 
 class ContextMiddlewareTests(BotTestCase):
@@ -303,6 +320,7 @@ class FeedbackTests(BotTestCase):
 
     def test_photo_becomes_an_attachment(self):
         self.feed(message_update(photo=make_photo(), caption="Вот работа"))
+        self.submit_draft()
 
         message = Message.objects.get()
         self.assertEqual(message.text, "Вот работа")
@@ -321,6 +339,7 @@ class FeedbackTests(BotTestCase):
                 for n in range(3)
             ]
         )
+        self.submit_draft()
 
         message = Message.objects.get()
         self.assertEqual(message.attachments.count(), 3)
@@ -332,6 +351,7 @@ class FeedbackTests(BotTestCase):
         self.feed(
             message_update(document=make_document(file_name="virus.exe"), caption="вот")
         )
+        self.submit_draft()
 
         self.assertEqual(Message.objects.count(), 0)
         self.assertEqual(Attachment.objects.count(), 0)
@@ -370,10 +390,12 @@ class FeedbackTests(BotTestCase):
                 ),
             ]
         )
+        # Про пропущенный файл говорим сразу, ещё до отправки.
+        self.assertIn("scan.pdf", self.bot.last_text)
+        self.submit_draft()
 
         message = Message.objects.get()
         self.assertEqual(message.attachments.count(), 1)
-        self.assertIn("scan.pdf", self.bot.last_text)
 
     def test_video_is_not_accepted_but_explained(self):
         self.feed(message_update(video=make_video()))
@@ -386,6 +408,7 @@ class FeedbackTests(BotTestCase):
         self.press(menu.SEND)
         self.feed(callback_update(f"send:{homework.pk}"))
         self.feed(message_update(photo=make_photo(), caption="Готово"))
+        self.submit_draft()
 
         message = Message.objects.get()
         self.assertEqual(message.homework, homework)
@@ -396,6 +419,7 @@ class FeedbackTests(BotTestCase):
         self.press(menu.SEND)
         self.feed(callback_update(f"send:{homework.pk}"))
         self.feed(message_update(photo=make_photo(), caption="Готово"))
+        self.submit_draft()
 
         self.send_to_feed(text="а это уже вопрос")
 
@@ -411,6 +435,7 @@ class FeedbackTests(BotTestCase):
         self.press(menu.SEND)
         self.feed(callback_update(f"send:{alien.pk}"))
         self.feed(message_update(text="работа"))
+        self.submit_draft()
 
         message = Message.objects.get(thread__student=self.student)
         self.assertIsNone(message.homework)
@@ -419,6 +444,132 @@ class FeedbackTests(BotTestCase):
         self.feed(message_update(text="/tomorrow"))
         self.assertEqual(Message.objects.count(), 0)
         self.assertIn("Такой команды нет", " ".join(self.bot.texts))
+
+
+class DraftTests(BotTestCase):
+    """Присланное копится и уходит одной работой. §9 ТЗ (правка по итогам проверки).
+
+    Раньше каждое сообщение уезжало репетитору отдельно: ученик снимал тетрадь
+    страницу за страницей, а в ленте появлялось пять записей об одной работе.
+    """
+
+    def test_nothing_leaves_until_send_is_pressed(self):
+        self.press(menu.SEND)
+        self.feed(message_update(text="Вот первая страница"))
+
+        self.assertEqual(Message.objects.count(), 0)
+        self.assertIn("Принял", self.bot.last_text)
+        self.assertIn("Отправить", self.bot.last_text)
+
+    def test_several_messages_become_one(self):
+        self.press(menu.SEND)
+        self.feed(message_update(text="Вот работа"))
+        self.bot.files = {"photo-2": make_image_bytes()}
+        self.feed(message_update(photo=make_photo("photo-2")))
+        self.feed(message_update(text="и ещё вопрос по задаче 4"))
+        self.submit_draft()
+
+        message = Message.objects.get()
+        self.assertEqual(message.text, "Вот работа\nи ещё вопрос по задаче 4")
+        self.assertEqual(message.attachments.count(), 1)
+
+    def test_send_button_answers_once(self):
+        """Второе нажатие той же кнопки не отправляет то же самое ещё раз."""
+        self.send_to_feed(text="работа")
+        self.submit_draft()
+
+        self.assertEqual(Message.objects.count(), 1)
+        self.assertIn("Уже отправлено", self.bot.last_text)
+
+    def test_homework_binding_survives_the_whole_draft(self):
+        """Домашку выбирают один раз — до всех страниц работы."""
+        homework = make_homework(self.student)
+        self.press(menu.SEND)
+        self.feed(callback_update(f"send:{homework.pk}"))
+        self.feed(message_update(photo=make_photo(), caption="Страница 1"))
+        self.bot.files = {"photo-2": make_image_bytes()}
+        self.feed(message_update(photo=make_photo("photo-2")))
+        self.submit_draft()
+
+        message = Message.objects.get()
+        self.assertEqual(message.homework, homework)
+        self.assertTrue(message.is_submission)
+        self.assertEqual(message.attachments.count(), 2)
+
+    def test_files_over_the_limit_are_refused_at_once(self):
+        """Одиннадцатый файл не примем и скажем об этом сразу, а не через две минуты."""
+        self.press(menu.SEND)
+        for number in range(files.MAX_FILES + 1):
+            name = f"photo-{number}"
+            self.bot.files = {name: make_image_bytes()}
+            self.feed(message_update(photo=make_photo(name)))
+
+        self.assertIn("не взял", self.bot.last_text)
+        self.submit_draft()
+        self.assertEqual(Message.objects.get().attachments.count(), files.MAX_FILES)
+
+    def test_draft_of_one_student_does_not_reach_another(self):
+        """Черновики лежат по чатам, а не в куче (§13 ТЗ)."""
+        other = make_student(email="other@test.local", telegram_id=300)
+        self.press(menu.SEND)
+        self.feed(message_update(text="моя работа"))
+
+        self.press(menu.SEND, telegram_id=300)
+        self.feed(message_update(text="чужая работа", telegram_id=300, chat_id=300))
+        self.submit_draft(telegram_id=300)
+
+        message = Message.objects.get()
+        self.assertEqual(message.thread.student, other)
+        self.assertEqual(message.text, "чужая работа")
+
+
+class DraftAutoSendTests(BotTestCase):
+    """Работа не должна зависнуть неотправленной: через две минуты уходит сама."""
+
+    def setUp(self):
+        super().setUp()
+        # Возвращаем настоящий таймер (обвязка его отключает) и укорачиваем
+        # ожидание: смысл проверки в том, что он срабатывает, а не в двух минутах.
+        drafts.arm = self.real_arm
+        original_delay = drafts.AUTO_SEND_DELAY
+        drafts.AUTO_SEND_DELAY = 0.05
+        self.addCleanup(setattr, drafts, "AUTO_SEND_DELAY", original_delay)
+
+    def test_unconfirmed_draft_leaves_by_itself(self):
+        async def run():
+            await self.dispatcher.feed_update(
+                self.bot, message_update(text=menu.label(menu.SEND))
+            )
+            await self.dispatcher.feed_update(
+                self.bot, message_update(text="Вот работа, кнопку не нажимаю")
+            )
+            # Ждём таймер. Сон длиннее задержки: задаче надо ещё сходить в базу.
+            await asyncio.sleep(0.5)
+
+        with translation.override(Language.RU):
+            async_to_sync(run)()
+
+        message = Message.objects.get()
+        self.assertEqual(message.text, "Вот работа, кнопку не нажимаю")
+        self.assertIn("Прошло две минуты", self.bot.texts_to(STUDENT_CHAT)[-1])
+
+    def test_new_message_pushes_the_timer_further(self):
+        """Пока ученик досылает страницы, автоотправка отодвигается."""
+
+        async def run():
+            await self.dispatcher.feed_update(
+                self.bot, message_update(text=menu.label(menu.SEND))
+            )
+            await self.dispatcher.feed_update(self.bot, message_update(text="страница 1"))
+            await asyncio.sleep(0.03)
+            await self.dispatcher.feed_update(self.bot, message_update(text="страница 2"))
+            await asyncio.sleep(0.5)
+
+        with translation.override(Language.RU):
+            async_to_sync(run)()
+
+        message = Message.objects.get()
+        self.assertEqual(message.text, "страница 1\nстраница 2")
 
 
 class UnreadableFileTests(BotTestCase):
@@ -440,11 +591,12 @@ class UnreadableFileTests(BotTestCase):
         """Подпись не теряем, но про непрочитанный файл говорим."""
         self.bot = FakeBot(broken={"photo-1"})
         self.feed(message_update(photo=make_photo(), caption="Вот задача 4"))
+        self.assertIn("Не получилось прочитать", self.bot.last_text)
+        self.submit_draft()
 
         message = Message.objects.get()
         self.assertEqual(message.text, "Вот задача 4")
         self.assertEqual(Attachment.objects.count(), 0)
-        self.assertIn("Не получилось прочитать", self.bot.last_text)
 
     def test_truncated_photo_is_reported_to_the_student(self):
         """Файл доехал, но распаковаться не смог — отказ приходит в чат."""
@@ -452,6 +604,7 @@ class UnreadableFileTests(BotTestCase):
         self.bot = FakeBot(files={"photo-1": whole[: len(whole) // 2]})
 
         self.feed(message_update(photo=make_photo(), caption="Работа"))
+        self.submit_draft()
 
         self.assertEqual(Message.objects.count(), 0)
         self.assertIn("не удалось прочитать", self.bot.last_text)
@@ -460,6 +613,7 @@ class UnreadableFileTests(BotTestCase):
         """Правило не должно отказывать целым файлам."""
         self.bot = FakeBot(files={"photo-1": make_image_bytes("JPEG", (2400, 1800))})
         self.feed(message_update(photo=make_photo(), caption="Работа"))
+        self.submit_draft()
 
         self.assertEqual(Attachment.objects.count(), 1)
         self.assertIn("Отправлено репетитору", self.bot.last_text)

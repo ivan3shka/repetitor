@@ -88,6 +88,34 @@ def files_added(count):
     return ngettext("%(count)d файл", "%(count)d файлов", count) % {"count": count}
 
 
+def files_over_limit(count):
+    """Черновик уже полон: больше файлов в одно сообщение не влезет."""
+    return ngettext(
+        "%(count)d файл не взял: в одну отправку помещается %(limit)d.",
+        "%(count)d файлов не взял: в одну отправку помещается %(limit)d.",
+        count,
+    ) % {"count": count, "limit": files.MAX_FILES}
+
+
+def draft_collected(draft):
+    """Что уже лежит в черновике. Человеку видно, что именно уйдёт."""
+    parts = []
+    if draft.files:
+        parts.append(files_added(len(draft.files)))
+    if draft.texts:
+        parts.append(
+            ngettext(
+                "%(count)d сообщение текстом",
+                "%(count)d сообщений текстом",
+                len(draft.texts),
+            )
+            % {"count": len(draft.texts)}
+        )
+    if not parts:
+        return ""
+    return gettext("Накопилось: %(parts)s.") % {"parts": ", ".join(parts)}
+
+
 def files_too_big(names):
     """Что не влезло по весу. Лимит тот же, что и на сайте (§13 ТЗ)."""
     return gettext(
@@ -209,7 +237,7 @@ def what_to_do(label):
 
 def no_slots():
     return gettext(
-        "Свободного времени на ближайшие четыре недели нет. Напишите мне "
+        "Свободного времени на ближайшие две недели нет. Напишите мне "
         "в ленту — договоримся."
     )
 

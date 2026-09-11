@@ -459,6 +459,10 @@ def set_language(user, language):
 
 # Правила, а не настройки: меняются вместе с ТЗ, а не в .env.
 SCHEDULE_HORIZON = timedelta(weeks=4)  # на сколько вперёд достраиваем уроки
+# Горизонт выбора слота при переносе. Короче, чем горизонт расписания: на
+# четыре недели вперёд свободного времени набираются сотни строк, и выбрать
+# из них нельзя ничего. Через две недели — это всё ещё «скоро».
+RESCHEDULE_HORIZON = timedelta(weeks=2)
 SLOT_STEP = timedelta(minutes=30)  # шаг нарезки свободных слотов
 MIN_LEAD_TIME = timedelta(hours=24)  # ближе этого срока записаться нельзя
 HOLD_TIME = timedelta(hours=48)  # столько держим слот под запросом на перенос
@@ -1119,11 +1123,14 @@ def next_lesson(student, now=None):
     return upcoming_lessons(student, now=now).first()
 
 
-def past_lessons(student, now=None, limit=None):
+def past_lessons(student, now=None, limit=None, offset=0):
     """Уроки, которые уже прошли: свежие сверху.
 
     Перенесённые не показываем: на их месте в списке стоит новый урок, а две
     строки об одном и том же занятии только путают.
+
+    limit и offset нужны кабинету: прошедшие уроки он показывает по три,
+    остальные — по кнопке «Показать ещё». Срез делает база, а не питон.
     """
     now = now or timezone.now()
     lessons = (
@@ -1131,7 +1138,9 @@ def past_lessons(student, now=None, limit=None):
         .exclude(status=LessonStatus.MOVED)
         .order_by("-starts_at_utc")
     )
-    return lessons[:limit] if limit else lessons
+    if limit is None:
+        return lessons[offset:] if offset else lessons
+    return lessons[offset : offset + limit]
 
 
 def schedule_weeks(student, now=None, weeks=None):
@@ -1646,7 +1655,7 @@ def pending_request(lesson, now=None):
 
 
 def reschedule_options(lesson, now=None):
-    """Слоты, на которые можно перенести этот урок. Четыре недели вперёд.
+    """Слоты, на которые можно перенести этот урок. Две недели вперёд.
 
     Длительность и формат берутся у самого урока: переносится он, а не
     абстрактное занятие.
@@ -1657,7 +1666,7 @@ def reschedule_options(lesson, now=None):
     return get_free_slots(
         lesson.student,
         date_from,
-        date_from + SCHEDULE_HORIZON,
+        date_from + RESCHEDULE_HORIZON,
         duration_minutes=lesson.duration_minutes,
         mode=lesson.mode,
         now=now,

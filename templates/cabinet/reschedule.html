@@ -22,7 +22,11 @@
       <p class="max-w-measure text-ink">{% translate "Перенести урок можно не позже чем за сутки до начала." %}</p>
     </div>
   {% else %}
-    <form method="post" class="mt-6">
+    {% comment %}
+      pb-40: снизу оставлено место под панель подтверждения, иначе она
+      накрывает последние слоты и до них не дотянуться.
+    {% endcomment %}
+    <form method="post" class="slots mt-6 pb-40">
       {% csrf_token %}
 
       {% if form.non_field_errors %}
@@ -38,7 +42,8 @@
           {% for slot in slots %}
             {# Радиокнопка спрятана, а видна её подпись: так слот кликается целиком. #}
             <label class="cursor-pointer rounded-ctl border border-grid bg-surface px-4 py-2 text-base text-ink hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white">
-              <input type="radio" name="slot" value="{{ slot.value }}" class="sr-only">
+              <input type="radio" name="slot" value="{{ slot.value }}" class="sr-only"
+                     data-when="{{ day|date:'l, j E' }}, {{ slot.starts_at|date:'H:i' }}">
               {{ slot.starts_at|date:"H:i" }}
             </label>
           {% endfor %}
@@ -46,22 +51,59 @@
       {% empty %}
         <div class="mt-6 rounded-card border border-grid bg-surface p-6">
           <p class="max-w-measure text-ink-soft">
-            {% translate "Свободного времени на ближайшие четыре недели нет. Напишите в ленте — договоримся." %}
+            {% translate "Свободного времени на ближайшие две недели нет. Напишите в ленте — договоримся." %}
           </p>
         </div>
       {% endfor %}
 
       {% if days %}
-        <div class="mt-6 max-w-measure">
-          <label for="{{ form.comment.id_for_label }}" class="text-small text-ink-soft">{{ form.comment.label }}</label>
-          {{ form.comment }}
+        {% comment %}
+          Панель подтверждения: её не видно, пока слот не выбран, и она
+          появляется тут же, у пальца, а не в конце длинного списка. Показывает
+          её CSS по :has(:checked) — без JS она работает ровно так же.
+        {% endcomment %}
+        <div id="confirm" class="fixed inset-x-0 bottom-0 z-10 border-t border-grid bg-paper/95 backdrop-blur-sm">
+          <div class="mx-auto max-w-4xl px-4 py-4 md:px-6">
+            <p class="text-small text-ink-soft">
+              {% translate "Новое время" %}: <span id="confirm-when" class="font-medium text-ink"></span>
+            </p>
+            <div class="mt-2 flex flex-wrap items-end gap-3">
+              <div class="min-w-[14rem] flex-1">
+                <label for="{{ form.comment.id_for_label }}" class="text-small text-ink-soft">{{ form.comment.label }}</label>
+                {{ form.comment }}
+              </div>
+              <button type="submit" class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+                {% translate "Отправить запрос" %}
+              </button>
+            </div>
+          </div>
         </div>
-        <button type="submit" class="mt-4 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
-          {% translate "Отправить запрос" %}
-        </button>
       {% endif %}
     </form>
   {% endif %}
 
 </section>
+{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<style>
+  /* Панель появляется в тот момент, когда выбран слот. Тем же :has()
+     подсвечивается и сам выбранный слот выше. */
+  #confirm { display: none; }
+  form.slots:has(input[name="slot"]:checked) #confirm { display: block; }
+</style>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    // Панель показывает CSS, а JS только подписывает в ней выбранное время:
+    // с выключенным JS кнопка всё равно появится и запрос уйдёт.
+    var when = document.getElementById("confirm-when");
+    if (!when) { return; }
+    document.querySelectorAll('input[name="slot"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        when.textContent = radio.dataset.when || "";
+      });
+    });
+  });
+</script>
 {% endblock %}

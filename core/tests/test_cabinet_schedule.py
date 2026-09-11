@@ -260,6 +260,71 @@ class SchedulePageTests(TestCase):
         )
         self.assertIn("Прошедшие уроки", body)
 
+    def test_only_three_past_lessons_are_shown_at_once(self):
+        """Прошедшие — по три, остальное по кнопке (правка по итогам проверки)."""
+        past = [
+            make_lesson(
+                self.student,
+                starts_at_utc=in_days(-day, 12),
+                status=LessonStatus.DONE,
+            )
+            for day in range(1, 6)
+        ]
+
+        body = self.client.get(reverse("schedule")).content.decode()
+
+        for lesson in past[:3]:
+            self.assertIn(reverse("lesson", args=[lesson.pk]), body)
+        for lesson in past[3:]:
+            self.assertNotIn(reverse("lesson", args=[lesson.pk]), body)
+        self.assertIn("Показать ещё", body)
+
+    def test_show_more_brings_the_next_three(self):
+        past = [
+            make_lesson(
+                self.student,
+                starts_at_utc=in_days(-day, 12),
+                status=LessonStatus.DONE,
+            )
+            for day in range(1, 6)
+        ]
+
+        body = self.client.get(
+            reverse("past_lessons"), {"offset": 3}
+        ).content.decode()
+
+        for lesson in past[3:]:
+            self.assertIn(reverse("lesson", args=[lesson.pk]), body)
+        self.assertNotIn(reverse("lesson", args=[past[0].pk]), body)
+        # Дальше ничего нет — и кнопки тоже.
+        self.assertNotIn("Показать ещё", body)
+
+    def test_button_is_absent_while_everything_fits(self):
+        make_lesson(self.student, starts_at_utc=in_days(-1, 12), status=LessonStatus.DONE)
+
+        body = self.client.get(reverse("schedule")).content.decode()
+
+        self.assertIn("Прошедшие уроки", body)
+        self.assertNotIn("Показать ещё", body)
+
+    def test_show_more_never_reaches_a_foreign_lesson(self):
+        """Номер страницы в адресе своё сужение по владельцу не отменяет (§13 ТЗ)."""
+        other = make_student(email="boris@test.local", timezone=MOSCOW)
+        foreign = make_lesson(
+            other, starts_at_utc=in_days(-1, 12), status=LessonStatus.DONE
+        )
+
+        response = self.client.get(reverse("past_lessons"), {"offset": 0})
+
+        self.assertNotContains(response, reverse("lesson", args=[foreign.pk]))
+
+    def test_broken_offset_does_not_break_the_page(self):
+        make_lesson(self.student, starts_at_utc=in_days(-1, 12), status=LessonStatus.DONE)
+
+        response = self.client.get(reverse("past_lessons"), {"offset": "вчера"})
+
+        self.assertEqual(response.status_code, 200)
+
     def test_foreign_lessons_are_not_listed(self):
         other = make_student(email="boris@test.local", timezone=MOSCOW)
         foreign = make_lesson(other, starts_at_utc=in_days(2, 12))

@@ -1,0 +1,19 @@
+{% load i18n %}
+{% comment %}
+  Порция прошедших уроков и кнопка за следующей. Кнопка заменяет собой ровно
+  себя (hx-swap="outerHTML"), поэтому новые строки встают под старыми, а не
+  вместо них.
+{% endcomment %}
+{% for lesson in past %}
+  {% include "cabinet/partials/lesson_row.html" with show_status=True %}
+{% endfor %}
+
+{% if past_has_more %}
+  <button type="button"
+          hx-get="{% url 'past_lessons' %}?offset={{ past_next_offset }}"
+          hx-swap="outerHTML"
+          hx-disabled-elt="this"
+          class="rounded-ctl border border-grid bg-surface px-4 py-3 text-small text-ink hover:border-ink">
+    {% translate "Показать ещё" %}
+  </button>
+{% endif %}

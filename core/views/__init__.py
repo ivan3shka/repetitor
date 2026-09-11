@@ -18,6 +18,7 @@ from core.views.cabinet import (
     detect_timezone,
     lesson_cancel,
     lesson_undo_cancel,
+    past_lessons_page,
     telegram_connect,
 )
 from core.views.language import set_language
@@ -42,6 +43,7 @@ __all__ = [
     "lead_create",
     "lesson_cancel",
     "lesson_undo_cancel",
+    "past_lessons_page",
     "privacy",
     "set_language",
     "telegram_connect",

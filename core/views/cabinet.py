@@ -16,6 +16,7 @@ from core import files as files_module
 from core import services
 from core.access import OwnObjectMixin, own_object_or_404
 from core.forms import (
+    QUICK_TIMEZONES,
     CancelForm,
     MessageForm,
     ProfileForm,
@@ -49,25 +50,56 @@ class CabinetHomeView(LoginRequiredMixin, TemplateView):
         return context
 
 
+# Сколько прошедших уроков показываем сразу. Ученику нужен последний урок, а
+# не вся история: остальное открывается кнопкой «Показать ещё», по столько же.
+PAST_PAGE = 3
+
+
+def _past_page(student, offset=0):
+    """Страница прошедших уроков и признак «дальше ещё есть».
+
+    Берём на один урок больше, чем покажем: лишний нужен только чтобы понять,
+    рисовать ли кнопку. Отдельный count() ради этого — лишний запрос.
+    """
+    lessons = list(services.past_lessons(student, limit=PAST_PAGE + 1, offset=offset))
+    return {
+        "past": lessons[:PAST_PAGE],
+        "past_has_more": len(lessons) > PAST_PAGE,
+        "past_next_offset": offset + PAST_PAGE,
+    }
+
+
 class ScheduleView(LoginRequiredMixin, TemplateView):
     """Расписание: четыре недели вперёд и прошедшие уроки ниже."""
 
     template_name = "cabinet/schedule.html"
 
-    # Сколько прошедших уроков показываем. Дальше в прошлое ученику не нужно,
-    # а список не должен расти без конца.
-    PAST_LIMIT = 20
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["weeks"] = services.schedule_weeks(self.request.user)
-        context["past"] = services.past_lessons(
-            self.request.user, limit=self.PAST_LIMIT
-        )
+        context.update(_past_page(self.request.user))
         # Отменённые уроки в расписание не попадают, но пока их можно вернуть,
         # до карточки нужен путь (§5 ТЗ).
         context["undoable"] = services.undoable_lessons(self.request.user)
         return context
+
+
+@login_required
+def past_lessons_page(request):
+    """Следующие три прошедших урока. Догружает HTMX по кнопке «Показать ещё».
+
+    Уроки берутся только свои: past_lessons всегда сужает выборку по ученику,
+    и номер страницы в адресе ничего в этом изменить не может (§13 ТЗ).
+    """
+    try:
+        offset = max(0, int(request.GET.get("offset", 0)))
+    except ValueError:
+        offset = 0
+    return render(
+        request,
+        "cabinet/partials/past_lessons.html",
+        _past_page(request.user, offset=offset),
+    )
 
 
 class LessonView(LoginRequiredMixin, OwnObjectMixin, DetailView):
@@ -91,7 +123,7 @@ class LessonView(LoginRequiredMixin, OwnObjectMixin, DetailView):
 
 
 class RescheduleView(LoginRequiredMixin, FormView):
-    """Выбор нового времени для урока. Список свободных слотов на 4 недели (§7 ТЗ)."""
+    """Выбор нового времени для урока. Список свободных слотов на две недели."""
 
     form_class = RescheduleForm
     template_name = "cabinet/reschedule.html"
@@ -222,6 +254,11 @@ class ProfileView(LoginRequiredMixin, UpdateView):
         context = super().get_context_data(**kwargs)
         # Ссылка на чат с ботом. Пусто — значит, бот ещё не заведён.
         context["bot_username"] = settings.TELEGRAM_BOT_USERNAME
+        # Код привязки кладёт сюда telegram_connect через сессию. Показывается
+        # он ровно один раз: обновил страницу — код со страницы ушёл, но в базе
+        # ещё живёт свои 15 минут, так что отправить его боту всё ещё можно.
+        context["link_code"] = self.request.session.pop("telegram_link_code", "")
+        context["quick_timezones"] = QUICK_TIMEZONES
         return context
 
     def form_valid(self, form):
@@ -347,7 +384,7 @@ class ReviewView(LoginRequiredMixin, FormView):
 
         messages.success(
             self.request,
-            _("Спасибо! На сайте отзыв появится после того, как репетитор его посмотрит."),
+            _("Спасибо, отзыв отправлен."),
         )
         return super().form_valid(form)
 
@@ -392,11 +429,8 @@ def telegram_connect(request):
         return redirect("profile")
 
     link = services.issue_telegram_code(request.user)
-    # Код показывается один раз, на той же странице профиля: хранить его
-    # в сессии дольше незачем — просроченный всё равно не подойдёт.
-    messages.success(
-        request,
-        _("Код для бота: %(code)s. Отправьте его боту в течение 15 минут.")
-        % {"code": link.code},
-    )
+    # Код едет в сессию, а не в messages: плашкой он теряется в строке текста,
+    # а на странице профиля из него получается крупный блок, который жмётся
+    # одним касанием. Из сессии его заберёт и сотрёт та же страница профиля.
+    request.session["telegram_link_code"] = link.code
     return redirect("profile")

@@ -33,6 +33,20 @@ INPUT_CLASSES = (
     "focus:shadow-[inset_0_0_0_2px_theme(colors.ink)]"
 )
 
+# Пояса, которые у нас выбирают на самом деле: репетитор в Буэнос-Айресе,
+# ученики — там же, в России и в Испании. Показываем их кнопками над полем,
+# чтобы обычному человеку не пришлось искать вообще ничего. Уфа — это
+# Asia/Yekaterinburg: свой пояс у неё есть, а своей зоны в базе tzdata нет.
+QUICK_TIMEZONES = [
+    ("America/Argentina/Buenos_Aires", _("Буэнос-Айрес")),
+    ("Europe/Moscow", _("Москва")),
+    ("Asia/Yekaterinburg", _("Уфа")),
+    ("Europe/Madrid", _("Мадрид")),
+]
+
+# id списка подсказок. Шаблон рисует <datalist> с этим id, поле ссылается на него.
+TIMEZONE_DATALIST_ID = "timezone-options"
+
 
 class LeadForm(forms.ModelForm):
     """Заявка с лендинга. Язык подставляет вьюха, его в форме нет."""
@@ -160,7 +174,19 @@ class StyledPasswordChangeForm(PasswordChangeForm):
 class ProfileForm(forms.ModelForm):
     """Что ученик правит у себя сам. Роль, архив и telegram_id сюда не входят."""
 
-    timezone = forms.ChoiceField(label=_("Часовой пояс"))
+    # Поле ввода с подсказками, а не список: поясов около шестисот, и выпадающим
+    # списком их не прочесть. В datalist браузер сам ищет по подстроке — «Buenos»
+    # оставляет одну строку из шестисот. Проверка осталась прежней, по списку
+    # системы: что бы человек ни напечатал, непонятный пояс форма не примет.
+    timezone = forms.ChoiceField(
+        label=_("Часовой пояс"),
+        error_messages={
+            "invalid_choice": _(
+                "Такого пояса нет. Начните печатать название города — "
+                "браузер подскажет остальное."
+            )
+        },
+    )
 
     class Meta:
         model = User
@@ -175,7 +201,16 @@ class ProfileForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Список поясов берём у системы, а не держим свой: он меняется.
         self.fields["timezone"].choices = [(tz, tz) for tz in sorted(available_timezones())]
-        self.fields["timezone"].widget.attrs["class"] = INPUT_CLASSES
+        self.fields["timezone"].widget = forms.TextInput(
+            attrs={
+                "class": INPUT_CLASSES,
+                "list": TIMEZONE_DATALIST_ID,
+                # autocomplete=off, иначе поверх подсказок браузера ложится его
+                # же история ввода и список поясов закрывается ею.
+                "autocomplete": "off",
+                "placeholder": "Europe/Madrid",
+            }
+        )
 
     def save(self, commit=True):
         user = super().save(commit=False)

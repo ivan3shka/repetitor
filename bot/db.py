@@ -44,6 +44,10 @@ def release_connections():
 # соединения, а те, которыми ходят хендлеры, так и оставались бы мёртвыми.
 _release = sync_to_async(release_connections)
 
+# То же самое, но из корутины. Нужно фоновым задачам бота: они работают уже
+# вне апдейта, и DatabaseMiddleware до них не достаёт.
+release = _release
+
 
 class DatabaseMiddleware(BaseMiddleware):
     """Готовит соединение с базой перед апдейтом и отпускает его после.

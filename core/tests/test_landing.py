@@ -189,10 +189,22 @@ class TemplateHygieneTests(TestCase):
 
     def test_cabinet_pages_are_clean_too(self):
         """Кабинет проверяем отдельно: он под логином и в список выше не попадал."""
-        from core.tests.factories import make_student
+        from core.tests.factories import make_lesson, make_student
 
-        self.client.force_login(make_student())
-        for url in ["/ru/cabinet/", "/ru/cabinet/profile/", "/ru/password/change/"]:
+        student = make_student()
+        self.client.force_login(student)
+        lesson = make_lesson(student)
+        for url in [
+            "/ru/cabinet/",
+            "/ru/cabinet/schedule/",
+            "/ru/cabinet/homework/",
+            "/ru/cabinet/feedback/",
+            "/ru/cabinet/review/",
+            "/ru/cabinet/profile/",
+            f"/ru/cabinet/lesson/{lesson.pk}/",
+            f"/ru/cabinet/lesson/{lesson.pk}/reschedule/",
+            "/ru/password/change/",
+        ]:
             with self.subTest(url=url):
                 body = self.client.get(url).content.decode()
                 self.assertNotIn("{#", body)

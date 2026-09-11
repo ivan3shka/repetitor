@@ -151,8 +151,5 @@ async def save(callback, user, state):
     await state.clear()
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(
-        gettext(
-            "Спасибо! Отзыв сохранён. На сайте он появится после того, "
-            "как репетитор его посмотрит."
-        )
+        gettext("Спасибо, отзыв отправлен.")
     )

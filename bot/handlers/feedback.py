@@ -6,9 +6,11 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext
 
-from bot import attachments, callbacks, menu, queries, texts
+from bot import attachments, callbacks, drafts, menu, queries, texts
 from bot.albums import AlbumMiddleware
+from bot.db import release as release_connections
 from bot.filters import IsStudent, Linked, MenuButton
+from core.locale import user_context
 
 router = Router(name="feedback")
 router.message.filter(Linked(), IsStudent)
@@ -18,6 +20,10 @@ router.message.middleware(AlbumMiddleware())
 
 # Сколько домашек предлагаем в кнопках. Больше — и список не помещается.
 CHOICE_LIMIT = 5
+
+# Кнопка под накопленным черновиком. Префикс свой: «send:» занят выбором
+# домашки, и «send:now» перехватил бы хендлер pick, он зарегистрирован выше.
+SEND_NOW = "draft:send"
 
 # Вложение любого вида. Файл и фотография уходят в ленту всегда: с ними
 # понятно, что человек прислал работу. Остальное не примем, но скажем об этом.
@@ -90,10 +96,14 @@ async def pick(callback, state):
 @router.message(Sending.waiting)
 @router.message(MEDIA)
 async def receive(message, user, state, album, bot):
-    """Сообщение в ленту: либо ученик сам нажал «отправить», либо прислал файл.
+    """Присланное копится в черновике, а в ленту уходит одним сообщением.
 
-    Всё остальное сюда не попадает и достаётся общему хендлеру, который
-    переспрашивает: случайная фраза не должна молча уйти репетитору.
+    Сюда попадает либо то, что ученик прислал после «Отправить работу», либо
+    просто файл: случайная фраза уходит общему хендлеру, который переспросит.
+
+    Ничего не отправляем сразу: страниц у работы бывает несколько, и каждая
+    отдельным сообщением в ленте — это не одна работа, а пять. Ждём кнопку
+    «Отправить», а если её не нажали — отправляем сами (bot/drafts.py).
     """
     downloaded = await attachments.download(bot, album)
     text = attachments.texts_of(album)
@@ -112,29 +122,118 @@ async def receive(message, user, state, album, bot):
         await message.answer(answer)
         return
 
+    # Домашку выбирают один раз, кнопкой, до первого файла; дальше она лежит
+    # в состоянии и достаётся каждому следующему сообщению той же работы.
     data = await state.get_data()
-    try:
-        posted = await queries.post_to_thread(
-            user, text=text, files=downloaded.files, homework_id=data.get("homework_id")
-        )
-    except ValidationError as error:
-        # Правила у бота и у сайта одни: и текст ошибки берём тот же.
-        await message.answer("\n".join(str(item) for item in error.messages))
-        return
+    draft, dropped = drafts.add(
+        message.chat.id,
+        text=text,
+        files=downloaded.files,
+        homework_id=data.get("homework_id"),
+    )
 
-    # Отправили — и ждать от человека больше нечего. Следующая фраза снова
-    # будет вопросом «что с этим делать?», а не молча уедет репетитору.
-    await state.clear()
-
-    lines = [gettext("Отправлено репетитору.")]
-    if posted.files:
-        lines.append(texts.files_added(posted.files))
-    if posted.homework_label:
-        lines.append(posted.homework_label)
+    lines = [gettext("Принял. Добавьте ещё или нажмите «Отправить».")]
+    collected = texts.draft_collected(draft)
+    if collected:
+        lines.append(collected)
+    if dropped:
+        lines.append(texts.files_over_limit(dropped))
     if downloaded.has_unsupported:
         lines.append(gettext("Видео и голосовые я принять не могу — их пропустил."))
     if downloaded.too_big:
         lines.append(texts.files_too_big(downloaded.too_big))
     if downloaded.failed:
         lines.append(texts.files_failed(downloaded.failed))
-    await message.answer("\n".join(lines))
+
+    await message.answer(
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=gettext("Отправить"), callback_data=SEND_NOW
+                    )
+                ]
+            ]
+        ),
+    )
+    # Отсчёт идёт от последнего сообщения: пока человек досылает страницы,
+    # автоотправка каждый раз отодвигается.
+    drafts.arm(message.chat.id, _autosend(bot, message.chat.id, user, state))
+
+
+@router.callback_query(F.data == SEND_NOW)
+async def send_now(callback, user, state):
+    """Кнопка «Отправить»: накопленное уходит в ленту прямо сейчас."""
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer()
+    draft = drafts.take(callback.message.chat.id)
+    if draft is None:
+        # Черновик уже забрал таймер — секунда разницы. Второй раз то же
+        # самое отправлять не станем, но и промолчать нельзя.
+        await callback.message.answer(gettext("Уже отправлено."))
+        return
+    await _post(draft, user, state, callback.message.answer)
+
+
+def _autosend(bot, chat_id, user, state):
+    """Корутинная функция для таймера: отправить накопленное само.
+
+    Работает уже вне апдейта, поэтому язык и пояс человека включаем руками:
+    UserMiddleware сюда не достаёт (см. core/locale.py). База — тоже своя
+    забота: мидлварь, которая отдаёт отработавшие соединения, осталась снаружи.
+    """
+
+    async def send():
+        await release_connections()
+        try:
+            draft = drafts.take(chat_id)
+            if draft is None:
+                return
+
+            async def answer(text):
+                await bot.send_message(chat_id, text)
+
+            with user_context(user):
+                await _post(draft, user, state, answer, auto=True)
+        finally:
+            # Соединение, на котором работала задача, не должно достаться
+            # следующему мёртвым — ровно то же делает DatabaseMiddleware.
+            await release_connections()
+
+    return send
+
+
+async def _post(draft, user, state, answer, auto=False):
+    """Положить черновик в ленту и отчитаться тем же текстом, что и раньше."""
+    try:
+        posted = await queries.post_to_thread(
+            user,
+            text=draft.text,
+            files=draft.files,
+            homework_id=draft.homework_id,
+        )
+    except ValidationError as error:
+        # Правила у бота и у сайта одни: и текст ошибки берём тот же. Черновик
+        # при этом уже забран и пропал: положить его назад нечем — повторная
+        # отправка упёрлась бы в ту же самую проверку. Поэтому говорим прямо,
+        # что накопленного больше нет, а не оставляем человека гадать.
+        lines = [str(item) for item in error.messages]
+        lines.append(gettext("Ничего не отправил — пришлите заново без этого файла."))
+        await answer("\n".join(lines))
+        return
+
+    # Отправили — и ждать от человека больше нечего. Следующая фраза снова
+    # будет вопросом «что с этим делать?», а не молча уедет репетитору.
+    await state.clear()
+
+    lines = [
+        gettext("Прошло две минуты — отправил репетитору.")
+        if auto
+        else gettext("Отправлено репетитору.")
+    ]
+    if posted.files:
+        lines.append(texts.files_added(posted.files))
+    if posted.homework_label:
+        lines.append(posted.homework_label)
+    await answer("\n".join(lines))
