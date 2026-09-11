@@ -14,6 +14,9 @@ Django 5 + PostgreSQL + HTMX + Tailwind (CDN) + aiogram 3 (long polling).
 - Проверка: `./scripts/check.sh` — прогоняет миграции, тесты и смоук
 - Тесты: `docker compose exec web python manage.py test`
 - Логи: `docker compose logs -f web`
+- ВНИМАНИЕ: docker compose exec web ... test гоняет код, запечённый
+  в образ, а не файлы на диске. После правок он покажет старый результат.
+  Настоящая проверка — только ./scripts/check.sh (он делает --build).
 
 # Правила
 
