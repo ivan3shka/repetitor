@@ -53,9 +53,9 @@
   </form>
 
   {% if delete_url %}
-    {# Убираем сразу, без отдельного вопроса: уроки, которые стоят в это
+    {% comment %} Убираем сразу, без отдельного вопроса: уроки, которые стоят в это
        время, остаются на месте, а что стало со свободными слотами, страница
-       расписания покажет тут же. #}
+       расписания покажет тут же. {% endcomment %}
     <form method="post" action="{{ delete_url }}" class="mt-4">
       {% csrf_token %}
       <button type="submit" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-pen hover:text-pen">

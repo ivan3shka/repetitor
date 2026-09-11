@@ -34,6 +34,7 @@ from core.forms import (
     TutorLessonMoveForm,
     TutorLessonNotesForm,
     TutorNotesForm,
+    TutorSeriesForm,
     TutorWindowForm,
 )
 from core.models import Homework
@@ -143,6 +144,10 @@ class TutorStudentView(TutorOnlyMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         card = services.student_card(self.student)
         context["card"] = card
+        # Что стало с уроками после последней правки серии, если она только
+        # что была. Показывается один раз — как разница по слотам в разделе
+        # расписания (§16 ТЗ).
+        context["change"] = _pop_series_change(self.request)
         # Форма могла прийти сюда из post с ошибками — тогда она уже в kwargs
         # и перетирать её тем, что лежит в базе, нельзя.
         context.setdefault(
@@ -555,6 +560,156 @@ class TutorLessonCreateView(TutorOnlyMixin, FormView):
 
         messages.success(self.request, _("Урок поставлен."))
         return redirect("tutor_lesson", pk=lesson.pk)
+
+
+# --- Серии занятий. §16 ТЗ ----------------------------------------------------
+
+# Что стало с уроками после правки серии — по тому же приёму, что и разница
+# в слотах ниже: моменты по UTC переживают редирект в сессии, а язык и пояс
+# решаются при отрисовке.
+SERIES_CHANGE_SESSION = "series_change"
+SERIES_CHANGE_SHOWN = 12
+
+
+def _remember_series_change(request, change):
+    """Запомнить, что стало с уроками, до редиректа в карточку ученика."""
+    if not change:
+        request.session.pop(SERIES_CHANGE_SESSION, None)
+        return
+    request.session[SERIES_CHANGE_SESSION] = {
+        "appeared": [moment.isoformat() for moment in change.appeared[:SERIES_CHANGE_SHOWN]],
+        "moved": [
+            [was.isoformat(), now.isoformat()]
+            for was, now in change.moved[:SERIES_CHANGE_SHOWN]
+        ],
+        "gone": [moment.isoformat() for moment in change.gone[:SERIES_CHANGE_SHOWN]],
+        "appeared_total": len(change.appeared),
+        "moved_total": len(change.moved),
+        "gone_total": len(change.gone),
+    }
+
+
+def _pop_series_change(request):
+    """Достать разницу по урокам и убрать её из сессии: показываем один раз."""
+    saved = request.session.pop(SERIES_CHANGE_SESSION, None)
+    if not saved:
+        return None
+    return {
+        "appeared": [datetime.fromisoformat(value) for value in saved["appeared"]],
+        "moved": [
+            (datetime.fromisoformat(was), datetime.fromisoformat(now))
+            for was, now in saved["moved"]
+        ],
+        "gone": [datetime.fromisoformat(value) for value in saved["gone"]],
+        "appeared_total": saved["appeared_total"],
+        "moved_total": saved["moved_total"],
+        "gone_total": saved["gone_total"],
+        "shown": SERIES_CHANGE_SHOWN,
+    }
+
+
+class TutorSeriesView(TutorOnlyMixin, FormView):
+    """Серия занятий: новая и правка существующей. §16 ТЗ.
+
+    Это главное действие при новом ученике, поэтому оно живёт здесь, а не в
+    админке. Ученика в адресе новой серии передаёт его карточка — это
+    подсказка, а не право: выбрать всё равно можно только из списка активных.
+
+    День и время вводятся в поясе репетитора; в время ученика, каким серия
+    лежит в базе, их переводит services (§15 ТЗ).
+    """
+
+    form_class = TutorSeriesForm
+    template_name = "cabinet/tutor/series_form.html"
+
+    @cached_property
+    def object(self):
+        """Серия из адреса. Адрес без номера — значит, заводим новую."""
+        if "pk" not in self.kwargs:
+            return None
+        series = services.get_series(self.kwargs["pk"])
+        if series is None:
+            raise Http404
+        return series
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["series"] = self.object
+        return kwargs
+
+    def get_initial(self):
+        today = services.tutor_local_date(timezone.now())
+        if self.object is None:
+            initial = {"start": today}
+            # Ученик из адреса — пришли из его карточки, выбирать второй раз
+            # незачем.
+            try:
+                student = services.any_student(int(self.request.GET.get("student", "")))
+            except (TypeError, ValueError):
+                student = None
+            if student is not None:
+                initial["student"] = student
+            return initial
+
+        # Правка: показываем серию такой, какой её видит репетитор.
+        when = services.series_tutor_when(self.object)
+        return {
+            "weekday": when.weekday,
+            "time_local": when.time_local,
+            "duration_minutes": self.object.duration_minutes,
+            "mode": self.object.mode,
+            "start": today,
+        }
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["series"] = self.object
+        context["student"] = self.object.student if self.object else None
+        return context
+
+    def form_valid(self, form):
+        data = form.cleaned_data
+        if self.object is None:
+            series, change = services.create_series(
+                student=data["student"],
+                weekday=data["weekday"],
+                time_tutor=data["time_local"],
+                duration_minutes=data["duration_minutes"],
+                mode=data["mode"],
+                active_from=data["start"],
+            )
+            messages.success(self.request, _("Серия заведена."))
+        else:
+            series = self.object
+            change = services.update_series(
+                series,
+                weekday=data["weekday"],
+                time_tutor=data["time_local"],
+                duration_minutes=data["duration_minutes"],
+                mode=data["mode"],
+                from_date=data["start"],
+            )
+            messages.success(self.request, _("Серия изменена."))
+
+        _remember_series_change(self.request, change)
+        return redirect("tutor_student", pk=series.student_id)
+
+
+class TutorSeriesStopView(TutorOnlyMixin, View):
+    """Остановить серию: ученик закончил заниматься. §16 ТЗ.
+
+    Только POST: правка убирает из расписания будущие уроки. Что именно
+    исчезло, карточка ученика показывает сразу же.
+    """
+
+    def post(self, request, pk):
+        series = services.get_series(pk)
+        if series is None:
+            raise Http404
+        change = services.stop_series(series)
+        _remember_series_change(request, change)
+        messages.success(request, _("Серия остановлена."))
+        return redirect("tutor_student", pk=series.student_id)
 
 
 # --- Расписание: окна недели и исключения. §16 ТЗ ------------------------------

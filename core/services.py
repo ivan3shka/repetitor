@@ -602,26 +602,31 @@ def _closed_dates(date_from, date_to):
 
 
 def _create_missing_lessons(series, schedule):
-    """Создать уроки на даты серии, которых ещё нет. Возвращает количество."""
+    """Создать уроки на даты серии, которых ещё нет. Возвращает сами уроки.
+
+    Не количество, а список: репетитору после правки серии показывается, какие
+    именно уроки построились, а не сколько их (§16 ТЗ).
+    """
     # Сверяемся по series_date, а не по времени начала. Именно поэтому
     # отменённый или перенесённый урок не воскресает: день уже отработан,
     # какой бы у урока ни стал статус и время.
     existing = set(series.lessons.values_list("series_date", flat=True))
-    created = 0
+    created = []
     for day, starts_at in sorted(schedule.items()):
         if day in existing:
             continue
         # create() в цикле, а не bulk_create(): тот пишет в базу мимо save(),
         # а вместе с ним и мимо проверки наивного времени. Уроков тут единицы.
-        Lesson.objects.create(
-            student=series.student,
-            series=series,
-            series_date=day,
-            starts_at_utc=starts_at,
-            duration_minutes=series.duration_minutes,
-            mode=series.mode,
+        created.append(
+            Lesson.objects.create(
+                student=series.student,
+                series=series,
+                series_date=day,
+                starts_at_utc=starts_at,
+                duration_minutes=series.duration_minutes,
+                mode=series.mode,
+            )
         )
-        created += 1
     return created
 
 
@@ -637,18 +642,30 @@ def extend_schedule(weeks=None, now=None):
     horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
     created = 0
     for series in LessonSeries.objects.filter(is_active=True).select_related("student"):
-        created += _create_missing_lessons(
-            series, _series_schedule(series, now, horizon)
+        created += len(
+            _create_missing_lessons(series, _series_schedule(series, now, horizon))
         )
     return created
 
 
 class SeriesChange(NamedTuple):
-    """Что сделала пересборка серии."""
+    """Что сделала пересборка серии.
+
+    Три числа — для сообщений в админке, три списка моментов по UTC — для
+    кабинета репетитора: там после правки показывается, какие именно уроки
+    построились, какие переехали и какие исчезли, как в разделе расписания
+    показывается разница по слотам (§16 ТЗ).
+    """
 
     created: int
     updated: int
     deleted: int
+    appeared: tuple = ()
+    moved: tuple = ()  # пары (было, стало)
+    gone: tuple = ()
+
+    def __bool__(self):
+        return bool(self.appeared or self.moved or self.gone)
 
 
 @transaction.atomic
@@ -674,7 +691,9 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
         else {}
     )
 
-    updated = deleted = 0
+    updated = 0
+    moved = []
+    gone = []
     # list() до цикла: внутри мы удаляем строки, а менять то, по чему идёшь, — плохо.
     planned = list(
         series.lessons.filter(
@@ -686,25 +705,196 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
     for lesson in planned:
         starts_at = schedule.get(lesson.series_date)
         if starts_at is None:
+            gone.append(lesson.starts_at_utc)
             lesson.delete()
-            deleted += 1
             continue
         if (
             lesson.starts_at_utc != starts_at
             or lesson.duration_minutes != series.duration_minutes
             or lesson.mode != series.mode
         ):
+            # Переездом считаем только смену времени. Урок на месте, у
+            # которого поменялась длительность или формат, тоже правится, но
+            # показывать «переехал с 17:00 на 17:00» незачем.
+            if lesson.starts_at_utc != starts_at:
+                moved.append((lesson.starts_at_utc, starts_at))
             lesson.starts_at_utc = starts_at
             lesson.duration_minutes = series.duration_minutes
             lesson.mode = series.mode
             lesson.save(update_fields=["starts_at_utc", "duration_minutes", "mode"])
             updated += 1
 
+    created = _create_missing_lessons(series, schedule)
     return SeriesChange(
-        created=_create_missing_lessons(series, schedule),
+        created=len(created),
         updated=updated,
-        deleted=deleted,
+        deleted=len(gone),
+        appeared=tuple(lesson.starts_at_utc for lesson in created),
+        moved=tuple(sorted(moved)),
+        gone=tuple(sorted(gone)),
     )
+
+
+# --- Серии занятий глазами репетитора. §16 ТЗ ---------------------------------
+
+
+def get_series(pk):
+    """Серия по номеру. Нет такой — None."""
+    return LessonSeries.objects.filter(pk=pk).select_related("student").first()
+
+
+def student_series(student, active_only=True):
+    """Серии ученика. По умолчанию только действующие."""
+    rows = LessonSeries.objects.filter(student=student)
+    if active_only:
+        rows = rows.filter(is_active=True)
+    return list(rows)
+
+
+def _first_date_on_weekday(weekday, not_before):
+    """Первая дата этого дня недели не раньше указанной. Сама дата подходит."""
+    return not_before + timedelta(days=(weekday - not_before.weekday()) % 7)
+
+
+@dataclass(frozen=True)
+class SeriesWhen:
+    """Когда идёт серия: день недели, время и дата первого урока.
+
+    Одно и то же занятие в разных поясах — это разное «когда»: и время другое,
+    и день недели может не совпасть. Поэтому ответ всегда тройка, а не просто
+    время.
+    """
+
+    weekday: int
+    time_local: time
+    first_date: date
+
+
+def series_when(student, weekday, time_tutor, not_before):
+    """«Мой вторник в 17:00» — в день недели и время ученика.
+
+    В базе серия живёт временем ученика (§3 ТЗ), а репетитор задаёт своё, и
+    между ними нужен перевод. Перевод привязан к дате: «17:00» без даты
+    ничего не значит, а у пояса репетитора бывает переход на летнее время
+    (§15 ТЗ). Берём первый урок серии — дату этого дня недели не раньше
+    `not_before` в календаре репетитора.
+
+    Вместе со временем может уехать и день недели: поздний вечер понедельника
+    в Мадриде — это уже вторник в Уфе.
+    """
+    first = _first_date_on_weekday(weekday, not_before)
+    local = local_to_utc(first, time_tutor, tutor_timezone()).astimezone(
+        ZoneInfo(student.timezone)
+    )
+    return SeriesWhen(
+        weekday=local.weekday(), time_local=local.time(), first_date=local.date()
+    )
+
+
+def series_tutor_when(series, now=None):
+    """Тот же вопрос наоборот: как серия выглядит в календаре репетитора.
+
+    Нужно форме правки: репетитор видит своё время, а не время ученика.
+    Привязываемся к ближайшему уроку серии, а не к её началу: оно могло быть
+    давно, а нас интересует, как серия идёт сейчас.
+    """
+    now = now or timezone.now()
+    today = now.astimezone(ZoneInfo(series.student.timezone)).date()
+    anchor = _first_date_on_weekday(series.weekday, max(series.active_from, today))
+    local = local_to_utc(anchor, series.time_local, series.student.timezone).astimezone(
+        ZoneInfo(tutor_timezone())
+    )
+    return SeriesWhen(
+        weekday=local.weekday(), time_local=local.time(), first_date=local.date()
+    )
+
+
+def _student_date(day, student):
+    """Дата ученика, на которую приходится полночь репетитора этого дня.
+
+    Границу «применить с этой даты» репетитор задаёт в своём календаре, а
+    уроки помечены датой ученика. У ученика западнее полночь репетитора — это
+    ещё вчерашний вечер, и без перевода вечерний урок остался бы нетронутым.
+    """
+    return (
+        local_to_utc(day, time(0, 0), tutor_timezone())
+        .astimezone(ZoneInfo(student.timezone))
+        .date()
+    )
+
+
+@transaction.atomic
+def create_series(
+    student, weekday, time_tutor, duration_minutes, mode, active_from, now=None
+):
+    """Завести регулярную договорённость и сразу построить по ней уроки.
+
+    Ждать ночного extend_schedule незачем: уроки строит тот же
+    apply_series_change, что и при любой другой правке серии. Возвращает пару
+    (серия, что стало с уроками).
+    """
+    when = series_when(student, weekday, time_tutor, active_from)
+    series = LessonSeries.objects.create(
+        student=student,
+        weekday=when.weekday,
+        time_local=when.time_local,
+        duration_minutes=duration_minutes,
+        mode=mode,
+        active_from=when.first_date,
+        is_active=True,
+    )
+    return series, apply_series_change(series, now=now)
+
+
+@transaction.atomic
+def update_series(
+    series, weekday, time_tutor, duration_minutes, mode, from_date, now=None
+):
+    """Поменять день, время, длительность или формат серии с указанной даты.
+
+    Дата — в календаре репетитора: правку задаёт он. Прошедшие уроки и всё,
+    что не planned, apply_series_change не трогает ни при каких условиях, так
+    что история не страдает (§5 ТЗ).
+
+    «Действует с» при этом не сдвигается вперёд: серия шла и до правки, и
+    уроки, которые она уже породила, остаются её уроками.
+    """
+    when = series_when(series.student, weekday, time_tutor, from_date)
+    series.weekday = when.weekday
+    series.time_local = when.time_local
+    series.duration_minutes = duration_minutes
+    series.mode = mode
+    series.active_from = min(series.active_from, when.first_date)
+    series.save(
+        update_fields=[
+            "weekday",
+            "time_local",
+            "duration_minutes",
+            "mode",
+            "active_from",
+        ]
+    )
+    return apply_series_change(
+        series, from_date=_student_date(from_date, series.student), now=now
+    )
+
+
+@transaction.atomic
+def stop_series(series, now=None):
+    """Остановить серию: ученик закончил заниматься.
+
+    Будущие уроки серии исчезают из расписания — договорённости больше нет,
+    и держать по ней занятия не за что. Прошедшие, проведённые и отменённые
+    остаются: это история (§5 ТЗ).
+
+    Строку не удаляем, а выключаем: по ней видно, когда и как человек
+    занимался, и на неё ссылаются прошедшие уроки.
+    """
+    now = now or timezone.now()
+    series.is_active = False
+    series.active_until = now.astimezone(ZoneInfo(series.student.timezone)).date()
+    series.save(update_fields=["is_active", "active_until"])
+    return apply_series_change(series, now=now)
 
 
 # --- Свободные слоты ---------------------------------------------------------
@@ -1894,9 +2084,7 @@ def student_card(student, now=None):
     past = list(past_lessons(student, now=now, limit=CARD_ROWS))
     return StudentCard(
         student=student,
-        series=list(
-            LessonSeries.objects.filter(student=student, is_active=True)
-        ),
+        series=student_series(student),
         upcoming=upcoming,
         past=past,
         homework=homework_cards(student)[:CARD_ROWS],

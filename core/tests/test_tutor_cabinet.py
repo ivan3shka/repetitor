@@ -1,8 +1,11 @@
 """Кабинет репетитора: кого пускаем, «Сегодня» и раздел «Ученики». §16 ТЗ."""
 
+import re
 from datetime import datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.template.defaultfilters import date as date_filter
 from django.urls import reverse
 from django.utils import timezone
@@ -558,3 +561,22 @@ class StudentCardTests(TestCase):
         """По номеру репетитора карточка не открывается: он не ученик."""
         url = reverse("tutor_student", args=[self.tutor.pk])
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class TemplateCommentTests(TestCase):
+    """Комментарии в шаблонах не должны попадать на страницу.
+
+    ``{# … #}`` в Django однострочный: перенос строки внутри него уже не
+    комментарий, а обычный текст, и он показывается пользователю как есть.
+    Многострочные пояснения пишутся через ``{% comment %}``.
+    """
+
+    def test_no_multiline_hash_comments(self):
+        pattern = re.compile(r"\{#.*?#\}", re.S)
+        leaking = [
+            f"{path}: {match.group(0)[:40]}…"
+            for path in Path(settings.BASE_DIR, "templates").rglob("*.html")
+            for match in pattern.finditer(path.read_text(encoding="utf-8"))
+            if "\n" in match.group(0)
+        ]
+        self.assertEqual(leaking, [])

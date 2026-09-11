@@ -66,8 +66,8 @@
                       {% blocktranslate with before=window.buffer_before_minutes after=window.buffer_after_minutes %}· буфер {{ before }}/{{ after }} мин{% endblocktranslate %}
                     </span>
                   {% endif %}
-                  {# Убрать окно — сразу, без отдельного вопроса: уроки в нём
-                     остаются на месте, а что стало со слотами, видно справа. #}
+                  {% comment %} Убрать окно — сразу, без отдельного вопроса: уроки в нём
+                     остаются на месте, а что стало со слотами, видно справа. {% endcomment %}
                   <form method="post" action="{% url 'tutor_window_delete' window.pk %}" class="ml-auto">
                     {% csrf_token %}
                     <button type="submit" class="text-small text-ink-soft hover:text-pen">

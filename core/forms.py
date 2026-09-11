@@ -15,7 +15,7 @@ from django.utils.translation import ngettext
 from core import files as files_module
 from core import services
 from core.ip import client_ip
-from core.choices import AuthorRole, Duration, ExceptionType, Mode
+from core.choices import AuthorRole, Duration, ExceptionType, Mode, Weekday
 from core.models import (
     Availability,
     AvailabilityException,
@@ -863,6 +863,78 @@ class TutorExceptionForm(AvailabilityExceptionAdminForm):
         self.fields["date"].input_formats = [DATE_LOCAL, "%d.%m.%Y"]
         for name in ("time_from", "time_to"):
             self.fields[name].input_formats = [TIME_LOCAL, "%H:%M:%S"]
+
+
+class TutorSeriesForm(forms.Form):
+    """Серия занятий из кабинета репетитора: заведение и правка. §16 ТЗ.
+
+    День недели и время — в поясе репетитора, а не ученика: заводит серию он,
+    и держать в голове чужое время при этом не должен. Перевод в время
+    ученика, каким серия лежит в базе, делает services.series_when — здесь
+    только поля (§2 и §15 ТЗ).
+
+    Правка отличается от заведения двумя вещами: ученика менять уже нельзя —
+    серия принадлежит человеку, — а дата означает не «действует с», а «с
+    какой даты применить»: до неё расписание остаётся прежним.
+    """
+
+    student = forms.ModelChoiceField(
+        label=_("Ученик"),
+        queryset=User.objects.none(),
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    weekday = forms.TypedChoiceField(
+        label=_("День недели"),
+        choices=Weekday.choices,
+        coerce=int,
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    time_local = forms.TimeField(
+        label=_("Время"),
+        input_formats=[TIME_LOCAL, "%H:%M:%S"],
+        widget=forms.TimeInput(
+            attrs={"class": INPUT_CLASSES, "type": "time"}, format=TIME_LOCAL
+        ),
+    )
+    duration_minutes = forms.TypedChoiceField(
+        label=_("Длительность"),
+        choices=Duration.choices,
+        coerce=int,
+        initial=Duration.SHORT,
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    mode = forms.ChoiceField(
+        label=_("Формат"),
+        choices=Mode.choices,
+        initial=Mode.ONLINE,
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    start = forms.DateField(
+        label=_("Действует с"),
+        input_formats=[DATE_LOCAL, "%d.%m.%Y"],
+        widget=forms.DateInput(
+            attrs={"class": INPUT_CLASSES, "type": "date"}, format=DATE_LOCAL
+        ),
+    )
+
+    def __init__(self, *args, series=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.series = series
+        if series is None:
+            # Архивным серии не заводим: у них кабинет и бот закрыты.
+            self.fields["student"].queryset = services.active_students()
+            self.fields["start"].help_text = _(
+                "С этой даты и вперёд построятся уроки. Задним числом их никто "
+                "не создаёт."
+            )
+            return
+
+        del self.fields["student"]
+        self.fields["start"].label = _("Применить с")
+        self.fields["start"].help_text = _(
+            "До этой даты расписание останется прежним: прошедшие и уже "
+            "перенесённые уроки правка не трогает."
+        )
 
 
 class HomeworkAdminForm(forms.ModelForm):

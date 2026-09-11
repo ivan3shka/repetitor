@@ -67,8 +67,8 @@
   </div>
 
   {# --- Что можно сделать ------------------------------------------------ #}
-  {# Запрос ученика решается на «Сегодня», здесь о нём только предупреждаем:
-     двинуть урок, которого он как раз просил не трогать, — плохая идея. #}
+  {% comment %} Запрос ученика решается на «Сегодня», здесь о нём только предупреждаем:
+     двинуть урок, которого он как раз просил не трогать, — плохая идея. {% endcomment %}
 
   {% if request_pending %}
     <div class="mt-4 rounded-card border border-pen bg-surface p-5">
@@ -91,8 +91,8 @@
 
   {% if lesson.status == "planned" %}
     <div class="mt-4 flex flex-wrap items-center gap-3">
-      {# Отметка «проведён» меняет счётчик уроков и может позвать отзыв,
-         поэтому уходит POST'ом, а не ссылкой. #}
+      {% comment %} Отметка «проведён» меняет счётчик уроков и может позвать отзыв,
+         поэтому уходит POST'ом, а не ссылкой. {% endcomment %}
       <form method="post" action="{% url 'tutor_lesson_done' lesson.pk %}">
         {% csrf_token %}
         <button type="submit" class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">

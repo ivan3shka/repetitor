@@ -27,8 +27,8 @@
   {% endif %}
 
   {# --- Что делать прямо отсюда ------------------------------------------ #}
-  {# Ученик уезжает в адрес кнопки: форма нового урока подставит его сама,
-     искать в общем списке всех учеников не приходится. #}
+  {% comment %} Ученик уезжает в адрес кнопки: форма нового урока подставит его сама,
+     искать в общем списке всех учеников не приходится. {% endcomment %}
 
   <div class="mt-5 flex flex-wrap gap-3">
     {% if card.lesson_for_homework %}
@@ -128,19 +128,60 @@
     </button>
   </form>
 
+  {# --- Серии занятий ------------------------------------------------------ #}
+
+  <div class="mt-10 flex flex-wrap items-baseline gap-x-3">
+    <h2 class="font-head text-d3 font-semibold text-ink">{% translate "Серии занятий" %}</h2>
+    <a href="{% url 'tutor_series_new' %}?student={{ card.student.pk }}"
+       class="ml-auto rounded-ctl bg-ink px-4 py-2 text-small text-white hover:opacity-90">
+      {% translate "Завести серию" %}
+    </a>
+  </div>
+  <p class="mt-1 max-w-measure text-small text-ink-soft">
+    {% translate "Регулярная договорённость, из которой строятся уроки. Время показано в поясе ученика — в форме оно вводится в вашем." %}
+  </p>
+
+  <div class="mt-3 grid gap-2">
+    {% for series in card.series %}
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3">
+        <a href="{% url 'tutor_series' series.pk %}"
+           class="font-head text-lead font-semibold text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+          {{ series.get_weekday_display|lower }} {{ series.time_local|time:"H:i" }}
+        </a>
+        <span class="text-small text-ink-soft">
+          {% blocktranslate with tz=card.student.timezone %}по {{ tz }}{% endblocktranslate %}
+        </span>
+        <span class="text-small text-ink-soft">
+          · {{ series.duration_minutes }}&nbsp;{% translate "мин" %} · {{ series.get_mode_display|lower }}
+        </span>
+        <span class="text-small text-ink-soft">
+          {% blocktranslate with since=series.active_from|date:"j E Y" %}· с {{ since }}{% endblocktranslate %}
+        </span>
+        {% comment %} Остановка — с подтверждением на странице серии: из расписания
+           уходят будущие уроки, и делать это одной кнопкой из списка не
+           стоит. {% endcomment %}
+        <a href="{% url 'tutor_series' series.pk %}" class="ml-auto text-small text-ink-soft hover:text-ink">
+          {% translate "изменить" %}
+        </a>
+      </div>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">
+          {% translate "Действующих серий нет: уроки по расписанию не строятся, пока её не завести." %}
+        </p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if change %}
+    <div class="mt-3">
+      {% include "cabinet/tutor/partials/series_change.html" %}
+    </div>
+  {% endif %}
+
   {# --- Расписание --------------------------------------------------------- #}
 
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Расписание" %}</h2>
-
-  {% if card.series %}
-    <p class="mt-2 text-small text-ink-soft">
-      {% translate "Регулярно:" %}
-      {% for series in card.series %}
-        {{ series.get_weekday_display|lower }} {{ series.time_local|time:"H:i" }}
-        {% blocktranslate with tz=card.student.timezone %}(по {{ tz }}){% endblocktranslate %}{% if not forloop.last %}, {% endif %}
-      {% endfor %}
-    </p>
-  {% endif %}
 
   <div class="mt-3 grid gap-2">
     {% for lesson in card.upcoming %}
@@ -166,8 +207,8 @@
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашние задания" %}</h2>
 
   <div class="mt-3 grid gap-2">
-    {# Переменную карточки зовут card_item: имя card в этом шаблоне уже
-       занято карточкой самого ученика. #}
+    {% comment %} Переменную карточки зовут card_item: имя card в этом шаблоне уже
+       занято карточкой самого ученика. {% endcomment %}
     {% for card_item in card.homework %}
       {% include "cabinet/tutor/partials/homework_row.html" with card=card_item hide_student=True %}
     {% empty %}

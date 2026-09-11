@@ -1,8 +1,13 @@
+import importlib
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from django.urls import reverse
+from django.contrib.staticfiles import finders
+from django.test import override_settings
+from django.urls import clear_url_caches, resolve, reverse
 from django.utils import timezone
+
+import config.urls
 
 from core import services
 from core.choices import (
@@ -359,3 +364,65 @@ class LessonSeriesAdminTests(TestCase):
     def test_student_field_offers_students(self):
         response = self.client.get(reverse("admin:core_lessonseries_add"))
         self.assertContains(response, 'name="student"')
+
+
+class AdminStaticTests(TestCase):
+    """Статика админки. Без неё половина полей в админке мертва.
+
+    Собственных стилей и скриптов у сайта нет — лендинг и кабинет берут всё с
+    CDN, — поэтому неработающий /static/ долго никак себя не проявлял. А в
+    админке на нём держится select2, и без него поле с автодополнением
+    («Ученик» у серии занятий и у урока) превращается в пустой список: в самом
+    html вариантов нет, они подгружаются скриптом.
+
+    Под gunicorn Django раздаёт статику только если её явно завести в
+    urlpatterns: сам это делает лишь runserver, которого у нас нигде нет.
+    """
+
+    def test_autocomplete_script_is_where_admin_asks_for_it(self):
+        self.assertIsNotNone(finders.find("admin/js/autocomplete.js"))
+
+    def test_static_is_served(self):
+        """/static/ отдаёт файл, а не 404."""
+        with override_settings(DEBUG=True):
+            importlib.reload(config.urls)
+            clear_url_caches()
+            try:
+                match = resolve(
+                    "/static/admin/js/autocomplete.js", urlconf=config.urls
+                )
+                self.assertEqual(
+                    match.func.__module__, "django.contrib.staticfiles.views"
+                )
+            finally:
+                # Возвращаем urlconf как было: DEBUG в тестах выключен, и
+                # соседние тесты должны видеть обычные адреса.
+                importlib.reload(config.urls)
+                clear_url_caches()
+
+    def test_student_autocomplete_answers_for_a_series(self):
+        """Тот самый запрос, который шлёт select2, когда ищут ученика.
+
+        Отвечает на него админка пользователя, а не серии: без search_fields
+        у UserAdmin поиск молча вернул бы пусто.
+        """
+        tutor = make_tutor(email="static@test.local", is_staff=True, is_superuser=True)
+        student = make_student(email="poisk@test.local", full_name="Анна Соколова")
+        self.client.force_login(tutor)
+
+        for model in ("lessonseries", "lesson"):
+            with self.subTest(model=model):
+                response = self.client.get(
+                    reverse("admin:autocomplete"),
+                    {
+                        "app_label": "core",
+                        "model_name": model,
+                        "field_name": "student",
+                        "term": "Анна",
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [row["id"] for row in response.json()["results"]],
+                    [str(student.pk)],
+                )

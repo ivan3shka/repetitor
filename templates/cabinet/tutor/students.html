@@ -25,8 +25,8 @@
     {% endfor %}
   </div>
 
-  {# Архивные — ниже и отдельно: они не сегодняшнее дело, но история по ним
-     нужна, поэтому карточки у них открываются как у всех (§16 ТЗ). #}
+  {% comment %} Архивные — ниже и отдельно: они не сегодняшнее дело, но история по ним
+     нужна, поэтому карточки у них открываются как у всех (§16 ТЗ). {% endcomment %}
   {% if archived %}
     <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "В архиве" %}</h2>
     <div class="mt-3 grid gap-2">
@@ -41,9 +41,9 @@
        class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
       {% translate "Завести ученика" %}
     </a>
-    <a href="{% url 'admin:core_lessonseries_changelist' %}"
+    <a href="{% url 'tutor_series_new' %}"
        class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
-      {% translate "Серии занятий" %} →
+      {% translate "Завести серию" %}
     </a>
   </div>
 

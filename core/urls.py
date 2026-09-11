@@ -86,6 +86,23 @@ urlpatterns = [
         views.TutorLessonDoneView.as_view(),
         name="tutor_lesson_done",
     ),
+    # Серии занятий: главное действие при новом ученике (§16 ТЗ). «new»
+    # раньше номера — как и у уроков, ради читаемости.
+    path(
+        "cabinet/tutor/series/new/",
+        views.TutorSeriesView.as_view(),
+        name="tutor_series_new",
+    ),
+    path(
+        "cabinet/tutor/series/<int:pk>/",
+        views.TutorSeriesView.as_view(),
+        name="tutor_series",
+    ),
+    path(
+        "cabinet/tutor/series/<int:pk>/stop/",
+        views.TutorSeriesStopView.as_view(),
+        name="tutor_series_stop",
+    ),
     path("cabinet/tutor/chats/", views.TutorChatsView.as_view(), name="tutor_chats"),
     path(
         "cabinet/tutor/chats/<int:pk>/",

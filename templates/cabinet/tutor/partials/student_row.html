@@ -31,9 +31,9 @@
 
   {% if row.unread or row.debts %}
     <p class="mt-2 flex flex-wrap gap-x-4 text-small text-pen">
-      {# Считаем числом, а не «одно сообщение / два сообщения»: русское
+      {% comment %} Считаем числом, а не «одно сообщение / два сообщения»: русское
          склонение по числу вытягивает три формы, и в двух языках сразу это
-         больше возни, чем пользы от строки в списке. #}
+         больше возни, чем пользы от строки в списке. {% endcomment %}
       {% if row.unread %}
         <span>{% blocktranslate with n=row.unread %}Непрочитанных: {{ n }}{% endblocktranslate %}</span>
       {% endif %}

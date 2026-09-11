@@ -1,0 +1,91 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Серия занятий: новая и правка существующей. §16 ТЗ.
+
+  Один шаблон на обе формы: поля перебираются циклом, потому что порядок и
+  состав задаёт форма — у правки нет поля «ученик», а дата означает не
+  «действует с», а «применить с».
+
+  День недели и время — в поясе репетитора. В базе серия лежит временем
+  ученика, перевод делает services (§15 ТЗ).
+{% endcomment %}
+
+{% block title %}{% if series %}{% translate "Серия занятий" %}{% else %}{% translate "Новая серия" %}{% endif %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-2xl px-4 py-10 md:px-6">
+
+  {% if student %}
+    <a href="{% url 'tutor_student' student.pk %}" class="text-small text-ink-soft hover:text-ink">
+      ← {{ student.full_name }}
+    </a>
+  {% else %}
+    <a href="{% url 'tutor_students' %}" class="text-small text-ink-soft hover:text-ink">
+      ← {% translate "К ученикам" %}
+    </a>
+  {% endif %}
+
+  <h1 class="mt-3 font-head text-d2 font-semibold tracking-tight text-ink">
+    {% if series %}{% translate "Серия занятий" %}{% else %}{% translate "Новая серия" %}{% endif %}
+  </h1>
+
+  <p class="mt-2 max-w-measure text-small text-ink-soft">
+    {% blocktranslate with tz=user.timezone %}Регулярная договорённость: «каждый вторник в 17:00». Время в вашем поясе, {{ tz }} — ученику оно покажется в его собственном.{% endblocktranslate %}
+  </p>
+
+  {% if series %}
+    <p class="mt-1 max-w-measure text-small text-ink-soft">
+      {% blocktranslate with name=student.full_name tz=student.timezone when=series.time_local|time:"H:i" day=series.get_weekday_display|lower %}У {{ name }} это {{ day }} в {{ when }} по {{ tz }}.{% endblocktranslate %}
+    </p>
+  {% endif %}
+
+  <form method="post" class="mt-6 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <p class="mb-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">
+        {{ form.non_field_errors|join:" " }}
+      </p>
+    {% endif %}
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      {% for field in form %}
+        <div>
+          <label for="{{ field.id_for_label }}" class="block text-small text-ink-soft">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <p class="mt-1 max-w-measure text-small text-ink-soft">{{ field.help_text }}</p>
+          {% endif %}
+          {% if field.errors %}
+            <p class="mt-1 text-small text-pen">{{ field.errors|join:" " }}</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <button type="submit" class="mt-5 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Сохранить" %}
+    </button>
+  </form>
+
+  {% if series %}
+    {# Остановка — отдельной формой и внизу: это конец занятий, а не правка. #}
+    <form method="post" action="{% url 'tutor_series_stop' series.pk %}" class="mt-6">
+      {% csrf_token %}
+      <button type="submit" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-pen hover:text-pen">
+        {% translate "Ученик закончил заниматься" %}
+      </button>
+      <p class="mt-2 max-w-measure text-small text-ink-soft">
+        {% translate "Серия перестанет действовать, а будущие уроки по ней уйдут из расписания. Прошедшие останутся." %}
+      </p>
+    </form>
+  {% endif %}
+
+  <p class="mt-6 max-w-measure text-small text-ink-soft">
+    {% translate "После сохранения в карточке ученика будет видно, какие уроки построились, какие переехали и какие исчезли." %}
+  </p>
+
+</section>
+{% endblock %}

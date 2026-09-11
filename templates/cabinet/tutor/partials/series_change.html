@@ -1,0 +1,81 @@
+{% load i18n %}
+{% comment %}
+  Что стало с уроками после правки серии. §16 ТЗ.
+
+  Тот же ответ на вопрос «что я сейчас сделал», что и разница по слотам в
+  разделе расписания: появилось, переехало, исчезло. Показывается один раз —
+  разница лежит в сессии и достаётся оттуда при отрисовке.
+
+  Моменты приходят по UTC, а шаблон рисует их в поясе репетитора: пояс
+  включён на весь запрос кабинета (§15 ТЗ).
+{% endcomment %}
+
+<div class="rounded-card border border-ink bg-surface p-5">
+  <h2 class="font-head text-lead font-semibold text-ink">
+    {% translate "Что стало с уроками" %}
+  </h2>
+
+  <div class="mt-4 grid gap-4 sm:grid-cols-3">
+
+    <div>
+      <p class="text-small text-ink">
+        {% blocktranslate count counter=change.appeared_total %}Построился {{ counter }} урок{% plural %}Построилось уроков: {{ counter }}{% endblocktranslate %}
+      </p>
+      <ul class="mt-2 grid gap-1">
+        {% for moment in change.appeared %}
+          <li class="text-small text-ink">{{ moment|date:"l, j E, H:i" }}</li>
+        {% empty %}
+          <li class="text-small text-ink-soft">{% translate "ничего нового" %}</li>
+        {% endfor %}
+      </ul>
+      {% if change.appeared_total > change.shown %}
+        <p class="mt-1 text-small text-ink-soft">
+          {% blocktranslate with shown=change.shown %}…и другие, показаны первые {{ shown }}{% endblocktranslate %}
+        </p>
+      {% endif %}
+    </div>
+
+    <div>
+      <p class="text-small text-ink">
+        {% blocktranslate count counter=change.moved_total %}Переехал {{ counter }} урок{% plural %}Переехало уроков: {{ counter }}{% endblocktranslate %}
+      </p>
+      <ul class="mt-2 grid gap-1">
+        {% for was, now in change.moved %}
+          <li class="text-small text-ink">
+            {{ was|date:"l, j E, H:i" }} → {{ now|date:"l, j E, H:i" }}
+          </li>
+        {% empty %}
+          <li class="text-small text-ink-soft">{% translate "никто не переехал" %}</li>
+        {% endfor %}
+      </ul>
+      {% if change.moved_total > change.shown %}
+        <p class="mt-1 text-small text-ink-soft">
+          {% blocktranslate with shown=change.shown %}…и другие, показаны первые {{ shown }}{% endblocktranslate %}
+        </p>
+      {% endif %}
+    </div>
+
+    <div>
+      <p class="text-small text-pen">
+        {% blocktranslate count counter=change.gone_total %}Исчез {{ counter }} урок{% plural %}Исчезло уроков: {{ counter }}{% endblocktranslate %}
+      </p>
+      <ul class="mt-2 grid gap-1">
+        {% for moment in change.gone %}
+          <li class="text-small text-ink">{{ moment|date:"l, j E, H:i" }}</li>
+        {% empty %}
+          <li class="text-small text-ink-soft">{% translate "ничего не исчезло" %}</li>
+        {% endfor %}
+      </ul>
+      {% if change.gone_total > change.shown %}
+        <p class="mt-1 text-small text-ink-soft">
+          {% blocktranslate with shown=change.shown %}…и другие, показаны первые {{ shown }}{% endblocktranslate %}
+        </p>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <p class="mt-4 max-w-measure text-small text-ink-soft">
+    {% translate "Прошедшие, проведённые и уже перенесённые уроки правка серии не трогает: это история." %}
+  </p>
+</div>
