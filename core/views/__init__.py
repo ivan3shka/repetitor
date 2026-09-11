@@ -28,6 +28,7 @@ from core.views.tutor import (
     TutorCalendarView,
     TutorChatsView,
     TutorHomeView,
+    TutorResolveView,
     TutorStudentsView,
 )
 
@@ -48,6 +49,7 @@ __all__ = [
     "TutorCalendarView",
     "TutorChatsView",
     "TutorHomeView",
+    "TutorResolveView",
     "TutorStudentsView",
     "attachment_download",
     "detect_timezone",

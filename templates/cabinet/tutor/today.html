@@ -14,6 +14,22 @@
     {{ today.date|date:"l, j E Y" }}
   </p>
 
+  {# --- Запросы на перенос и отмену -------------------------------------- #}
+  {# Первыми: это единственное на странице, чего ждёт другой человек. Пока
+     решения нет, у ученика в расписании висит неясность (§16 ТЗ). #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Ждут решения" %}</h2>
+
+  <div class="mt-3 grid gap-2">
+    {% for item in requests %}
+      {% include "cabinet/tutor/partials/request_row.html" %}
+    {% empty %}
+      {# Пустая очередь — это хорошо, поэтому и места ей одна строка: ниже
+         лежит то, чем день занят на самом деле. #}
+      <p class="text-ink-soft">{% translate "Ничего не ждёт решения." %}</p>
+    {% endfor %}
+  </div>
+
   {# --- Уроки на сегодня и на завтра ------------------------------------- #}
 
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Уроки" %}</h2>

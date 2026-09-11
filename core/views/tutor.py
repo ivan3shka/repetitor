@@ -8,21 +8,28 @@
 вьюхам: забыть её в одной из них было бы слишком легко (§13 ТЗ).
 """
 
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import TemplateView
+from django.views.generic import TemplateView, View
 
 from core import services
 from core.access import TutorOnlyMixin
 
 
 class TutorHomeView(TutorOnlyMixin, TemplateView):
-    """«Сегодня»: уроки на сегодня и завтра, непрочитанное, несданное."""
+    """«Сегодня»: запросы на решение, уроки на два дня, непрочитанное, несданное."""
 
     template_name = "cabinet/tutor/today.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        # Запросы — первым делом: пока репетитор молчит, у ученика в
+        # расписании висит неясность, а слот держится и никому не достаётся.
+        context["requests"] = services.pending_requests()
         # Два дня: сегодня и завтра. День считается по поясу репетитора —
         # вечерний урок иначе уезжает во «вчера» (§15 ТЗ).
         days = services.tutor_schedule(days=2)
@@ -31,6 +38,45 @@ class TutorHomeView(TutorOnlyMixin, TemplateView):
         context["unread"] = services.unread_threads()
         context["debts"] = services.overdue_homework()
         return context
+
+
+class TutorResolveView(TutorOnlyMixin, View):
+    """Решение по запросу на перенос прямо с экрана «Сегодня». §16 ТЗ.
+
+    Только POST: решение меняет расписание и уходит уведомлением ученику,
+    по ссылке такое делать нельзя. Кнопок две, и различаются они именем в
+    POST — так же, как на странице запроса в админке.
+
+    Своей логики здесь нет: занятость слота, статус урока и уведомление
+    ученику — всё внутри services.resolve_reschedule, в одной транзакции.
+    Кабинет, админка и бот зовут её одну (§2 ТЗ).
+    """
+
+    def post(self, request, pk):
+        reschedule = services.get_reschedule_request(pk)
+        if reschedule is None:
+            raise Http404
+
+        approved = "approve" in request.POST
+        try:
+            services.resolve_reschedule(
+                reschedule,
+                approved,
+                # Комментарий читается из POST без формы: на экране таких
+                # полей столько же, сколько запросов в очереди, и одна форма
+                # на всех выдала бы всем строкам одинаковый id. Проверять в
+                # нём нечего — это свободный текст, который увидит ученик.
+                tutor_comment=request.POST.get("comment", ""),
+            )
+        except ValidationError as error:
+            # Чаще всего это гонка за слот: пока запрос ждал, время заняли.
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(
+                request,
+                _("Перенос подтверждён.") if approved else _("Запрос отклонён."),
+            )
+        return redirect("tutor_home")
 
 
 class TutorSectionView(TutorOnlyMixin, TemplateView):

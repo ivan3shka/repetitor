@@ -58,4 +58,9 @@ urlpatterns = [
         views.TutorAvailabilityView.as_view(),
         name="tutor_availability",
     ),
+    path(
+        "cabinet/tutor/request/<int:pk>/",
+        views.TutorResolveView.as_view(),
+        name="tutor_resolve",
+    ),
 ]
