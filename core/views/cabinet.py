@@ -32,6 +32,14 @@ class CabinetHomeView(LoginRequiredMixin, TemplateView):
 
     template_name = "cabinet/home.html"
 
+    def dispatch(self, request, *args, **kwargs):
+        # У репетитора свой кабинет (§16 ТЗ), а после входа все попадают
+        # сюда. Без этого он оказывался в кабинете ученика, где у него нет
+        # ни уроков, ни домашек, — то есть на пустой странице.
+        if request.user.is_authenticated and request.user.is_tutor:
+            return redirect("tutor_home")
+        return super().dispatch(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         lesson = services.next_lesson(self.request.user)

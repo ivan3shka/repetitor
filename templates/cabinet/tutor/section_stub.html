@@ -1,0 +1,37 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Раздел, экран которого ещё не написан. Один шаблон на все такие разделы:
+  заголовок, одна строка про то, что здесь будет, и ссылки туда, где это
+  уже можно сделать — в админку. Удаляется, когда заглушек не останется.
+{% endcomment %}
+
+{% block title %}{{ heading }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{{ heading }}</h1>
+
+  <div class="mt-6 rounded-card border border-grid bg-surface p-6">
+    <p class="max-w-measure text-ink">{{ summary }}</p>
+    <p class="mt-3 max-w-measure text-small text-ink-soft">
+      {% translate "Этот экран ещё не сделан. Пока то же самое делается в админке." %}
+    </p>
+
+    <div class="mt-5 flex flex-wrap gap-3">
+      {% for label, url in admin_links %}
+        <a href="{{ url }}" class="rounded-ctl border border-grid px-4 py-2 text-small text-ink hover:border-ink">
+          {{ label }} →
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <a href="{% url 'tutor_home' %}" class="mt-6 inline-block text-small text-ink-soft hover:text-ink">
+    ← {% translate "Сегодня" %}
+  </a>
+
+</section>
+{% endblock %}

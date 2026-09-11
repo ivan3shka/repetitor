@@ -1,0 +1,17 @@
+{% load i18n %}
+{% comment %}
+  Строка урока в кабинете репетитора: время, ученик, формат.
+
+  Своя, а не общая с кабинетом ученика: там строка ведёт на карточку урока,
+  а карточка отдаёт только свои уроки (§13 ТЗ), и репетитор получил бы 404.
+  Пока своего экрана урока у репетитора нет, ведём в админку — там отметка
+  «проведён» и заметки после урока.
+{% endcomment %}
+<a href="{% url 'admin:core_lesson_change' lesson.pk %}"
+   class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3 hover:border-ink">
+  <span class="font-head text-lead font-semibold text-ink">{{ lesson.starts_at_utc|date:"H:i" }}</span>
+  <span class="text-ink">{{ lesson.student.full_name }}</span>
+  <span class="ml-auto text-small text-ink-soft">
+    {{ lesson.get_mode_display }} · {{ lesson.duration_minutes }}&nbsp;{% translate "мин" %}
+  </span>
+</a>

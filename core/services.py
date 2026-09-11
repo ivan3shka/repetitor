@@ -1465,6 +1465,29 @@ def homework_card(homework):
     return HomeworkCard(homework=homework, is_submitted=submitted, is_checked=checked)
 
 
+# Насколько назад смотрим в поисках несданных работ. Домашка полугодовой
+# давности — это уже не «сегодняшнее дело», а строка в списке заданий.
+DEBT_DEPTH = timedelta(days=14)
+
+
+def overdue_homework(now=None, depth=DEBT_DEPTH):
+    """Несданные домашки, у которых вышел срок. Свежие сверху. §16 ТЗ.
+
+    Это выборка про всех учеников разом, а не про одного: она нужна и сводке
+    репетитора, и экрану «Сегодня» в его кабинете. Одно место — один ответ на
+    вопрос «кто не сдал», иначе в сводке и на экране окажутся разные списки.
+    """
+    now = now or timezone.now()
+    homeworks = (
+        Homework.objects.filter(due_at_utc__lt=now, due_at_utc__gte=now - depth)
+        .select_related("lesson", "lesson__student")
+        .prefetch_related("messages__author")
+        .order_by("-due_at_utc")
+    )
+    cards = [homework_card(homework) for homework in homeworks]
+    return [card for card in cards if not card.is_submitted]
+
+
 def homework_choices(student):
     """Домашки, к которым ученик может привязать сообщение в ленте."""
     return (
@@ -2012,9 +2035,6 @@ DELIVER_BUDGET = timedelta(minutes=2)
 DIGEST_FROM = time(8, 0)
 DIGEST_UNTIL = time(12, 0)
 
-# Насколько назад смотрим в сводке в поисках несданных работ.
-DIGEST_DEBT_DEPTH = timedelta(days=14)
-
 
 def _cabinet_link(user, url_name, *args):
     """Адрес страницы кабинета на языке получателя.
@@ -2215,25 +2235,11 @@ def _enqueue_daily_digest(now):
 
 
 def _digest_debtors(now):
-    """Кто не сдал домашку: пары (имя ученика, срок). Свежие сверху.
-
-    Смотрим только на недавние просрочки: домашка полугодовой давности —
-    это уже не «сегодняшнее дело», а её место в списке домашних заданий.
-    """
-    homeworks = (
-        Homework.objects.filter(
-            due_at_utc__lt=now, due_at_utc__gte=now - DIGEST_DEBT_DEPTH
-        )
-        .select_related("lesson", "lesson__student")
-        .prefetch_related("messages__author")
-        .order_by("-due_at_utc")
-    )
-    debtors = []
-    for homework in homeworks:
-        submitted, _checked = _homework_state(homework)
-        if not submitted:
-            debtors.append((homework.lesson.student.full_name, homework.due_at_utc))
-    return debtors
+    """Кто не сдал домашку: пары (имя ученика, срок) для текста сводки."""
+    return [
+        (card.lesson.student.full_name, card.homework.due_at_utc)
+        for card in overdue_homework(now=now)
+    ]
 
 
 # --- Разбор очереди ----------------------------------------------------------

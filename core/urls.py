@@ -39,4 +39,23 @@ urlpatterns = [
     path("cabinet/profile/", views.ProfileView.as_view(), name="profile"),
     path("cabinet/timezone/", views.detect_timezone, name="detect_timezone"),
     path("cabinet/telegram/", views.telegram_connect, name="telegram_connect"),
+    # Кабинет репетитора (§16 ТЗ). Отдельная ветка адресов, а не флаг внутри
+    # кабинета ученика: у них не совпадает ни одна страница.
+    path("cabinet/tutor/", views.TutorHomeView.as_view(), name="tutor_home"),
+    path(
+        "cabinet/tutor/students/",
+        views.TutorStudentsView.as_view(),
+        name="tutor_students",
+    ),
+    path(
+        "cabinet/tutor/calendar/",
+        views.TutorCalendarView.as_view(),
+        name="tutor_calendar",
+    ),
+    path("cabinet/tutor/chats/", views.TutorChatsView.as_view(), name="tutor_chats"),
+    path(
+        "cabinet/tutor/availability/",
+        views.TutorAvailabilityView.as_view(),
+        name="tutor_availability",
+    ),
 ]

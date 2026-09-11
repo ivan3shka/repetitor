@@ -75,7 +75,8 @@ echo "==> curl /ru/login/"
 curl -fsS "http://localhost:$PORT/ru/login/" -o /dev/null || fail "страница входа не открылась"
 
 echo "==> Кабинет закрыт для неавторизованных"
-for page in cabinet cabinet/schedule cabinet/schedule/past cabinet/homework cabinet/feedback cabinet/review cabinet/profile cabinet/file/1 cabinet/lesson/1/reschedule; do
+for page in cabinet cabinet/schedule cabinet/schedule/past cabinet/homework cabinet/feedback cabinet/review cabinet/profile cabinet/file/1 cabinet/lesson/1/reschedule \
+    cabinet/tutor cabinet/tutor/students cabinet/tutor/calendar cabinet/tutor/chats cabinet/tutor/availability; do
     url="http://localhost:$PORT/ru/$page/"
     code="$(curl -s -o /dev/null -w '%{http_code}' "$url")"
     [ "$code" = "302" ] || fail "/ru/$page/ ответил $code вместо редиректа на вход"

@@ -23,6 +23,13 @@ from core.views.cabinet import (
 )
 from core.views.language import set_language
 from core.views.landing import index, lead_create, privacy
+from core.views.tutor import (
+    TutorAvailabilityView,
+    TutorCalendarView,
+    TutorChatsView,
+    TutorHomeView,
+    TutorStudentsView,
+)
 
 __all__ = [
     "CabinetHomeView",
@@ -37,6 +44,11 @@ __all__ = [
     "RescheduleView",
     "ReviewView",
     "ScheduleView",
+    "TutorAvailabilityView",
+    "TutorCalendarView",
+    "TutorChatsView",
+    "TutorHomeView",
+    "TutorStudentsView",
     "attachment_download",
     "detect_timezone",
     "index",

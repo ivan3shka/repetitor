@@ -1,0 +1,104 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Сегодня" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+    {% translate "Сегодня" %}
+  </h1>
+  <p class="mt-2 text-small text-ink-soft">
+    {# Даты и время — в поясе репетитора: его включает UserTimezoneMiddleware. #}
+    {{ today.date|date:"l, j E Y" }}
+  </p>
+
+  {# --- Уроки на сегодня и на завтра ------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Уроки" %}</h2>
+
+  <div class="mt-3 grid gap-2">
+    {% for lesson in today.lessons %}
+      {% include "cabinet/tutor/partials/lesson_row.html" %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "На сегодня уроков нет." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  <h3 class="mt-6 text-small text-ink-soft">
+    {% blocktranslate with day=tomorrow.date|date:"l, j E" %}Завтра, {{ day }}{% endblocktranslate %}
+  </h3>
+  <div class="mt-2 grid gap-2">
+    {% for lesson in tomorrow.lessons %}
+      {% include "cabinet/tutor/partials/lesson_row.html" %}
+    {% empty %}
+      <p class="text-ink-soft">{% translate "Завтра уроков нет." %}</p>
+    {% endfor %}
+  </div>
+
+  {# --- Непрочитанные сообщения ------------------------------------------ #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">
+    {% translate "Непрочитанные сообщения" %}
+  </h2>
+
+  <div class="mt-3 grid gap-2">
+    {% for item in unread %}
+      {# Своего экрана чатов ещё нет, поэтому ответ пока в админке. #}
+      <a {% if item.last %}href="{% url 'admin:core_thread_change' item.last.thread_id %}"{% else %}href="{% url 'tutor_chats' %}"{% endif %}
+         class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span class="font-head text-lead font-semibold text-ink">{{ item.student.full_name }}</span>
+          <span class="ml-auto text-small text-pen">
+            {% blocktranslate count counter=item.count %}{{ counter }} новое{% plural %}{{ counter }} новых{% endblocktranslate %}
+          </span>
+        </div>
+        {% if item.last %}
+          <p class="mt-2 max-w-measure truncate text-ink">
+            {{ item.last.text|default:_("Файл без подписи") }}
+          </p>
+          <p class="mt-1 text-small text-ink-soft">{{ item.last.created_at|date:"j E, H:i" }}</p>
+        {% endif %}
+      </a>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Все сообщения прочитаны." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {# --- Несданные домашки ------------------------------------------------ #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">
+    {% translate "Несданные домашки" %}
+  </h2>
+  <p class="mt-1 text-small text-ink-soft">
+    {% translate "Просрочки за последние две недели." %}
+  </p>
+
+  <div class="mt-3 grid gap-2">
+    {% for card in debts %}
+      <a href="{% url 'admin:core_homework_change' card.homework.pk %}"
+         class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span class="font-head text-lead font-semibold text-ink">{{ card.lesson.student.full_name }}</span>
+          <span class="ml-auto text-small text-pen">
+            {% blocktranslate with due=card.homework.due_at_utc|date:"j E, H:i" %}Срок вышел {{ due }}{% endblocktranslate %}
+          </span>
+        </div>
+        {% if card.homework.text %}
+          <p class="mt-2 max-w-measure truncate text-ink">{{ card.homework.text }}</p>
+        {% endif %}
+      </a>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Долгов нет: все работы сданы." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+</section>
+{% endblock %}
