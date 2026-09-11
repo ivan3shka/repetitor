@@ -1,0 +1,245 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Карточка ученика: всё про одного человека на одной странице, без прыжков
+  по разделам админки (§16 ТЗ).
+
+  Даты и время везде в поясе репетитора — его включает UserTimezoneMiddleware.
+  Пояс самого ученика показан в профиле отдельной строкой: по нему считается
+  время его серий, и расходиться эти два числа могут на полсуток.
+{% endcomment %}
+
+{% block title %}{{ card.student.full_name }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_students' %}" class="text-small text-ink-soft hover:text-ink">
+    ← {% translate "Ученики" %}
+  </a>
+
+  <h1 class="mt-3 font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+    {{ card.student.full_name }}
+  </h1>
+  {% if card.student.is_archived %}
+    <p class="mt-2 text-small text-ink-soft">{% translate "В архиве: кабинет и бот у него закрыты." %}</p>
+  {% endif %}
+
+  {# --- Что делать прямо отсюда ------------------------------------------ #}
+  {# Своих экранов у домашки и урока пока нет, поэтому кнопки ведут в админку,
+     но уже с подставленным учеником и уроком: искать их в общем списке всех
+     учеников не приходится. #}
+
+  <div class="mt-5 flex flex-wrap gap-3">
+    {% if card.lesson_for_homework %}
+      <a href="{% url 'admin:core_homework_add' %}?lesson={{ card.lesson_for_homework.pk }}"
+         class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+        {% translate "Задать домашку" %}
+      </a>
+    {% endif %}
+    <a href="{% url 'admin:core_lesson_add' %}?student={{ card.student.pk }}"
+       class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+      {% translate "Поставить урок" %}
+    </a>
+    <a href="{% url 'admin:core_thread_reply' card.thread.pk %}"
+       class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+      {% translate "Написать сообщение" %}
+    </a>
+  </div>
+
+  {# --- Профиль ----------------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Профиль" %}</h2>
+
+  <dl class="mt-3 grid gap-x-8 gap-y-3 rounded-card border border-grid bg-surface p-5 sm:grid-cols-2">
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Почта" %}</dt>
+      <dd class="text-ink">{{ card.student.email }}</dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Telegram" %}</dt>
+      <dd class="text-ink">
+        {% if card.student.telegram_id %}
+          {% if card.student.telegram_username %}@{{ card.student.telegram_username }}{% else %}{% translate "привязан" %}{% endif %}
+        {% else %}
+          {% translate "не привязан — уведомления видит плашками в кабинете" %}
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Класс" %}</dt>
+      <dd class="text-ink">{{ card.profile.grade|default:"—" }}</dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Школьная система" %}</dt>
+      <dd class="text-ink">{{ card.profile.get_school_system_display|default:"—" }}</dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Часовой пояс" %}</dt>
+      <dd class="text-ink">{{ card.student.timezone }}</dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Обычный формат" %}</dt>
+      <dd class="text-ink">{{ card.profile.get_default_mode_display|default:"—" }}</dd>
+    </div>
+    <div class="sm:col-span-2">
+      <dt class="text-small text-ink-soft">{% translate "Где занимаемся" %}</dt>
+      <dd class="max-w-measure break-words text-ink">
+        {% if card.profile.meet_link %}
+          <a href="{{ card.profile.meet_link }}" class="text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">{{ card.profile.meet_link }}</a>
+        {% endif %}
+        {% if card.profile.offline_note %}
+          {% if card.profile.meet_link %}<br>{% endif %}{{ card.profile.offline_note }}
+        {% endif %}
+        {% if not card.profile.meet_link and not card.profile.offline_note %}—{% endif %}
+      </dd>
+    </div>
+    <div class="sm:col-span-2">
+      <dt class="text-small text-ink-soft">{% translate "Цель" %}</dt>
+      <dd class="max-w-measure whitespace-pre-line text-ink">{{ card.profile.goal|default:"—" }}</dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Проведено уроков" %}</dt>
+      <dd class="text-ink">{{ card.profile.lessons_done_count|default:"0" }}</dd>
+    </div>
+    <div>
+      <dt class="text-small text-ink-soft">{% translate "Правится" %}</dt>
+      <dd>
+        <a href="{% url 'admin:core_user_change' card.student.pk %}" class="text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+          {% translate "в админке" %} →
+        </a>
+      </dd>
+    </div>
+  </dl>
+
+  {# --- Мои заметки -------------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Мои заметки" %}</h2>
+  <p class="mt-1 text-small text-ink-soft">{% translate "Ученик их не видит." %}</p>
+
+  <form method="post" class="mt-3 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+    {{ notes_form.my_notes }}
+    {% for error in notes_form.my_notes.errors %}
+      <p class="mt-2 text-small text-pen">{{ error }}</p>
+    {% endfor %}
+    <button type="submit" class="mt-3 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Сохранить" %}
+    </button>
+  </form>
+
+  {# --- Расписание --------------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Расписание" %}</h2>
+
+  {% if card.series %}
+    <p class="mt-2 text-small text-ink-soft">
+      {% translate "Регулярно:" %}
+      {% for series in card.series %}
+        {{ series.get_weekday_display|lower }} {{ series.time_local|time:"H:i" }}
+        {% blocktranslate with tz=card.student.timezone %}(по {{ tz }}){% endblocktranslate %}{% if not forloop.last %}, {% endif %}
+      {% endfor %}
+    </p>
+  {% endif %}
+
+  <div class="mt-3 grid gap-2">
+    {% for lesson in card.upcoming %}
+      {% include "cabinet/tutor/partials/lesson_row.html" with with_date=True hide_student=True %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Впереди уроков нет." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if card.past %}
+    <h3 class="mt-6 text-small text-ink-soft">{% translate "Прошедшие" %}</h3>
+    <div class="mt-2 grid gap-2">
+      {% for lesson in card.past %}
+        {% include "cabinet/tutor/partials/lesson_row.html" with with_date=True hide_student=True %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {# --- Домашки ------------------------------------------------------------ #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашние задания" %}</h2>
+
+  <div class="mt-3 grid gap-2">
+    {% for card_item in card.homework %}
+      <a href="{% url 'admin:core_homework_change' card_item.homework.pk %}"
+         class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span class="font-head text-lead font-semibold text-ink">
+            {% blocktranslate with due=card_item.homework.due_at_utc|date:"j E, H:i" %}Срок {{ due }}{% endblocktranslate %}
+          </span>
+          <span class="ml-auto">{% include "cabinet/partials/homework_status.html" with card=card_item %}</span>
+        </div>
+        {% if card_item.homework.text %}
+          <p class="mt-2 max-w-measure truncate text-ink">{{ card_item.homework.text }}</p>
+        {% endif %}
+      </a>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Ничего не задавали." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {# --- Переписка ---------------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Переписка" %}</h2>
+  <p class="mt-1 text-small text-ink-soft">
+    {% translate "Хвост ленты. Это та же лента, что ученик видит в кабинете и в боте." %}
+  </p>
+
+  <div class="mt-3 grid gap-2">
+    {% for message in card.messages %}
+      {# Своя разметка, а не общая с кабинетом ученика: там сообщение ссылается
+         на домашку в его кабинете, куда репетитор не попадёт (§13 ТЗ). #}
+      <div class="rounded-card border border-grid bg-surface p-4">
+        <p class="text-small text-ink-soft">
+          {% if message.author_id == user.pk %}{% translate "Вы" %}{% else %}{{ message.author.get_short_name }}{% endif %}
+          · {{ message.created_at|date:"j E, H:i" }}
+          {% if message.is_submission %} · {% translate "работа" %}{% endif %}
+        </p>
+        {% if message.text %}<p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ message.text }}</p>{% endif %}
+        {% if message.attachments.all %}
+          <p class="mt-2 text-small text-ink-soft">
+            {% blocktranslate with n=message.attachments.all|length %}Файлов: {{ n }}{% endblocktranslate %}
+          </p>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Переписки ещё не было." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  <a href="{% url 'admin:core_thread_reply' card.thread.pk %}"
+     class="mt-3 inline-block text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+    {% translate "Открыть ленту целиком и ответить" %} →
+  </a>
+
+  {# --- Отзывы -------------------------------------------------------------- #}
+
+  {% if card.reviews %}
+    <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Отзывы" %}</h2>
+    <div class="mt-3 grid gap-2">
+      {% for review in card.reviews %}
+        <a href="{% url 'admin:core_review_change' review.pk %}"
+           class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+          <p class="text-small text-ink-soft">
+            {{ review.created_at|date:"j E Y" }} · {{ review.get_author_role_display }} ·
+            {% if review.is_published %}{% translate "опубликован" %}{% else %}{% translate "не опубликован" %}{% endif %}
+          </p>
+          <p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ review.text }}</p>
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+</section>
+{% endblock %}

@@ -20,7 +20,8 @@
         <a href="{% url 'tutor_home' %}" class="text-small {% if here == 'tutor_home' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
           {% translate "Сегодня" %}
         </a>
-        <a href="{% url 'tutor_students' %}" class="text-small {% if here == 'tutor_students' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {# Карточка ученика живёт в том же разделе, поэтому подсвечивается им же. #}
+        <a href="{% url 'tutor_students' %}" class="text-small {% if here == 'tutor_students' or here == 'tutor_student' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
           {% translate "Ученики" %}
         </a>
         <a href="{% url 'tutor_calendar' %}" class="text-small {% if here == 'tutor_calendar' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">

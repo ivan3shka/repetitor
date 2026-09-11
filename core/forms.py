@@ -465,6 +465,27 @@ class TutorReplyForm(AttachmentsMixin, forms.Form):
         return cleaned
 
 
+class TutorNotesForm(forms.Form):
+    """Заметки репетитора об ученике. Правятся прямо в его карточке (§16 ТЗ).
+
+    Обычная форма, а не ModelForm по StudentProfile: сохранение живёт в
+    services, туда же смотрят и админка, и кабинет. Форма только принимает
+    текст.
+    """
+
+    my_notes = forms.CharField(
+        label=_("Мои заметки"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 4,
+                "placeholder": _("Что помнить об ученике. Он этого не видит"),
+            }
+        ),
+    )
+
+
 class AvailabilityAdminForm(forms.ModelForm):
     """Окно недели. Проверяем то, что модель проверить не может.
 

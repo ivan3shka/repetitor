@@ -13,11 +13,13 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import TemplateView, View
 
 from core import services
 from core.access import TutorOnlyMixin
+from core.forms import TutorNotesForm
 
 
 class TutorHomeView(TutorOnlyMixin, TemplateView):
@@ -104,16 +106,60 @@ class TutorSectionView(TutorOnlyMixin, TemplateView):
         return context
 
 
-class TutorStudentsView(TutorSectionView):
-    heading = _("Ученики")
-    summary = _(
-        "Список учеников и карточка каждого: профиль, серии занятий, уроки, "
-        "домашки, лента и отзывы на одной странице."
-    )
-    admin_links = (
-        (_("Ученики в админке"), reverse_lazy("admin:core_user_changelist")),
-        (_("Серии занятий"), reverse_lazy("admin:core_lessonseries_changelist")),
-    )
+class TutorStudentsView(TutorOnlyMixin, TemplateView):
+    """Список учеников: активные списком, архивные ниже отдельно. §16 ТЗ."""
+
+    template_name = "cabinet/tutor/students.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["active"], context["archived"] = services.students_overview()
+        return context
+
+
+class TutorStudentView(TutorOnlyMixin, TemplateView):
+    """Карточка ученика: всё про одного человека на одной странице. §16 ТЗ.
+
+    POST здесь один — сохранение заметок. Всё остальное на странице это
+    ссылки: в ленту, в админку за новым уроком и новым заданием.
+    """
+
+    template_name = "cabinet/tutor/student.html"
+
+    @cached_property
+    def student(self):
+        """Ученик из адреса. Архивный тоже открывается, чужая роль — нет.
+
+        Читается только внутри get и post, то есть уже после проверки роли
+        в TutorOnlyMixin.dispatch: ни один запрос в базу не случается раньше
+        неё (§13 ТЗ).
+        """
+        student = services.any_student(self.kwargs["pk"])
+        if student is None:
+            raise Http404
+        return student
+
+    def post(self, request, *args, **kwargs):
+        form = TutorNotesForm(request.POST)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(notes_form=form))
+        services.save_student_notes(self.student, form.cleaned_data["my_notes"])
+        messages.success(request, _("Заметки сохранены."))
+        return redirect("tutor_student", pk=self.student.pk)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        card = services.student_card(self.student)
+        context["card"] = card
+        # Форма могла прийти сюда из post с ошибками — тогда она уже в kwargs
+        # и перетирать её тем, что лежит в базе, нельзя.
+        context.setdefault(
+            "notes_form",
+            TutorNotesForm(
+                initial={"my_notes": card.profile.my_notes if card.profile else ""}
+            ),
+        )
+        return context
 
 
 class TutorCalendarView(TutorSectionView):

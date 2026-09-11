@@ -1,8 +1,9 @@
-"""Кабинет репетитора: кого пускаем и что показываем на «Сегодня». §16 ТЗ."""
+"""Кабинет репетитора: кого пускаем, «Сегодня» и раздел «Ученики». §16 ТЗ."""
 
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.template.defaultfilters import date as date_filter
 from django.urls import reverse
 from django.utils import timezone
 
@@ -340,3 +341,227 @@ class PendingRequestsTests(TestCase):
     def test_unknown_request_is_404(self):
         response = self.client.post(reverse("tutor_resolve", args=[999999]))
         self.assertEqual(response.status_code, 404)
+
+
+class StudentsListTests(TestCase):
+    """Список учеников: по строке видно, надо ли заходить внутрь. §16 ТЗ."""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(timezone="UTC")
+        self.client.force_login(self.tutor)
+        self.student = make_student(
+            email="anna@test.local", full_name="Анна Соколова", timezone="UTC"
+        )
+        profile = self.student.student_profile
+        profile.grade = "9 класс"
+        profile.save()
+
+    def get_page(self):
+        response = self.client.get(reverse("tutor_students"))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_row_shows_name_grade_and_mode(self):
+        response = self.get_page()
+        self.assertContains(response, "Анна Соколова")
+        self.assertContains(response, "9 класс")
+        self.assertContains(response, "Онлайн")
+
+    def test_row_leads_to_the_card(self):
+        self.assertContains(
+            self.get_page(), reverse("tutor_student", args=[self.student.pk])
+        )
+
+    def test_next_lesson_is_shown(self):
+        make_lesson(self.student, starts_at_utc=in_days(3, 15))
+        self.assertContains(self.get_page(), "Ближайший урок")
+
+    def test_without_lessons_it_says_so(self):
+        self.assertContains(self.get_page(), "Ближайших уроков нет")
+
+    def test_past_lesson_is_not_the_next_one(self):
+        make_lesson(self.student, starts_at_utc=in_days(-3, 15))
+        self.assertContains(self.get_page(), "Ближайших уроков нет")
+
+    def test_unread_message_is_marked(self):
+        services.post_message(
+            student=self.student, author=self.student, text="Вопрос"
+        )
+        self.assertContains(self.get_page(), "Непрочитанных: 1")
+
+    def test_overdue_homework_is_marked(self):
+        make_homework(self.student, due_at_utc=timezone.now() - timedelta(days=1))
+        self.assertContains(self.get_page(), "Не сдано домашек: 1")
+
+    def test_quiet_student_has_no_red_marks(self):
+        response = self.get_page()
+        self.assertNotContains(response, "Непрочитанных:")
+        self.assertNotContains(response, "Не сдано домашек:")
+
+    def test_archived_are_listed_separately_and_below(self):
+        make_student(
+            email="old@test.local", full_name="Пётр Ушедший", is_archived=True
+        )
+        body = self.get_page().content.decode()
+
+        self.assertIn("В архиве", body)
+        self.assertLess(body.index("Анна Соколова"), body.index("В архиве"))
+        self.assertLess(body.index("В архиве"), body.index("Пётр Ушедший"))
+
+    def test_without_archived_the_block_does_not_appear(self):
+        self.assertNotContains(self.get_page(), "В архиве")
+
+    def test_empty_list_says_where_students_come_from(self):
+        self.student.delete()
+        self.assertContains(self.get_page(), "Учеников пока нет")
+
+    def test_tutor_himself_is_not_in_the_list(self):
+        self.assertNotContains(self.get_page(), self.tutor.full_name)
+
+
+class StudentCardTests(TestCase):
+    """Карточка ученика: всё про одного человека на одной странице. §16 ТЗ."""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(timezone="UTC")
+        self.client.force_login(self.tutor)
+        self.student = make_student(
+            email="anna@test.local", full_name="Анна Соколова", timezone="Europe/Moscow"
+        )
+        profile = self.student.student_profile
+        profile.grade = "9 класс"
+        profile.goal = "Поступление в UBA"
+        profile.meet_link = "https://meet.example.com/anna"
+        profile.my_notes = "Боится дробей"
+        profile.save()
+        self.url = reverse("tutor_student", args=[self.student.pk])
+
+    def get_page(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_profile_is_shown_whole(self):
+        response = self.get_page()
+        self.assertContains(response, "anna@test.local")
+        self.assertContains(response, "9 класс")
+        self.assertContains(response, "Поступление в UBA")
+        self.assertContains(response, "Europe/Moscow")
+        self.assertContains(response, "https://meet.example.com/anna")
+
+    def test_lessons_are_split_into_ahead_and_past(self):
+        make_lesson(self.student, starts_at_utc=in_days(4, 10))
+        make_lesson(self.student, starts_at_utc=in_days(-4, 10))
+
+        response = self.get_page()
+        self.assertContains(response, "Прошедшие")
+        self.assertNotContains(response, "Впереди уроков нет")
+
+    def test_lesson_row_carries_the_date_not_just_the_time(self):
+        """Уроки тут лежат за разные дни: одного времени в строке мало."""
+        starts = in_days(4, 10)
+        make_lesson(self.student, starts_at_utc=starts)
+
+        # Пояс репетитора в тесте — UTC, поэтому день в строке совпадает с UTC.
+        self.assertContains(self.get_page(), date_filter(starts, "j E"))
+
+    def test_without_lessons_both_states_are_drawn(self):
+        response = self.get_page()
+        self.assertContains(response, "Впереди уроков нет")
+        self.assertNotContains(response, "Прошедшие")
+
+    def test_someone_elses_lessons_are_not_here(self):
+        boris = make_student(email="boris@test.local", full_name="Борис Петров")
+        make_lesson(boris, starts_at_utc=in_days(4, 10))
+        self.assertNotContains(self.get_page(), "Борис Петров")
+
+    def test_homework_is_shown_with_its_state(self):
+        make_homework(self.student, text="Параграф 12, задачи 4–9")
+        response = self.get_page()
+        self.assertContains(response, "Параграф 12")
+        self.assertContains(response, "Не сдано")
+
+    def test_messages_are_shown_with_a_link_to_the_whole_thread(self):
+        services.post_message(
+            student=self.student, author=self.student, text="Не понял третью задачу"
+        )
+        response = self.get_page()
+        self.assertContains(response, "Не понял третью задачу")
+        self.assertContains(
+            response,
+            reverse("admin:core_thread_reply", args=[services.get_thread(self.student).pk]),
+        )
+
+    def test_opening_the_card_does_not_mark_the_thread_read(self):
+        """Хвост ленты — ещё не прочитанная лента: она читается на своей странице."""
+        services.post_message(student=self.student, author=self.student, text="Вопрос")
+        self.get_page()
+
+        thread = services.get_thread(self.student)
+        self.assertEqual(thread.unread_for_tutor, 1)
+
+    def test_buttons_lead_where_promised(self):
+        lesson = make_lesson(self.student, starts_at_utc=in_days(-2, 10))
+        response = self.get_page()
+
+        self.assertContains(
+            response, f"{reverse('admin:core_homework_add')}?lesson={lesson.pk}"
+        )
+        self.assertContains(
+            response, f"{reverse('admin:core_lesson_add')}?student={self.student.pk}"
+        )
+
+    def test_notes_are_shown_and_saved(self):
+        self.assertContains(self.get_page(), "Боится дробей")
+
+        response = self.client.post(self.url, {"my_notes": "Разобрались с дробями"})
+        self.assertRedirects(response, self.url)
+
+        self.student.student_profile.refresh_from_db()
+        self.assertEqual(
+            self.student.student_profile.my_notes, "Разобрались с дробями"
+        )
+
+    def test_notes_can_be_emptied(self):
+        self.client.post(self.url, {"my_notes": ""})
+        self.student.student_profile.refresh_from_db()
+        self.assertEqual(self.student.student_profile.my_notes, "")
+
+    def test_archived_student_still_opens(self):
+        self.student.is_archived = True
+        self.student.save(update_fields=["is_archived"])
+        self.assertContains(self.get_page(), "В архиве")
+
+    def test_student_cannot_open_a_card_at_all(self):
+        """Даже свою: заметки репетитора ученику видеть незачем (§13 ТЗ)."""
+        self.client.force_login(self.student)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "Боится дробей", status_code=404)
+
+    def test_student_cannot_rewrite_his_own_notes(self):
+        self.client.force_login(self.student)
+        response = self.client.post(self.url, {"my_notes": "Я молодец"})
+
+        self.assertEqual(response.status_code, 404)
+        self.student.student_profile.refresh_from_db()
+        self.assertEqual(self.student.student_profile.my_notes, "Боится дробей")
+
+    def test_anonymous_is_sent_to_login(self):
+        self.client.logout()
+        self.assertRedirects(
+            self.client.get(self.url), f"{reverse('login')}?next={self.url}"
+        )
+
+    def test_unknown_student_is_404(self):
+        self.assertEqual(
+            self.client.get(reverse("tutor_student", args=[999999])).status_code, 404
+        )
+
+    def test_the_tutor_is_not_a_student(self):
+        """По номеру репетитора карточка не открывается: он не ученик."""
+        url = reverse("tutor_student", args=[self.tutor.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)

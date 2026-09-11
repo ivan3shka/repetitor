@@ -48,6 +48,11 @@ urlpatterns = [
         name="tutor_students",
     ),
     path(
+        "cabinet/tutor/students/<int:pk>/",
+        views.TutorStudentView.as_view(),
+        name="tutor_student",
+    ),
+    path(
         "cabinet/tutor/calendar/",
         views.TutorCalendarView.as_view(),
         name="tutor_calendar",

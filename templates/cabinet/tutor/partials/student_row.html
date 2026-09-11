@@ -1,0 +1,46 @@
+{% load i18n %}
+{% comment %}
+  Строка списка учеников. По ней видно, надо ли сюда заходить: имя, класс,
+  формат, ближайший урок и два красных знака — непрочитанное и долг по
+  домашке. Красным только они: это и есть «срочное» из §11 ТЗ.
+
+  Архивные рисуются той же строкой: у них те же поля, а то, что они в архиве,
+  говорит заголовок раздела, а не оформление каждой строки.
+{% endcomment %}
+<a href="{% url 'tutor_student' row.student.pk %}"
+   class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+
+  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <span class="font-head text-lead font-semibold text-ink">{{ row.student.full_name }}</span>
+    {% if row.profile.grade %}
+      <span class="text-small text-ink-soft">{{ row.profile.grade }}</span>
+    {% endif %}
+    {% if row.profile %}
+      <span class="text-small text-ink-soft">{{ row.profile.get_default_mode_display }}</span>
+    {% endif %}
+  </div>
+
+  <p class="mt-2 text-small text-ink-soft">
+    {% if row.next_lesson %}
+      {# Время — в поясе репетитора: его включает UserTimezoneMiddleware. #}
+      {% blocktranslate with when=row.next_lesson.starts_at_utc|date:"l, j E, H:i" %}Ближайший урок: {{ when }}{% endblocktranslate %}
+    {% else %}
+      {% translate "Ближайших уроков нет" %}
+    {% endif %}
+  </p>
+
+  {% if row.unread or row.debts %}
+    <p class="mt-2 flex flex-wrap gap-x-4 text-small text-pen">
+      {# Считаем числом, а не «одно сообщение / два сообщения»: русское
+         склонение по числу вытягивает три формы, и в двух языках сразу это
+         больше возни, чем пользы от строки в списке. #}
+      {% if row.unread %}
+        <span>{% blocktranslate with n=row.unread %}Непрочитанных: {{ n }}{% endblocktranslate %}</span>
+      {% endif %}
+      {% if row.debts %}
+        <span>{% blocktranslate with n=row.debts %}Не сдано домашек: {{ n }}{% endblocktranslate %}</span>
+      {% endif %}
+    </p>
+  {% endif %}
+
+</a>

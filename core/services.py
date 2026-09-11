@@ -1561,6 +1561,174 @@ def notify_tutor_about_review(review):
     )
 
 
+# --- Ученики глазами репетитора. §16 ТЗ ---------------------------------------
+
+# Сколько строк показывает карточка ученика в каждом блоке. Карточка отвечает
+# на вопрос «что с человеком сейчас», а не хранит всю историю: за ней есть
+# админка, куда карточка и ссылается.
+CARD_ROWS = 5
+
+
+@dataclass(frozen=True)
+class StudentRow:
+    """Строка списка учеников: по ней видно, надо ли сюда заходить."""
+
+    student: object
+    next_lesson: object
+    unread: int
+    debts: int
+
+    @property
+    def profile(self):
+        # Профиль ученику заводит сигнал, но у баз, наполненных до него,
+        # его может не быть. Шаблону нужно, чтобы строка всё равно рисовалась.
+        return getattr(self.student, "student_profile", None)
+
+
+def archived_students():
+    """Ученики в архиве. В списке они лежат отдельно, ниже активных (§16 ТЗ)."""
+    return User.objects.filter(role=Role.STUDENT, is_archived=True).order_by(
+        "full_name"
+    )
+
+
+def any_student(pk):
+    """Ученик по номеру, включая архивных. Для карточки в кабинете репетитора.
+
+    Отдельно от get_student: тот отвечает на вопрос «кто это пишет боту», и
+    архивных отдавать ему нельзя — у них кабинет и бот закрыты. А карточка
+    архивного ученика открываться должна: список показывает их отдельно,
+    и по ним ходят за историей.
+    """
+    return (
+        User.objects.filter(pk=pk, role=Role.STUDENT)
+        .select_related("student_profile")
+        .first()
+    )
+
+
+def students_overview(now=None):
+    """Все ученики строками: активные и архивные. Возвращает пару списков.
+
+    Считаем всех разом, а не по одному на строку: ближайший урок, непрочитанное
+    и долги — это три запроса на весь список, а не три на каждого ученика.
+    """
+    now = now or timezone.now()
+    students = list(
+        User.objects.filter(role=Role.STUDENT)
+        .select_related("student_profile")
+        .order_by("full_name")
+    )
+    ids = [student.pk for student in students]
+
+    # Ближайший урок каждого: уроки уже отсортированы по времени, поэтому
+    # первый попавшийся для ученика он и есть.
+    next_lessons = {}
+    for lesson in Lesson.objects.filter(
+        student_id__in=ids, status=LessonStatus.PLANNED, starts_at_utc__gte=now
+    ).order_by("starts_at_utc"):
+        next_lessons.setdefault(lesson.student_id, lesson)
+
+    unread = dict(
+        Thread.objects.filter(student_id__in=ids).values_list(
+            "student_id", "unread_for_tutor"
+        )
+    )
+    # Долги считаем той же функцией, что и экран «Сегодня»: иначе на двух
+    # страницах кабинета окажутся разные ответы на вопрос «кто не сдал».
+    debts = Counter(card.lesson.student_id for card in overdue_homework(now=now))
+
+    rows = [
+        StudentRow(
+            student=student,
+            next_lesson=next_lessons.get(student.pk),
+            unread=unread.get(student.pk, 0),
+            debts=debts.get(student.pk, 0),
+        )
+        for student in students
+    ]
+    return (
+        [row for row in rows if not row.student.is_archived],
+        [row for row in rows if row.student.is_archived],
+    )
+
+
+@dataclass(frozen=True)
+class StudentCard:
+    """Всё про одного ученика на одной странице. §16 ТЗ."""
+
+    student: object
+    series: list
+    upcoming: list
+    past: list
+    homework: list
+    thread: object
+    messages: list
+    reviews: list
+    # Урок, к которому логично привязать новое задание: домашку задают к
+    # уроку, а не человеку, и без подсказки её пришлось бы искать в общем
+    # списке всех уроков всех учеников.
+    lesson_for_homework: object
+
+    @property
+    def profile(self):
+        return getattr(self.student, "student_profile", None)
+
+    @property
+    def unread(self):
+        return self.thread.unread_for_tutor
+
+
+def recent_messages(student, limit=CARD_ROWS):
+    """Хвост ленты: последние сообщения, снизу вверх по времени.
+
+    Ленту целиком карточка не показывает — за ней есть своя страница. Срез
+    делает база: разворачиваем уже отобранные строки, а не всю переписку.
+    """
+    latest = thread_messages(student).order_by("-created_at")[:limit]
+    return list(reversed(latest))
+
+
+def student_card(student, now=None):
+    """Собрать карточку ученика для кабинета репетитора. §16 ТЗ.
+
+    Ленту не помечаем прочитанной: карточка её только показывает хвостом,
+    а прочитана она тогда, когда репетитор открыл её целиком.
+    """
+    now = now or timezone.now()
+    upcoming = list(upcoming_lessons(student, now=now)[:CARD_ROWS])
+    past = list(past_lessons(student, now=now, limit=CARD_ROWS))
+    return StudentCard(
+        student=student,
+        series=list(
+            LessonSeries.objects.filter(student=student, is_active=True)
+        ),
+        upcoming=upcoming,
+        past=past,
+        homework=homework_cards(student)[:CARD_ROWS],
+        thread=get_thread(student),
+        messages=recent_messages(student),
+        reviews=list(student_reviews(student)),
+        # Последний прошедший урок, а не ближайший будущий: задание дают по
+        # тому, что уже прошло. Уроков нет вовсе — подставлять нечего.
+        lesson_for_homework=past[0] if past else (upcoming[0] if upcoming else None),
+    )
+
+
+def save_student_notes(student, notes):
+    """Сохранить заметки репетитора об ученике. Ученик их не видит (§3 ТЗ).
+
+    Профиль на всякий случай заводим: у ученика, созданного до появления
+    сигнала, его может не быть, а заметку терять нельзя.
+    """
+    profile = ensure_student_profile(student)
+    if profile is None:
+        return None
+    profile.my_notes = notes.strip()
+    profile.save(update_fields=["my_notes"])
+    return profile
+
+
 # --- Уроки: отметки репетитора. §5 и §8 ТЗ -----------------------------------
 
 
