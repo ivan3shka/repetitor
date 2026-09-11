@@ -28,6 +28,8 @@ from core.views.tutor import (
     TutorCalendarView,
     TutorChatsView,
     TutorChatView,
+    TutorExceptionDeleteView,
+    TutorExceptionView,
     TutorHomeView,
     TutorHomeworkCreateView,
     TutorHomeworkQueueView,
@@ -40,6 +42,8 @@ from core.views.tutor import (
     TutorResolveView,
     TutorStudentsView,
     TutorStudentView,
+    TutorWindowDeleteView,
+    TutorWindowView,
 )
 
 __all__ = [
@@ -59,6 +63,8 @@ __all__ = [
     "TutorCalendarView",
     "TutorChatsView",
     "TutorChatView",
+    "TutorExceptionDeleteView",
+    "TutorExceptionView",
     "TutorHomeView",
     "TutorHomeworkCreateView",
     "TutorHomeworkQueueView",
@@ -71,6 +77,8 @@ __all__ = [
     "TutorResolveView",
     "TutorStudentsView",
     "TutorStudentView",
+    "TutorWindowDeleteView",
+    "TutorWindowView",
     "attachment_download",
     "detect_timezone",
     "index",

@@ -108,10 +108,41 @@ urlpatterns = [
         views.TutorHomeworkView.as_view(),
         name="tutor_homework_card",
     ),
+    # Расписание: окна недели, исключения и то, что из них получается (§16 ТЗ).
     path(
         "cabinet/tutor/availability/",
         views.TutorAvailabilityView.as_view(),
         name="tutor_availability",
+    ),
+    path(
+        "cabinet/tutor/availability/window/new/",
+        views.TutorWindowView.as_view(),
+        name="tutor_window_new",
+    ),
+    path(
+        "cabinet/tutor/availability/window/<int:pk>/",
+        views.TutorWindowView.as_view(),
+        name="tutor_window",
+    ),
+    path(
+        "cabinet/tutor/availability/window/<int:pk>/delete/",
+        views.TutorWindowDeleteView.as_view(),
+        name="tutor_window_delete",
+    ),
+    path(
+        "cabinet/tutor/availability/exception/new/",
+        views.TutorExceptionView.as_view(),
+        name="tutor_exception_new",
+    ),
+    path(
+        "cabinet/tutor/availability/exception/<int:pk>/",
+        views.TutorExceptionView.as_view(),
+        name="tutor_exception",
+    ),
+    path(
+        "cabinet/tutor/availability/exception/<int:pk>/delete/",
+        views.TutorExceptionDeleteView.as_view(),
+        name="tutor_exception_delete",
     ),
     path(
         "cabinet/tutor/request/<int:pk>/",

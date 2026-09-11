@@ -206,18 +206,12 @@ class TodayScreenTests(TestCase):
         self.assertNotContains(self.get_page(), "Параграф 1")
 
 
-class SectionStubTests(TestCase):
-    """Пустые разделы не висят молча: они говорят, где то же самое сейчас."""
+class NavigationTests(TestCase):
+    """Навигация ведёт во все разделы, и заглушек среди них не осталось."""
 
     def setUp(self):
         super().setUp()
         self.client.force_login(make_tutor())
-
-    def test_stub_explains_itself_and_leads_to_admin(self):
-        # Календарь уже сделан, заглушкой остаётся «Расписание» (§16 ТЗ).
-        response = self.client.get(reverse("tutor_availability"))
-        self.assertContains(response, "Этот экран ещё не сделан")
-        self.assertContains(response, reverse("admin:core_availability_changelist"))
 
     def test_navigation_links_every_section(self):
         response = self.client.get(reverse("tutor_home"))

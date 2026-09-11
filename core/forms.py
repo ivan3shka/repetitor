@@ -788,6 +788,83 @@ class AvailabilityExceptionAdminForm(forms.ModelForm):
         return cleaned
 
 
+# --- Расписание в кабинете репетитора. §16 ТЗ ---------------------------------
+
+# Нативные поля браузера отдают время и дату всегда в одном виде, локали они
+# не подчиняются, — поэтому и разбираем их явно, как DATETIME_LOCAL выше.
+TIME_LOCAL = "%H:%M"
+DATE_LOCAL = "%Y-%m-%d"
+
+
+class TutorWindowForm(AvailabilityAdminForm):
+    """Окно недели из кабинета. Проверки те же, что в админке (§2 ТЗ).
+
+    Наследуемся от формы админки нарочно: правило «конец позже начала» одно,
+    и жить оно должно в одном месте. Здесь добавляется только оформление —
+    и разбор того, что присылают нативные поля браузера.
+    """
+
+    class Meta(AvailabilityAdminForm.Meta):
+        widgets = {
+            "weekday": forms.Select(attrs={"class": INPUT_CLASSES}),
+            "time_from": forms.TimeInput(
+                attrs={"class": INPUT_CLASSES, "type": "time"}, format=TIME_LOCAL
+            ),
+            "time_to": forms.TimeInput(
+                attrs={"class": INPUT_CLASSES, "type": "time"}, format=TIME_LOCAL
+            ),
+            "mode": forms.Select(attrs={"class": INPUT_CLASSES}),
+            "location": forms.TextInput(
+                attrs={
+                    "class": INPUT_CLASSES,
+                    "placeholder": _("Где занимаемся в это окно"),
+                }
+            ),
+            "buffer_before_minutes": forms.NumberInput(
+                attrs={"class": INPUT_CLASSES, "min": 0, "step": 5}
+            ),
+            "buffer_after_minutes": forms.NumberInput(
+                attrs={"class": INPUT_CLASSES, "min": 0, "step": 5}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("time_from", "time_to"):
+            self.fields[name].input_formats = [TIME_LOCAL, "%H:%M:%S"]
+
+
+class TutorExceptionForm(AvailabilityExceptionAdminForm):
+    """Исключение на дату из кабинета. Проверки те же, что в админке."""
+
+    class Meta(AvailabilityExceptionAdminForm.Meta):
+        widgets = {
+            "date": forms.DateInput(
+                attrs={"class": INPUT_CLASSES, "type": "date"}, format=DATE_LOCAL
+            ),
+            "type": forms.Select(attrs={"class": INPUT_CLASSES}),
+            "time_from": forms.TimeInput(
+                attrs={"class": INPUT_CLASSES, "type": "time"}, format=TIME_LOCAL
+            ),
+            "time_to": forms.TimeInput(
+                attrs={"class": INPUT_CLASSES, "type": "time"}, format=TIME_LOCAL
+            ),
+            "mode": forms.Select(attrs={"class": INPUT_CLASSES}),
+            "location": forms.TextInput(
+                attrs={
+                    "class": INPUT_CLASSES,
+                    "placeholder": _("Где занимаемся в это окно"),
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["date"].input_formats = [DATE_LOCAL, "%d.%m.%Y"]
+        for name in ("time_from", "time_to"):
+            self.fields[name].input_formats = [TIME_LOCAL, "%H:%M:%S"]
+
+
 class HomeworkAdminForm(forms.ModelForm):
     """Домашка в админке: текст, срок и файлы с заданием одной формой."""
 

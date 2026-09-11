@@ -78,7 +78,9 @@ echo "==> Кабинет закрыт для неавторизованных"
 for page in cabinet cabinet/schedule cabinet/schedule/past cabinet/homework cabinet/feedback cabinet/review cabinet/profile cabinet/file/1 cabinet/lesson/1/reschedule \
     cabinet/tutor cabinet/tutor/students cabinet/tutor/students/1 cabinet/tutor/calendar cabinet/tutor/chats cabinet/tutor/chats/1 \
     cabinet/tutor/lesson/new cabinet/tutor/lesson/1 cabinet/tutor/lesson/1/move cabinet/tutor/lesson/1/cancel \
-    cabinet/tutor/homework cabinet/tutor/homework/1 cabinet/tutor/homework/new/1 cabinet/tutor/availability; do
+    cabinet/tutor/homework cabinet/tutor/homework/1 cabinet/tutor/homework/new/1 \
+    cabinet/tutor/availability cabinet/tutor/availability/window/new cabinet/tutor/availability/window/1 \
+    cabinet/tutor/availability/exception/new cabinet/tutor/availability/exception/1; do
     url="http://localhost:$PORT/ru/$page/"
     code="$(curl -s -o /dev/null -w '%{http_code}' "$url")"
     [ "$code" = "302" ] || fail "/ru/$page/ ответил $code вместо редиректа на вход"

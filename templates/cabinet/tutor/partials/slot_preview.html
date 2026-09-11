@@ -1,0 +1,105 @@
+{% load i18n %}
+{% comment %}
+  Правая колонка расписания: что получилось из окон. §16 ТЗ.
+
+  Сверху — разница после последней правки, ниже — весь список свободного
+  времени на две недели вперёд. Разница показывается один раз: она лежит в
+  сессии и достаётся оттуда при отрисовке.
+
+  Слоты приходят из services.free_slot_preview, то есть из той же
+  get_free_slots, которой они достаются ученику. Своего расчёта здесь нет.
+{% endcomment %}
+
+{# --- Что изменилось --------------------------------------------------- #}
+
+{% if change %}
+  <div class="rounded-card border border-ink bg-surface p-5">
+    <h2 class="font-head text-lead font-semibold text-ink">
+      {% translate "Что изменилось у учеников" %}
+    </h2>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div>
+        <p class="text-small text-ink">
+          {% blocktranslate count counter=change.appeared_total %}Появился {{ counter }} слот{% plural %}Появилось слотов: {{ counter }}{% endblocktranslate %}
+        </p>
+        <ul class="mt-2 grid gap-1">
+          {% for moment in change.appeared %}
+            <li class="text-small text-ink">{{ moment|date:"l, j E, H:i" }}</li>
+          {% empty %}
+            <li class="text-small text-ink-soft">{% translate "ничего нового" %}</li>
+          {% endfor %}
+        </ul>
+        {% if change.appeared_total > change.shown %}
+          <p class="mt-1 text-small text-ink-soft">
+            {% blocktranslate with shown=change.shown %}…и другие, показаны первые {{ shown }}{% endblocktranslate %}
+          </p>
+        {% endif %}
+      </div>
+
+      <div>
+        <p class="text-small text-pen">
+          {% blocktranslate count counter=change.disappeared_total %}Пропал {{ counter }} слот{% plural %}Пропало слотов: {{ counter }}{% endblocktranslate %}
+        </p>
+        <ul class="mt-2 grid gap-1">
+          {% for moment in change.disappeared %}
+            <li class="text-small text-ink">{{ moment|date:"l, j E, H:i" }}</li>
+          {% empty %}
+            <li class="text-small text-ink-soft">{% translate "ничего не пропало" %}</li>
+          {% endfor %}
+        </ul>
+        {% if change.disappeared_total > change.shown %}
+          <p class="mt-1 text-small text-ink-soft">
+            {% blocktranslate with shown=change.shown %}…и другие, показаны первые {{ shown }}{% endblocktranslate %}
+          </p>
+        {% endif %}
+      </div>
+    </div>
+
+    <p class="mt-4 max-w-measure text-small text-ink-soft">
+      {% translate "Уроки, которые уже стоят, правка окон не трогает: окно говорит, когда можно записаться, а занятие — это отдельная договорённость." %}
+    </p>
+  </div>
+{% endif %}
+
+{# --- Свободные слоты --------------------------------------------------- #}
+
+<h2 class="{% if change %}mt-8 {% endif %}font-head text-d3 font-semibold text-ink">
+  {% translate "Свободные слоты" %}
+</h2>
+<p class="mt-1 max-w-measure text-small text-ink-soft">
+  {% translate "На две недели вперёд — ровно то, из чего ученик выбирает время. Занятое время, буферы и ближайшие сутки уже вычтены." %}
+</p>
+
+{% for group in preview %}
+  <div class="mt-4 rounded-card border border-grid bg-surface p-5">
+    <p class="text-small text-ink-soft">
+      {{ group.duration_minutes }}&nbsp;{% translate "мин" %} · {{ group.mode_display|lower }}
+      {% if group.students %}
+        ·
+        {% for student in group.students %}{{ student.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      {% else %}
+        · {% translate "учеников пока нет, считаю по обычному занятию" %}
+      {% endif %}
+    </p>
+
+    <div class="mt-3 grid gap-3">
+      {% for day in group.days %}
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+          <span class="w-36 shrink-0 text-small text-ink-soft">{{ day.date|date:"l, j E" }}</span>
+          <div class="flex flex-1 flex-wrap gap-1.5">
+            {% for slot in day.slots %}
+              <span class="rounded-ctl border border-grid px-2 py-1 text-small text-ink">
+                {{ slot.starts_at|date:"H:i" }}
+              </span>
+            {% endfor %}
+          </div>
+        </div>
+      {% empty %}
+        <p class="max-w-measure text-ink-soft">
+          {% translate "Свободного времени нет: окна либо не заданы, либо всё занято." %}
+        </p>
+      {% endfor %}
+    </div>
+  </div>
+{% endfor %}

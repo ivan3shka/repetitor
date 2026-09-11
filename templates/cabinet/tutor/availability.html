@@ -1,0 +1,144 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Расписание репетитора: окна недели и исключения. §16 ТЗ.
+
+  Слева то, что правится, справа — что из этого получилось: свободные слоты,
+  какими их видят ученики. Считает их та же функция, которой они достаются
+  ученику в кабинете и в боте, поэтому предпросмотр не может разойтись с
+  правдой (§2 и §5 ТЗ).
+
+  Сразу после правки сверху показывается разница: что у учеников появилось и
+  что пропало. Это и есть ответ на вопрос «а что я сейчас сделал».
+
+  Время везде в поясе репетитора: окна заданы его временем, и слоты
+  показываются в нём же (§15 ТЗ).
+{% endcomment %}
+
+{% block title %}{% translate "Расписание" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+    {% translate "Расписание" %}
+  </h1>
+  <p class="mt-2 max-w-measure text-small text-ink-soft">
+    {% blocktranslate with tz=user.timezone %}Когда я готов заниматься. Время в вашем поясе, {{ tz }} — в нём же ученику показываются свободные слоты.{% endblocktranslate %}
+  </p>
+
+  <div class="mt-8 grid gap-8 lg:grid-cols-2">
+
+    {# ---------- Что правим ------------------------------------------- #}
+    <div>
+
+      {# --- Окна недели --------------------------------------------- #}
+
+      <div class="flex flex-wrap items-baseline gap-x-3">
+        <h2 class="font-head text-d3 font-semibold text-ink">{% translate "Окна недели" %}</h2>
+        <a href="{% url 'tutor_window_new' %}"
+           class="ml-auto rounded-ctl bg-ink px-4 py-2 text-small text-white hover:opacity-90">
+          {% translate "Добавить окно" %}
+        </a>
+      </div>
+
+      <div class="mt-3 divide-y divide-grid rounded-card border border-grid bg-surface">
+        {% for day in week %}
+          <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2 p-4">
+            <span class="w-32 shrink-0 text-small {% if day.windows %}text-ink{% else %}text-ink-soft{% endif %}">
+              {{ day.title }}
+            </span>
+
+            <div class="grid flex-1 gap-2">
+              {% for window in day.windows %}
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <a href="{% url 'tutor_window' window.pk %}"
+                     class="font-head text-lead font-semibold text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+                    {{ window.time_from|time:"H:i" }}–{{ window.time_to|time:"H:i" }}
+                  </a>
+                  <span class="text-small text-ink-soft">{{ window.get_mode_display|lower }}</span>
+                  {% if window.location %}
+                    <span class="text-small text-ink-soft">· {{ window.location }}</span>
+                  {% endif %}
+                  {% if window.buffer_before_minutes or window.buffer_after_minutes %}
+                    <span class="text-small text-ink-soft">
+                      {% blocktranslate with before=window.buffer_before_minutes after=window.buffer_after_minutes %}· буфер {{ before }}/{{ after }} мин{% endblocktranslate %}
+                    </span>
+                  {% endif %}
+                  {# Убрать окно — сразу, без отдельного вопроса: уроки в нём
+                     остаются на месте, а что стало со слотами, видно справа. #}
+                  <form method="post" action="{% url 'tutor_window_delete' window.pk %}" class="ml-auto">
+                    {% csrf_token %}
+                    <button type="submit" class="text-small text-ink-soft hover:text-pen">
+                      {% translate "убрать" %}
+                    </button>
+                  </form>
+                </div>
+              {% empty %}
+                <a href="{% url 'tutor_window_new' %}?weekday={{ day.weekday }}"
+                   class="text-small text-ink-soft hover:text-ink">
+                  {% translate "не работаю — добавить окно" %}
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+
+      {# --- Исключения ------------------------------------------------ #}
+
+      <div class="mt-10 flex flex-wrap items-baseline gap-x-3">
+        <h2 class="font-head text-d3 font-semibold text-ink">{% translate "Исключения" %}</h2>
+        <a href="{% url 'tutor_exception_new' %}"
+           class="ml-auto rounded-ctl bg-ink px-4 py-2 text-small text-white hover:opacity-90">
+          {% translate "Добавить исключение" %}
+        </a>
+      </div>
+      <p class="mt-1 max-w-measure text-small text-ink-soft">
+        {% translate "Отдельная дата вместо обычной недели: не работаю или, наоборот, открываю дополнительное окно. Показываю с сегодняшнего дня." %}
+      </p>
+
+      <div class="mt-3 grid gap-2">
+        {% for item in exceptions %}
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3">
+            <a href="{% url 'tutor_exception' item.pk %}"
+               class="font-head text-lead font-semibold text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+              {{ item.date|date:"l, j E" }}
+            </a>
+            <span class="text-small {% if item.type == 'closed' %}text-pen{% else %}text-ink{% endif %}">
+              {{ item.get_type_display|lower }}
+            </span>
+            {% if item.time_from and item.time_to %}
+              <span class="text-small text-ink-soft">
+                {{ item.time_from|time:"H:i" }}–{{ item.time_to|time:"H:i" }} · {{ item.get_mode_display|lower }}
+              </span>
+            {% endif %}
+            {% if item.location %}<span class="text-small text-ink-soft">· {{ item.location }}</span>{% endif %}
+            <form method="post" action="{% url 'tutor_exception_delete' item.pk %}" class="ml-auto">
+              {% csrf_token %}
+              <button type="submit" class="text-small text-ink-soft hover:text-pen">
+                {% translate "убрать" %}
+              </button>
+            </form>
+          </div>
+        {% empty %}
+          <div class="rounded-card border border-grid bg-surface p-6">
+            <p class="max-w-measure text-ink-soft">
+              {% translate "Исключений нет: недели идут по шаблону." %}
+            </p>
+          </div>
+        {% endfor %}
+      </div>
+
+    </div>
+
+    {# ---------- Что из этого получилось ------------------------------- #}
+    <div>
+      {% include "cabinet/tutor/partials/slot_preview.html" %}
+    </div>
+
+  </div>
+
+</section>
+{% endblock %}

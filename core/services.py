@@ -37,6 +37,7 @@ from core.choices import (
     RequestKind,
     RequestStatus,
     Role,
+    Weekday,
 )
 from core.files import prepare_upload, validate_uploads
 from core.locale import timezone_of
@@ -2765,6 +2766,239 @@ def move_lesson_by_tutor(lesson, starts_at_utc, now=None):
         link=_cabinet_link(lesson.student, "lesson", new_lesson.pk),
     )
     return new_lesson
+
+
+# --- Расписание репетитора: окна и исключения. §16 ТЗ --------------------------
+
+# Насколько вперёд показываем, что получилось из окон. Горизонт тот же, что у
+# выбора слота при переносе: дальше ученик всё равно не записывается.
+AVAILABILITY_PREVIEW = RESCHEDULE_HORIZON
+
+
+class _Viewer(NamedTuple):
+    """Заглушка вместо ученика для расчёта слотов.
+
+    get_free_slots берёт от того, кому считает, только часовой пояс — всё
+    остальное ему передают явно. Репетитору нужны те же слоты, но в его
+    календаре, и заводить ради этого фальшивого ученика в базе незачем.
+    """
+
+    timezone: str
+
+
+@dataclass(frozen=True)
+class WeekdayWindows:
+    """Один день шаблона недели. Пустой день — тоже строка: в него добавляют."""
+
+    weekday: int
+    title: str
+    windows: list
+
+
+@dataclass(frozen=True)
+class PreviewDay:
+    """Один день в предпросмотре свободного времени."""
+
+    date: date
+    slots: list
+
+
+@dataclass(frozen=True)
+class PreviewGroup:
+    """Слоты для одной привычки заниматься: столько-то минут в таком формате.
+
+    Ученики с одинаковой длительностью и форматом видят одно и то же, поэтому
+    считаем на всех сразу, а имена показываем, чтобы было понятно, про кого
+    этот столбец.
+    """
+
+    duration_minutes: int
+    mode: str
+    students: list
+    days: list
+
+    @property
+    def mode_display(self):
+        """Формат словами: в шаблон mode приходит строкой из choices."""
+        return Mode(self.mode).label
+
+
+@dataclass(frozen=True)
+class SlotChange:
+    """Что стало со свободными слотами после правки расписания. §16 ТЗ."""
+
+    appeared: list
+    disappeared: list
+
+    def __bool__(self):
+        return bool(self.appeared or self.disappeared)
+
+
+def week_template():
+    """Окна недели, разложенные по дням. §16 ТЗ."""
+    by_weekday = {}
+    for window in Availability.objects.all():
+        by_weekday.setdefault(window.weekday, []).append(window)
+    return [
+        WeekdayWindows(weekday=value, title=label, windows=by_weekday.get(value, []))
+        for value, label in Weekday.choices
+    ]
+
+
+def upcoming_exceptions(now=None):
+    """Исключения от сегодняшнего дня вперёд.
+
+    Прошедшие не показываем: они уже ни на что не влияют, а список ими
+    зарастает быстрее всего остального.
+    """
+    today = tutor_local_date(now or timezone.now())
+    return AvailabilityException.objects.filter(date__gte=today).order_by(
+        "date", "time_from"
+    )
+
+
+def get_window(pk):
+    """Окно недели по номеру. Нет такого — None."""
+    return Availability.objects.filter(pk=pk).first()
+
+
+def get_exception(pk):
+    """Исключение по номеру. Нет такого — None."""
+    return AvailabilityException.objects.filter(pk=pk).first()
+
+
+def delete_window(window):
+    """Убрать окно недели.
+
+    Уроки, которые в нём уже стоят, не трогаем: окно говорит, когда можно
+    записаться, а поставленное занятие — это отдельная договорённость. Если
+    убрать окно нужно вместе с уроками, уроки отменяются отдельно (§5 ТЗ).
+    """
+    window.delete()
+
+
+def delete_exception(exception):
+    """Убрать исключение: день снова считается по шаблону недели."""
+    exception.delete()
+
+
+def _slot_audience():
+    """Кому какие слоты считать: {(длительность, формат): [ученики]}.
+
+    Свободное время одно на всех, а нарезка у каждого своя: занятие в 90
+    минут влезает не везде, куда влезает часовое, а очное окно не подходит
+    тому, кто занимается онлайн. Поэтому группируем по сочетаниям, а не по
+    людям: считать двух одинаковых учеников по отдельности незачем.
+
+    Длительности собираем одним запросом на весь список, а не по запросу на
+    ученика: тот же приём, что в students_overview.
+    """
+    durations = {}
+    for series in LessonSeries.objects.filter(is_active=True).order_by("pk"):
+        durations.setdefault(series.student_id, series.duration_minutes)
+
+    audience = {}
+    for student in active_students().select_related("student_profile"):
+        key = (
+            durations.get(student.pk, Duration.SHORT),
+            default_lesson_mode(student),
+        )
+        audience.setdefault(key, []).append(student)
+
+    # Учеников ещё нет — считаем по обычному часовому онлайну: проверить
+    # глазами, что получилось из окон, нужно и до первого ученика.
+    return audience or {(Duration.SHORT, Mode.ONLINE): []}
+
+
+def _free_slots_map(now, audience, horizon=AVAILABILITY_PREVIEW):
+    """Всё свободное время: {(момент UTC, длительность, формат): слот}.
+
+    Ключ — по UTC, потому что по нему слоты сравниваются между собой, а сам
+    слот уже в поясе репетитора, потому что его показывают ему.
+    """
+    viewer = _Viewer(timezone=tutor_timezone())
+    date_from = now.astimezone(ZoneInfo(viewer.timezone)).date()
+    date_to = date_from + horizon
+
+    found = {}
+    for duration, mode in audience:
+        for slot in get_free_slots(
+            viewer,
+            date_from,
+            date_to,
+            duration_minutes=duration,
+            mode=mode,
+            now=now,
+        ):
+            found[(slot.starts_at.astimezone(UTC), duration, mode)] = slot
+    return found
+
+
+def free_slot_preview(now=None, horizon=AVAILABILITY_PREVIEW):
+    """Свободные слоты, какими их сейчас видят ученики. §5 и §16 ТЗ.
+
+    Это не отдельный расчёт «для показа»: слоты берутся той же функцией
+    get_free_slots, которой они достаются ученику в кабинете и в боте.
+    Разойтись ответам нельзя — иначе предпросмотр врёт (§2 ТЗ).
+    """
+    now = now or timezone.now()
+    audience = _slot_audience()
+    found = _free_slots_map(now, audience, horizon)
+
+    groups = []
+    for (duration, mode), students in sorted(audience.items()):
+        by_day = {}
+        for (_, slot_duration, slot_mode), slot in found.items():
+            if (slot_duration, slot_mode) == (duration, mode):
+                by_day.setdefault(slot.starts_at.date(), []).append(slot)
+        groups.append(
+            PreviewGroup(
+                duration_minutes=duration,
+                mode=mode,
+                students=students,
+                days=[
+                    PreviewDay(
+                        date=day,
+                        slots=sorted(slots, key=lambda slot: slot.starts_at),
+                    )
+                    for day, slots in sorted(by_day.items())
+                ],
+            )
+        )
+    return groups
+
+
+def apply_schedule_change(change, now=None):
+    """Сделать правку расписания и посчитать, что стало со слотами. §16 ТЗ.
+
+    `change` — то, что правит окна или исключения: сохранение формы, удаление.
+    Возвращается только разница в слотах: она и есть ответ на вопрос «что я
+    сейчас сделал», а результат самой правки никому не нужен.
+
+    Оба снимка считаются по одному и тому же `now`. Иначе между ними уехала
+    бы граница «не ближе чем через сутки», и в списке появившихся оказался бы
+    слот, которого никто не добавлял (§5 ТЗ).
+
+    Состав учеников правка окон не меняет, поэтому он тоже считается один раз
+    на оба снимка.
+    """
+    now = now or timezone.now()
+    audience = _slot_audience()
+    before = _free_slots_map(now, audience)
+    change()
+    after = _free_slots_map(now, audience)
+
+    def by_time(slot):
+        return (slot.starts_at, slot.duration_minutes, slot.mode)
+
+    return SlotChange(
+        appeared=sorted(
+            (after[key] for key in after.keys() - before.keys()), key=by_time
+        ),
+        disappeared=sorted(
+            (before[key] for key in before.keys() - after.keys()), key=by_time
+        ),
+    )
 
 
 # --- Очередь уведомлений. §10 ТЗ ---------------------------------------------

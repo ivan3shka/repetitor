@@ -22,17 +22,19 @@ from django.views.generic import FormView, TemplateView, View
 
 from core import services
 from core.access import TutorOnlyMixin
-from core.choices import Role
+from core.choices import Role, Weekday
 from core.forms import (
     DATETIME_LOCAL,
     HomeworkCheckForm,
     TutorCancelForm,
     TutorChatForm,
+    TutorExceptionForm,
     TutorHomeworkForm,
     TutorLessonForm,
     TutorLessonMoveForm,
     TutorLessonNotesForm,
     TutorNotesForm,
+    TutorWindowForm,
 )
 from core.models import Homework
 
@@ -96,31 +98,6 @@ class TutorResolveView(TutorOnlyMixin, View):
         return redirect("tutor_home")
 
 
-class TutorSectionView(TutorOnlyMixin, TemplateView):
-    """Раздел, которого ещё нет.
-
-    Каркас выкладывается целиком, а экраны появляются по одному, поэтому
-    пустой раздел — это не дырка в навигации, а страница, которая честно
-    говорит, что она пока умеет, и уводит туда, где то же самое уже работает:
-    в админку. Убирается вместе с появлением настоящего экрана.
-    """
-
-    template_name = "cabinet/tutor/section_stub.html"
-
-    # Заголовок, одна строка про будущий экран и ссылки в админку:
-    # список пар (подпись, адрес).
-    heading = ""
-    summary = ""
-    admin_links = ()
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["heading"] = self.heading
-        context["summary"] = self.summary
-        context["admin_links"] = self.admin_links
-        return context
-
-
 class TutorStudentsView(TutorOnlyMixin, TemplateView):
     """Список учеников: активные списком, архивные ниже отдельно. §16 ТЗ."""
 
@@ -175,21 +152,6 @@ class TutorStudentView(TutorOnlyMixin, TemplateView):
             ),
         )
         return context
-
-
-class TutorAvailabilityView(TutorSectionView):
-    heading = _("Расписание")
-    summary = _(
-        "Мои окна недели и исключения: посмотреть, добавить, убрать — и "
-        "увидеть, что из них получается после применения исключений."
-    )
-    admin_links = (
-        (_("Окна недели"), reverse_lazy("admin:core_availability_changelist")),
-        (
-            _("Исключения"),
-            reverse_lazy("admin:core_availabilityexception_changelist"),
-        ),
-    )
 
 
 # --- Чаты. §16 ТЗ -------------------------------------------------------------
@@ -593,3 +555,189 @@ class TutorLessonCreateView(TutorOnlyMixin, FormView):
 
         messages.success(self.request, _("Урок поставлен."))
         return redirect("tutor_lesson", pk=lesson.pk)
+
+
+# --- Расписание: окна недели и исключения. §16 ТЗ ------------------------------
+
+# Разница в слотах переживает редирект в сессии: правка уходит POST'ом, а
+# показать её надо на странице расписания, куда POST и возвращает. Кладём
+# моменты по UTC, а не готовые строки: язык и пояс решаются при отрисовке.
+SLOT_CHANGE_SESSION = "slot_change"
+# Сколько изменившихся слотов показываем списком. Остальные — числом: снять
+# окно на весь день значит убрать десятки слотов, и перечислять их незачем.
+SLOT_CHANGE_SHOWN = 12
+
+
+def _remember_slot_change(request, change):
+    """Запомнить разницу в слотах до редиректа на страницу расписания."""
+    if not change:
+        request.session.pop(SLOT_CHANGE_SESSION, None)
+        return
+    request.session[SLOT_CHANGE_SESSION] = {
+        "appeared": [slot.value for slot in change.appeared[:SLOT_CHANGE_SHOWN]],
+        "disappeared": [slot.value for slot in change.disappeared[:SLOT_CHANGE_SHOWN]],
+        "appeared_total": len(change.appeared),
+        "disappeared_total": len(change.disappeared),
+    }
+
+
+def _pop_slot_change(request):
+    """Достать разницу в слотах и убрать её из сессии: показываем один раз."""
+    saved = request.session.pop(SLOT_CHANGE_SESSION, None)
+    if not saved:
+        return None
+    return {
+        # Момент по UTC — обратно в datetime: шаблон покажет его в поясе
+        # репетитора сам, как и всё остальное время в кабинете.
+        "appeared": [datetime.fromisoformat(value) for value in saved["appeared"]],
+        "disappeared": [
+            datetime.fromisoformat(value) for value in saved["disappeared"]
+        ],
+        "appeared_total": saved["appeared_total"],
+        "disappeared_total": saved["disappeared_total"],
+        "shown": SLOT_CHANGE_SHOWN,
+    }
+
+
+class TutorAvailabilityView(TutorOnlyMixin, TemplateView):
+    """Мои окна недели и исключения, а рядом — что из них получилось. §16 ТЗ.
+
+    Свободные слоты показываются той же функцией, которой они достаются
+    ученику: предпросмотр, считающий по-своему, врал бы ровно в тех случаях,
+    ради которых он и нужен (§2 ТЗ).
+    """
+
+    template_name = "cabinet/tutor/availability.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["week"] = services.week_template()
+        context["exceptions"] = services.upcoming_exceptions()
+        context["preview"] = services.free_slot_preview()
+        # Разница после последней правки, если она только что была.
+        context["change"] = _pop_slot_change(self.request)
+        return context
+
+
+class TutorScheduleEditMixin(TutorOnlyMixin):
+    """Общее у правки окна и правки исключения.
+
+    Обе меняют то, из чего нарезаются слоты, поэтому обе уходят в services
+    через apply_schedule_change: он и делает правку, и считает, что от неё
+    стало с чужим свободным временем.
+    """
+
+    template_name = "cabinet/tutor/schedule_form.html"
+    success_url = reverse_lazy("tutor_availability")
+
+    # Чем отличаются два экрана: заголовками и адресом кнопки «Убрать».
+    heading_new = ""
+    heading_edit = ""
+    delete_url_name = ""
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["instance"] = self.object
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["object"] = self.object
+        context["heading"] = self.heading_edit if self.object else self.heading_new
+        if self.object is not None:
+            context["delete_url"] = reverse(
+                self.delete_url_name, args=[self.object.pk]
+            )
+        return context
+
+    def form_valid(self, form):
+        change = services.apply_schedule_change(form.save)
+        _remember_slot_change(self.request, change)
+        messages.success(self.request, _("Расписание сохранено."))
+        return redirect(self.success_url)
+
+
+class TutorWindowView(TutorScheduleEditMixin, FormView):
+    """Окно недели: новое или правка существующего. §16 ТЗ."""
+
+    form_class = TutorWindowForm
+    heading_new = _("Новое окно")
+    heading_edit = _("Окно недели")
+    delete_url_name = "tutor_window_delete"
+
+    @cached_property
+    def object(self):
+        """Окно из адреса. Адрес без номера — значит, заводим новое."""
+        if "pk" not in self.kwargs:
+            return None
+        window = services.get_window(self.kwargs["pk"])
+        if window is None:
+            raise Http404
+        return window
+
+    def get_initial(self):
+        # День недели приходит из строки «добавить» рядом с нужным днём:
+        # выбирать его второй раз в списке не приходится.
+        try:
+            return {"weekday": Weekday(int(self.request.GET.get("weekday", "")))}
+        except (TypeError, ValueError):
+            return {}
+
+
+class TutorExceptionView(TutorScheduleEditMixin, FormView):
+    """Исключение на дату: не работаю или дополнительное окно. §16 ТЗ."""
+
+    form_class = TutorExceptionForm
+    heading_new = _("Новое исключение")
+    heading_edit = _("Исключение на дату")
+    delete_url_name = "tutor_exception_delete"
+
+    @cached_property
+    def object(self):
+        if "pk" not in self.kwargs:
+            return None
+        exception = services.get_exception(self.kwargs["pk"])
+        if exception is None:
+            raise Http404
+        return exception
+
+    def get_initial(self):
+        try:
+            return {"date": date.fromisoformat(self.request.GET.get("date", ""))}
+        except ValueError:
+            return {}
+
+
+class TutorScheduleDeleteView(TutorOnlyMixin, View):
+    """Убрать окно или исключение. Только POST: правка меняет чужие слоты.
+
+    Отдельной страницы «точно убрать?» здесь нет нарочно, в отличие от отмены
+    урока. Отмена урока уходит ученику уведомлением и ломает его планы, а
+    убранное окно ничего ни у кого не отменяет: уроки, которые в нём стоят,
+    остаются на месте, а само окно заводится обратно в два поля. Что при этом
+    стало со свободным временем, страница показывает сразу же.
+    """
+
+    # Чем занимаемся: как найти объект и как его убрать.
+    find = None
+    remove = None
+
+    def post(self, request, pk):
+        target = self.find(pk)
+        if target is None:
+            raise Http404
+
+        change = services.apply_schedule_change(lambda: self.remove(target))
+        _remember_slot_change(request, change)
+        messages.success(request, _("Убрано."))
+        return redirect("tutor_availability")
+
+
+class TutorWindowDeleteView(TutorScheduleDeleteView):
+    find = staticmethod(services.get_window)
+    remove = staticmethod(services.delete_window)
+
+
+class TutorExceptionDeleteView(TutorScheduleDeleteView):
+    find = staticmethod(services.get_exception)
+    remove = staticmethod(services.delete_exception)

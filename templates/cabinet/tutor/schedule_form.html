@@ -1,0 +1,72 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Окно недели или исключение: новое и правка существующего. §16 ТЗ.
+
+  Один шаблон на обе формы: поля у них разные, но страница одинаковая —
+  заголовок, поля подряд, «Сохранить» и «Убрать». Поля перебираются циклом,
+  потому что перечислять их по именам пришлось бы дважды, а порядок и так
+  задан формой.
+
+  Время вводится в поясе репетитора: окна заданы его временем (§15 ТЗ).
+{% endcomment %}
+
+{% block title %}{{ heading }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-2xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_availability' %}" class="text-small text-ink-soft hover:text-ink">
+    ← {% translate "К расписанию" %}
+  </a>
+
+  <h1 class="mt-3 font-head text-d2 font-semibold tracking-tight text-ink">{{ heading }}</h1>
+
+  <form method="post" class="mt-6 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <p class="mb-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">
+        {{ form.non_field_errors|join:" " }}
+      </p>
+    {% endif %}
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      {% for field in form %}
+        <div>
+          <label for="{{ field.id_for_label }}" class="block text-small text-ink-soft">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <p class="mt-1 max-w-measure text-small text-ink-soft">{{ field.help_text }}</p>
+          {% endif %}
+          {% if field.errors %}
+            <p class="mt-1 text-small text-pen">{{ field.errors|join:" " }}</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <button type="submit" class="mt-5 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Сохранить" %}
+    </button>
+  </form>
+
+  {% if delete_url %}
+    {# Убираем сразу, без отдельного вопроса: уроки, которые стоят в это
+       время, остаются на месте, а что стало со свободными слотами, страница
+       расписания покажет тут же. #}
+    <form method="post" action="{{ delete_url }}" class="mt-4">
+      {% csrf_token %}
+      <button type="submit" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-pen hover:text-pen">
+        {% translate "Убрать" %}
+      </button>
+    </form>
+  {% endif %}
+
+  <p class="mt-6 max-w-measure text-small text-ink-soft">
+    {% translate "После сохранения на странице расписания будет видно, что от этой правки появилось у учеников, а что пропало." %}
+  </p>
+
+</section>
+{% endblock %}
