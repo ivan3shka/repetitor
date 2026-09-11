@@ -33,6 +33,12 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Статику отдаёт само приложение, а не сервер перед ним: так админка
+    # выглядит одинаково локально, на проде и на любой новой машине, и ничего
+    # не зависит от того, дописали ли в nginx location /static/.
+    # Сразу после SecurityMiddleware — так велит документация whitenoise:
+    # выше него только редирект на https, а всё остальное файлам не нужно.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Определяет язык: сначала префикс в URL, потом сессия, потом браузер.
     "django.middleware.locale.LocaleMiddleware",
@@ -105,6 +111,23 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Хранилище статики от whitenoise: файлы сжимаются и получают в имени отпечаток
+# содержимого («base.7c2a1f.css»), поэтому их можно кэшировать в браузере
+# навсегда — при правке файл получит новое имя.
+#
+# Отпечатки лежат в staticfiles/staticfiles.json, который делает collectstatic.
+# Без него страницы с {% static %} упадут, поэтому collectstatic выполняется
+# при сборке образа (см. Dockerfile) — руками его звать не нужно.
+#
+# При DEBUG=1 whitenoise берёт файлы прямо из приложений, мимо STATIC_ROOT:
+# в разработке пересобирать статику после каждой правки не приходится.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
+}
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"

@@ -101,6 +101,7 @@ class NotificationKind(models.TextChoices):
     RESCHEDULE_RESOLVED = "reschedule_resolved", _("Решение по переносу")
     LESSON_CANCELLED = "lesson_cancelled", _("Урок отменён репетитором")
     LESSON_MOVED = "lesson_moved", _("Урок перенесён репетитором")
+    SCHEDULE_CHANGED = "schedule_changed", _("Расписание изменилось")
     THREAD_REPLY = "thread_reply", _("Ответ в ленте")
     REVIEW_INVITE = "review_invite", _("Предложение оставить отзыв")
 

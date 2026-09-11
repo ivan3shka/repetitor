@@ -159,6 +159,31 @@ def lesson_moved(reader, lesson, starts_at_utc):
         }
 
 
+def schedule_changed(reader, appeared=0, moved=0, gone=0):
+    """Репетитор поменял серию занятий, и расписание ученика поехало.
+
+    Одно сообщение на всю правку, а не письмо на каждый урок: смена дня у
+    серии трогает сразу все будущие занятия, и десять одинаковых уведомлений
+    подряд — это не забота, а спам. Подробности человек посмотрит в кабинете,
+    ссылка на расписание идёт вместе с текстом.
+
+    Считаем занятия числами, а не перечисляем: список из десяти дат в
+    уведомлении всё равно не читают.
+    """
+    with user_context(reader):
+        lines = [gettext("Расписание изменилось — посмотрите в кабинете.")]
+        counts = []
+        if gone:
+            counts.append(gettext("Убрано занятий: %(count)d.") % {"count": gone})
+        if moved:
+            counts.append(gettext("Перенесено: %(count)d.") % {"count": moved})
+        if appeared:
+            counts.append(gettext("Добавлено: %(count)d.") % {"count": appeared})
+        if counts:
+            lines.append(" ".join(counts))
+        return "\n".join(lines)
+
+
 def reschedule_resolved(reader, request):
     """Перенос подтверждён или отклонён. Зовётся из переносов (§5 ТЗ)."""
     with user_context(reader):

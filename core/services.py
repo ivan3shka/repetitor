@@ -725,13 +725,43 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
             updated += 1
 
     created = _create_missing_lessons(series, schedule)
-    return SeriesChange(
+    change = SeriesChange(
         created=len(created),
         updated=updated,
         deleted=len(gone),
         appeared=tuple(lesson.starts_at_utc for lesson in created),
         moved=tuple(sorted(moved)),
         gone=tuple(sorted(gone)),
+    )
+    notify_about_series_change(series.student, change)
+    return change
+
+
+def notify_about_series_change(student, change):
+    """Ученику: расписание поехало. Одно уведомление на всю правку (§10 ТЗ).
+
+    Зовётся из apply_series_change, то есть из единственного места, где
+    расписание по серии пересобирается, — значит, и из кабинета, и из админки
+    уходит ровно одно сообщение, сколько бы уроков ни сдвинулось. Отменять
+    занятия, о которых договаривались, молча нельзя, но и письмо на каждое
+    слать незачем.
+
+    Ключ у уведомления свой на каждый вызов: это разовое событие, а не
+    напоминание, которое очередь встретит ещё раз и должна узнать.
+    """
+    if not change:
+        return None
+    return enqueue(
+        student,
+        NotificationKind.SCHEDULE_CHANGED,
+        f"series-changed:{student.pk}:{timezone.now().isoformat()}",
+        notifications.schedule_changed(
+            student,
+            appeared=len(change.appeared),
+            moved=len(change.moved),
+            gone=len(change.gone),
+        ),
+        link=_cabinet_link(student, "schedule"),
     )
 
 

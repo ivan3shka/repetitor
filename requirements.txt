@@ -5,6 +5,9 @@ pillow-heif==1.7.0
 django-admin-sortable2==2.2.4
 django-environ==0.11.2
 gunicorn==23.0.0
+# Отдаёт статику из самого приложения. Без неё файлы админки приходится
+# раздавать снаружи, и всё зависит от того, настроен ли nginx на этой машине.
+whitenoise==6.8.2
 psycopg[binary]==3.2.3
 # Telegram-бот: long polling, роутеры, FSM.
 aiogram==3.31.0

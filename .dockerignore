@@ -2,6 +2,7 @@
 .gitignore
 pgdata
 media
+staticfiles
 .env
 __pycache__
 *.pyc

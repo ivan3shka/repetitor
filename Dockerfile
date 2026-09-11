@@ -15,3 +15,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+# Собираем статику в образ. Отдаёт её whitenoise, а берёт из STATIC_ROOT, и
+# без этого шага страницы админки упадут: в staticfiles.json лежат отпечатки
+# имён, на которые ссылается {% static %}.
+#
+# Ключи здесь фальшивые и нужны только чтобы настройки прочитались: до базы
+# collectstatic не доходит, а настоящие секреты в образ попадать не должны.
+RUN SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
+    python manage.py collectstatic --noinput

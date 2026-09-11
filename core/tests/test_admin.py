@@ -1,13 +1,11 @@
-import importlib
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib.staticfiles import finders
-from django.test import override_settings
-from django.urls import clear_url_caches, resolve, reverse
+from django.contrib.staticfiles.storage import staticfiles_storage
+from django.urls import reverse
 from django.utils import timezone
-
-import config.urls
 
 from core import services
 from core.choices import (
@@ -375,30 +373,27 @@ class AdminStaticTests(TestCase):
     («Ученик» у серии занятий и у урока) превращается в пустой список: в самом
     html вариантов нет, они подгружаются скриптом.
 
-    Под gunicorn Django раздаёт статику только если её явно завести в
-    urlpatterns: сам это делает лишь runserver, которого у нас нигде нет.
+    Отдаёт файлы whitenoise — мидлварь внутри приложения, а не сервер снаружи.
+    Тесты идут с DEBUG=False, поэтому проверка заодно ловит и забытый
+    collectstatic: в этом режиме whitenoise берёт файлы только из STATIC_ROOT,
+    который наполняется при сборке образа.
     """
 
     def test_autocomplete_script_is_where_admin_asks_for_it(self):
         self.assertIsNotNone(finders.find("admin/js/autocomplete.js"))
 
     def test_static_is_served(self):
-        """/static/ отдаёт файл, а не 404."""
-        with override_settings(DEBUG=True):
-            importlib.reload(config.urls)
-            clear_url_caches()
-            try:
-                match = resolve(
-                    "/static/admin/js/autocomplete.js", urlconf=config.urls
-                )
-                self.assertEqual(
-                    match.func.__module__, "django.contrib.staticfiles.views"
-                )
-            finally:
-                # Возвращаем urlconf как было: DEBUG в тестах выключен, и
-                # соседние тесты должны видеть обычные адреса.
-                importlib.reload(config.urls)
-                clear_url_caches()
+        """/static/ отдаёт файл, а не 404 — и без всякого nginx."""
+        response = self.client.get(f"{settings.STATIC_URL}admin/js/autocomplete.js")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_static_url_carries_a_fingerprint(self):
+        """Имя файла зависит от содержимого — значит, кэш браузера не соврёт."""
+        url = staticfiles_storage.url("admin/js/autocomplete.js")
+
+        self.assertNotEqual(url, f"{settings.STATIC_URL}admin/js/autocomplete.js")
+        self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_student_autocomplete_answers_for_a_series(self):
         """Тот самый запрос, который шлёт select2, когда ищут ученика.

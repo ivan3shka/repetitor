@@ -15,8 +15,8 @@ from zoneinfo import ZoneInfo
 from django.urls import reverse
 
 from core import services
-from core.choices import Duration, LessonStatus, Mode, Weekday
-from core.models import Lesson, LessonSeries
+from core.choices import Duration, LessonStatus, Mode, NotificationKind, Weekday
+from core.models import Lesson, LessonSeries, Notification
 from core.tests.base import TestCase
 from core.tests.factories import make_series, make_student, make_tutor
 
@@ -492,3 +492,114 @@ class SeriesPagesTests(TestCase):
         self.assertEqual(
             self.client.get(reverse("tutor_series", args=[9999])).status_code, 404
         )
+
+
+class SeriesNotificationTests(TestCase):
+    """Ученику уходит одно уведомление на всю правку серии. §10 ТЗ.
+
+    Правка серии двигает сразу все будущие уроки. Молчать нельзя — о них
+    договаривались, — но и письмо на каждый урок это не повод.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(timezone="UTC")
+        self.student = make_student(timezone=MOSCOW)
+        self.series = make_series(
+            self.student,
+            weekday=Weekday.TUESDAY,
+            time_local=time(13, 0),
+            active_from=date(2026, 9, 1),
+        )
+        services.extend_schedule(now=NOW)
+
+    def notifications(self):
+        return Notification.objects.filter(user=self.student)
+
+    def test_stop_sends_one_notification_for_four_lessons(self):
+        change = services.stop_series(self.series, now=NOW)
+
+        self.assertEqual(change.deleted, 4)
+        notification = self.notifications().get()
+        self.assertEqual(notification.kind, NotificationKind.SCHEDULE_CHANGED)
+        self.assertIn("Расписание изменилось", notification.text)
+        self.assertIn("Убрано занятий: 4.", notification.text)
+
+    def test_weekday_change_sends_one_notification(self):
+        services.update_series(
+            self.series,
+            weekday=Weekday.THURSDAY,
+            time_tutor=time(10, 0),
+            duration_minutes=Duration.SHORT,
+            mode=Mode.ONLINE,
+            from_date=date(2026, 9, 7),
+            now=NOW,
+        )
+
+        notification = self.notifications().get()
+        self.assertIn("Убрано занятий: 4.", notification.text)
+        self.assertIn("Добавлено: 4.", notification.text)
+
+    def test_notification_leads_to_the_schedule(self):
+        services.stop_series(self.series, now=NOW)
+
+        self.assertEqual(
+            self.notifications().get().link, reverse("schedule")
+        )
+
+    def test_time_change_is_reported_as_a_move(self):
+        services.update_series(
+            self.series,
+            weekday=Weekday.TUESDAY,
+            time_tutor=time(18, 0),
+            duration_minutes=Duration.SHORT,
+            mode=Mode.ONLINE,
+            from_date=date(2026, 9, 7),
+            now=NOW,
+        )
+
+        self.assertIn("Перенесено: 4.", self.notifications().get().text)
+
+    def test_nothing_changed_means_no_notification(self):
+        """Пересборка без правки молчит: сообщать не о чем."""
+        services.apply_series_change(self.series, now=NOW)
+
+        self.assertFalse(self.notifications().exists())
+
+    def test_two_changes_send_two_notifications(self):
+        """Ключ у уведомления разовый: вторая правка не глотается как дубль."""
+        services.update_series(
+            self.series,
+            weekday=Weekday.THURSDAY,
+            time_tutor=time(10, 0),
+            duration_minutes=Duration.SHORT,
+            mode=Mode.ONLINE,
+            from_date=date(2026, 9, 7),
+            now=NOW,
+        )
+        services.stop_series(self.series, now=NOW)
+
+        self.assertEqual(self.notifications().count(), 2)
+
+    def test_new_series_is_announced_too(self):
+        """Уроки, которых не было, — это тоже изменение расписания."""
+        other = make_student(email="novy@test.local", timezone=MOSCOW)
+
+        services.create_series(
+            other,
+            weekday=Weekday.MONDAY,
+            time_tutor=time(10, 0),
+            duration_minutes=Duration.SHORT,
+            mode=Mode.ONLINE,
+            active_from=date(2026, 9, 7),
+            now=NOW,
+        )
+
+        notification = Notification.objects.get(user=other)
+        self.assertIn("Добавлено:", notification.text)
+
+    def test_nightly_task_says_nothing(self):
+        """Ночная достройка — не правка: ученику о ней сообщать нечего."""
+        services.extend_schedule(now=NOW, weeks=8)
+
+        self.assertFalse(self.notifications().exists())
