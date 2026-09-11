@@ -63,8 +63,7 @@
 
   <div class="mt-3 grid gap-2">
     {% for item in unread %}
-      {# Своего экрана чатов ещё нет, поэтому ответ пока в админке. #}
-      <a {% if item.last %}href="{% url 'admin:core_thread_change' item.last.thread_id %}"{% else %}href="{% url 'tutor_chats' %}"{% endif %}
+      <a href="{% url 'tutor_chat' item.student.pk %}"
          class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span class="font-head text-lead font-semibold text-ink">{{ item.student.full_name }}</span>
@@ -97,7 +96,10 @@
 
   <div class="mt-3 grid gap-2">
     {% for card in debts %}
-      <a href="{% url 'admin:core_homework_change' card.homework.pk %}"
+      {# Своя разметка, а не строка из раздела «Домашки»: там в углу состояние,
+         а здесь все строки и так несданные — полезнее видеть, насколько
+         просрочено. #}
+      <a href="{% url 'tutor_homework_card' card.homework.pk %}"
          class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span class="font-head text-lead font-semibold text-ink">{{ card.lesson.student.full_name }}</span>

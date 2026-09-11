@@ -1,0 +1,26 @@
+{% load i18n %}
+{% comment %}
+  Сообщение ленты глазами репетитора. Своё, а не общее с кабинетом ученика:
+  там сообщение ссылается на домашку в его кабинете, куда репетитор не
+  попадёт — карточка ученика отдаёт только свои объекты (§13 ТЗ).
+
+  Файлы рисует общий partial: ссылка ведёт во вьюху с проверкой прав, а не
+  в media напрямую (§13 ТЗ).
+{% endcomment %}
+<div class="flex {% if message.author_id == user.pk %}justify-end{% endif %}">
+  <div class="max-w-measure rounded-card border border-grid bg-surface p-4">
+    <p class="text-small text-ink-soft">
+      {% if message.author_id == user.pk %}{% translate "Вы" %}{% else %}{{ message.author.get_short_name }}{% endif %}
+      · {{ message.created_at|date:"j E, H:i" }}
+      {% if message.is_submission %} · <span class="text-pen">{% translate "работа" %}</span>{% endif %}
+    </p>
+    {% if message.homework %}
+      <a href="{% url 'tutor_homework_card' message.homework.pk %}"
+         class="mt-1 block text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+        {% blocktranslate with due=message.homework.due_at_utc|date:"j E" %}К домашке со сроком {{ due }}{% endblocktranslate %}
+      </a>
+    {% endif %}
+    {% if message.text %}<p class="mt-2 whitespace-pre-line text-ink">{{ message.text }}</p>{% endif %}
+    {% include "cabinet/partials/attachments.html" with attachments=message.attachments.all %}
+  </div>
+</div>

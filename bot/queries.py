@@ -87,11 +87,11 @@ def reply_to_student(tutor, student_id, text="", files=(), homework_id=None):
 
     Домашку ищем среди домашек этого ученика: её номер приехал из текста
     сообщения, а текст можно и подделать (§13 ТЗ). Пометки не было — обычный
-    ответ в ленте, ровно как без выбора домашки в админке.
+    ответ в ленте, ровно как без выбора домашки в кабинете и в админке.
 
-    Ответил — значит, прочитал: счётчик непрочитанного гасим здесь же, тем же
-    вызовом, что делает страница ленты в админке. Иначе лента остаётся в
-    «Непрочитанных» навсегда, ответить на неё второй раз уже нечем.
+    Сам ответ кладёт services.reply_in_thread — та же функция, что зовут чаты
+    в кабинете репетитора и страница ленты в админке. Там же гаснет счётчик
+    непрочитанного: иначе лента остаётся в «Непрочитанных» навсегда.
     """
     student = services.get_student(student_id)
     if student is None:
@@ -99,10 +99,9 @@ def reply_to_student(tutor, student_id, text="", files=(), homework_id=None):
     homework = (
         services.homework_for_student(student, homework_id) if homework_id else None
     )
-    services.post_message(
-        student=student, author=tutor, text=text, files=files, homework=homework
+    services.reply_in_thread(
+        student=student, tutor=tutor, text=text, files=files, homework=homework
     )
-    services.mark_thread_read(student, tutor)
     return student
 
 

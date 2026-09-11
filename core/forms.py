@@ -7,6 +7,8 @@ from zoneinfo import available_timezones
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
+from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
 
@@ -19,6 +21,7 @@ from core.models import (
     AvailabilityException,
     Homework,
     Lead,
+    Lesson,
     User,
 )
 
@@ -462,6 +465,144 @@ class TutorReplyForm(AttachmentsMixin, forms.Form):
         cleaned = super().clean()
         if not (cleaned.get("text") or "").strip() and not cleaned.get("files"):
             raise forms.ValidationError(_("Пустой ответ отправлять некуда."))
+        return cleaned
+
+
+class TutorChatForm(TutorReplyForm):
+    """Тот же ответ, но на странице чата в кабинете (§16 ТЗ).
+
+    Поля и проверки наследуются целиком: разойтись правилам «что считать
+    пустым ответом» между кабинетом и админкой нельзя. Отличается только
+    одежда — в админке Tailwind нет, а в кабинете поля обязаны выглядеть
+    как все остальные.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["text"].widget = forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 3,
+                "placeholder": _("Ответ ученику"),
+            }
+        )
+        self.fields["homework"].widget.attrs["class"] = INPUT_CLASSES
+        self.fields["files"].widget.attrs["class"] = "w-full text-small text-ink-soft"
+        self.fields["files"].widget.attrs["accept"] = ",".join(
+            sorted(files_module.ALLOWED_TYPES)
+        )
+
+
+class LessonChoiceField(forms.ModelChoiceField):
+    """Выбор урока по времени репетитора, а не по строке из ``Lesson.__str__``.
+
+    В базе время в UTC, и по умолчанию в списке стояло бы именно оно. Пояс
+    репетитора на запрос уже включён (UserTimezoneMiddleware), поэтому
+    достаточно перевести момент в местный и отформатировать (§15 ТЗ).
+    """
+
+    def label_from_instance(self, lesson):
+        return date_format(timezone.localtime(lesson.starts_at_utc), "j E Y, H:i")
+
+
+# Поле даты и времени: нативный выбор браузера. Формат у datetime-local один
+# и тот же во всех браузерах, локали он не подчиняется, поэтому и разбираем
+# его явно. Секунд в нём нет.
+DATETIME_LOCAL = "%Y-%m-%dT%H:%M"
+
+
+class TutorHomeworkForm(AttachmentsMixin, forms.Form):
+    """Задание к уроку: текст, срок и файлы. §8 и §16 ТЗ.
+
+    Срок вводится в поясе репетитора: введённое время приходит сюда наивным,
+    и `DateTimeField` сам переводит его в UTC по текущему поясу. В базу, как
+    и везде, уходит UTC (§15 ТЗ).
+    """
+
+    lesson = LessonChoiceField(
+        label=_("К какому уроку"),
+        queryset=Lesson.objects.none(),
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    text = forms.CharField(
+        label=_("Задание"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 4,
+                "placeholder": _("Что сделать. Можно оставить пустым, если всё в файлах"),
+            }
+        ),
+    )
+    due_at = forms.DateTimeField(
+        label=_("Срок сдачи"),
+        input_formats=[DATETIME_LOCAL, "%Y-%m-%d %H:%M"],
+        widget=forms.DateTimeInput(
+            attrs={"class": INPUT_CLASSES, "type": "datetime-local"},
+            format=DATETIME_LOCAL,
+        ),
+    )
+    files = MultipleFileField(
+        label=_("Файлы с условием"),
+        required=False,
+    )
+
+    def __init__(self, *args, student=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.student = student
+        # Задать домашку можно только к уроку этого ученика: подставленный
+        # чужой номер сюда не пройдёт — его нет в queryset (§13 ТЗ).
+        self.fields["lesson"].queryset = services.homework_lesson_choices(student)
+        self.fields["files"].widget.attrs["class"] = "w-full text-small text-ink-soft"
+        self.fields["files"].widget.attrs["accept"] = ",".join(
+            sorted(files_module.ALLOWED_TYPES)
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not (cleaned.get("text") or "").strip() and not cleaned.get("files"):
+            raise forms.ValidationError(
+                _("Напишите задание или приложите файл с условием.")
+            )
+        return cleaned
+
+
+class HomeworkCheckForm(AttachmentsMixin, forms.Form):
+    """Проверка работы: комментарий и файлы с разбором. §16 ТЗ.
+
+    Отдельного поля «статус» здесь нет нарочно. «Проверено» — это не галочка,
+    а факт: ответ репетитора по этой домашке, пришедший после сдачи. Считает
+    его services.homework_card, и считает одинаково для кабинета ученика,
+    списка репетитора и бота (§2 ТЗ).
+    """
+
+    text = forms.CharField(
+        label=_("Комментарий"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 3,
+                "placeholder": _("Что получилось, что поправить"),
+            }
+        ),
+    )
+    files = MultipleFileField(label=_("Файлы"), required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["files"].widget.attrs["class"] = "w-full text-small text-ink-soft"
+        self.fields["files"].widget.attrs["accept"] = ",".join(
+            sorted(files_module.ALLOWED_TYPES)
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not (cleaned.get("text") or "").strip() and not cleaned.get("files"):
+            raise forms.ValidationError(
+                _("Пустую проверку ученику отправлять незачем.")
+            )
         return cleaned
 
 

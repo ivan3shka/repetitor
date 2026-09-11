@@ -1406,6 +1406,85 @@ def unread_threads(limit=10):
     ]
 
 
+@transaction.atomic
+def reply_in_thread(student, tutor, text="", files=(), homework=None):
+    """Ответ репетитора в ленту ученика. Одна дверь для кабинета, админки и бота.
+
+    Всё, что отличает ответ от обычного сообщения, собрано здесь, а не у
+    каждого интерфейса по-своему (§2 ТЗ):
+
+    - ответ по домашке даёт событие «домашка проверена», без домашки — «ответ
+      в ленте». Это решает notify_about_message по тому, привязана домашка
+      или нет (§10 ТЗ);
+    - ответил — значит прочитал: счётчик непрочитанного гаснет здесь же.
+      Иначе лента навсегда осталась бы в списке ждущих ответа.
+
+    Домашку сюда передают уже найденной среди домашек этого ученика: и в боте,
+    и в кабинете её номер приходит снаружи, а чужую привязывать нельзя (§13 ТЗ).
+    """
+    message = post_message(
+        student=student, author=tutor, text=text, files=files, homework=homework
+    )
+    mark_thread_read(student, tutor)
+    return message
+
+
+@dataclass(frozen=True)
+class ChatRow:
+    """Строка списка чатов: с кем лента, сколько непрочитанного, о чём последнее."""
+
+    student: object
+    unread: int
+    last: object
+
+
+def chat_rows():
+    """Ленты всех активных учеников. §16 ТЗ.
+
+    Сверху те, где есть непрочитанное, дальше по времени последнего сообщения.
+    Ученики, с которыми переписки ещё не было, тоже в списке и лежат последними:
+    первым в ленту может написать и репетитор, а завести разговор больше
+    неоткуда.
+
+    Архивных здесь нет: их переписка читается из карточки ученика, а писать
+    туда уже некому — кабинет и бот у них закрыты.
+    """
+    students = list(active_students().select_related("thread"))
+    threads = {student.pk: getattr(student, "thread", None) for student in students}
+
+    # Последнее сообщение каждой ленты одним запросом, а не по запросу на
+    # строку: список чатов — это весь список учеников.
+    last_messages = {}
+    ids = [thread.pk for thread in threads.values() if thread is not None]
+    for message in (
+        Message.objects.filter(thread_id__in=ids)
+        .select_related("author", "homework")
+        .order_by("created_at")
+    ):
+        last_messages[message.thread_id] = message
+
+    rows = []
+    for student in students:
+        thread = threads[student.pk]
+        rows.append(
+            ChatRow(
+                student=student,
+                unread=thread.unread_for_tutor if thread else 0,
+                last=last_messages.get(thread.pk) if thread else None,
+            )
+        )
+    # Ключ сортировки: сперва непрочитанные, внутри — свежие сверху. У ленты
+    # без сообщений времени нет вовсе, и ноль ставит её в самый низ.
+    rows.sort(
+        key=lambda row: (
+            0 if row.unread else 1,
+            -(row.last.created_at.timestamp() if row.last else 0),
+            row.student.full_name,
+        )
+    )
+    return rows
+
+
 # --- Домашние задания. §7 ТЗ -------------------------------------------------
 
 
@@ -1504,6 +1583,115 @@ def homework_for_student(student, homework_id):
     выборка всегда сужена по владельцу.
     """
     return homework_choices(student).filter(pk=homework_id).first()
+
+
+def get_homework(homework_id):
+    """Домашка по номеру вместе с уроком и учеником. Для кабинета репетитора."""
+    return (
+        Homework.objects.filter(pk=homework_id)
+        .select_related("lesson", "lesson__student")
+        .first()
+    )
+
+
+def homework_messages(homework):
+    """Всё, что прислано и сказано по этому заданию, снизу вверх по времени."""
+    return (
+        homework.messages.select_related("author")
+        .prefetch_related("attachments")
+        .order_by("created_at")
+    )
+
+
+def save_homework(homework, files=(), author=None):
+    """Сохранить задание и приложить к нему файлы. §8 и §16 ТЗ.
+
+    Одна дверь для админки и кабинета: задание — это строка в базе плюс файлы
+    с условием, и собираться они должны одинаково, откуда бы ни пришли.
+
+    Транзакции здесь нет нарочно. Файл проверяется по заголовку заранее, а
+    обрыв внутри вскрывается только при распаковке — то есть уже здесь. Откат
+    в этом месте потерял бы и само задание, поэтому сохранённое остаётся
+    сохранённым, а про файлы зовущий говорит отдельно.
+    """
+    homework.save()
+    if files:
+        save_attachments(homework, files, uploaded_by=author)
+    return homework
+
+
+# Сколько уроков предлагаем на выбор при создании задания — по столько же
+# назад и вперёд. Константа своя, а не общая с карточкой ученика: та живёт
+# ниже по файлу, и на момент объявления этой функции её ещё нет.
+HOMEWORK_LESSON_ROWS = 5
+
+
+def homework_lesson_choices(student, now=None, rows=HOMEWORK_LESSON_ROWS):
+    """Уроки, к которым задают домашку: последние прошедшие и ближайшие.
+
+    Не все уроки ученика подряд: за год их набегает сотня, и выбирать из
+    такого списка нечего. Задание дают либо по только что прошедшему уроку,
+    либо вперёд — к ближайшему.
+
+    Возвращается queryset, а не список: из него форма делает поле выбора, и
+    он же проверяет присланный номер. Выборка сужена по ученику, поэтому
+    чужой урок в неё не пройдёт (§13 ТЗ).
+    """
+    now = now or timezone.now()
+    ids = [lesson.pk for lesson in past_lessons(student, now=now, limit=rows)]
+    ids += [lesson.pk for lesson in upcoming_lessons(student, now=now)[:rows]]
+    return (
+        Lesson.objects.filter(student=student, pk__in=ids)
+        .select_related("student")
+        .order_by("-starts_at_utc")
+    )
+
+
+@dataclass(frozen=True)
+class HomeworkQueue:
+    """Домашки, разложенные по тому, чьего действия они ждут. §16 ТЗ."""
+
+    # Работа прислана, ответа репетитора ещё нет — это его долг.
+    to_check: list
+    # Срок вышел, работы нет — это долг ученика.
+    debts: list
+    # Задано, срок ещё впереди: ждать нечего, но видеть полезно — иначе
+    # только что заданная домашка исчезала бы из списка до самого срока.
+    in_progress: list
+
+
+def homework_queue(student=None):
+    """Домашки списком: что ждёт проверки, что не сдано, что ещё в работе.
+
+    Фильтр по ученику — тот же список, суженный до одного человека (§16 ТЗ).
+    Состояние каждой домашки считает тот же homework_card, что и кабинет
+    ученика: «сдано» и «проверено» не могут значить у двоих разное.
+    """
+    homeworks = (
+        Homework.objects.select_related("lesson", "lesson__student")
+        .prefetch_related("attachments", "messages__author")
+        .order_by("-due_at_utc")
+    )
+    if student is not None:
+        homeworks = homeworks.filter(lesson__student=student)
+
+    now = timezone.now()
+    cards = [homework_card(homework) for homework in homeworks]
+    return HomeworkQueue(
+        to_check=[card for card in cards if card.is_submitted and not card.is_checked],
+        debts=[
+            card
+            for card in cards
+            if not card.is_submitted and card.homework.due_at_utc < now
+        ],
+        # Заданное переворачиваем: у него срок впереди, и первым полезно
+        # видеть ближайший, а не самый дальний.
+        in_progress=[
+            card
+            for card in reversed(cards)
+            if not card.is_submitted and card.homework.due_at_utc >= now
+        ],
+    )
 
 
 # --- Отзывы. §7 ТЗ -----------------------------------------------------------

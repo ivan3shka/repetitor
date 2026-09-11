@@ -1,0 +1,23 @@
+{% load i18n %}
+{% comment %}
+  Строка домашки в списках репетитора: чей урок, что задано, до какого числа
+  и в каком она состоянии. Состояние считает тот же homework_card, что и
+  кабинет ученика, — «сдано» и «проверено» не могут значить у двоих разное.
+
+  hide_student=True — в карточке одного ученика имя в каждой строке лишнее.
+{% endcomment %}
+<a href="{% url 'tutor_homework_card' card.homework.pk %}"
+   class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    {% if not hide_student %}
+      <span class="font-head text-lead font-semibold text-ink">{{ card.lesson.student.full_name }}</span>
+    {% endif %}
+    <span class="text-small text-ink-soft">
+      {% blocktranslate with due=card.homework.due_at_utc|date:"j E, H:i" %}Срок {{ due }}{% endblocktranslate %}
+    </span>
+    <span class="ml-auto">{% include "cabinet/partials/homework_status.html" %}</span>
+  </div>
+  {% if card.homework.text %}
+    <p class="mt-2 max-w-measure truncate text-ink">{{ card.homework.text }}</p>
+  {% endif %}
+</a>

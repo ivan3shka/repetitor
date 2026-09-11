@@ -12,14 +12,20 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import TemplateView, View
+from django.views.generic import FormView, TemplateView, View
 
 from core import services
 from core.access import TutorOnlyMixin
-from core.forms import TutorNotesForm
+from core.forms import (
+    HomeworkCheckForm,
+    TutorChatForm,
+    TutorHomeworkForm,
+    TutorNotesForm,
+)
+from core.models import Homework
 
 
 class TutorHomeView(TutorOnlyMixin, TemplateView):
@@ -171,17 +177,6 @@ class TutorCalendarView(TutorSectionView):
     admin_links = ((_("Уроки в админке"), reverse_lazy("admin:core_lesson_changelist")),)
 
 
-class TutorChatsView(TutorSectionView):
-    heading = _("Чаты")
-    summary = _(
-        "Ленты учеников: сверху те, где есть непрочитанное. Внутри — "
-        "переписка, ответ и прикрепление файлов."
-    )
-    admin_links = (
-        (_("Ленты в админке"), reverse_lazy("admin:core_thread_changelist")),
-    )
-
-
 class TutorAvailabilityView(TutorSectionView):
     heading = _("Расписание")
     summary = _(
@@ -195,3 +190,204 @@ class TutorAvailabilityView(TutorSectionView):
             reverse_lazy("admin:core_availabilityexception_changelist"),
         ),
     )
+
+
+# --- Чаты. §16 ТЗ -------------------------------------------------------------
+
+
+class TutorChatsView(TutorOnlyMixin, TemplateView):
+    """Список лент: сверху те, где есть непрочитанное. §16 ТЗ."""
+
+    template_name = "cabinet/tutor/chats.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["rows"] = services.chat_rows()
+        return context
+
+
+class TutorChatView(TutorOnlyMixin, FormView):
+    """Переписка с учеником и ответ с файлами. §16 ТЗ.
+
+    Это та же самая лента, что ученик видит в кабинете и в боте: другого
+    места для сообщений в проекте нет (§3 ТЗ). Поэтому и отправка — общая
+    services.reply_in_thread, а не своя запись в базу.
+    """
+
+    form_class = TutorChatForm
+    template_name = "cabinet/tutor/chat.html"
+
+    @cached_property
+    def student(self):
+        """Ученик из адреса. Читается уже после проверки роли в dispatch."""
+        student = services.any_student(self.kwargs["pk"])
+        if student is None:
+            raise Http404
+        return student
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["student"] = self.student
+        return kwargs
+
+    def get_success_url(self):
+        return reverse("tutor_chat", args=[self.student.pk])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Открыл ленту — значит, прочитал: счётчик гаснет до отрисовки, иначе
+        # лента осталась бы в «Непрочитанных» до следующей страницы. Ровно то
+        # же делает страница ленты в админке и ответ реплаем в боте.
+        services.mark_thread_read(self.student, self.request.user)
+        context["student"] = self.student
+        context["thread_messages"] = services.thread_messages(self.student)
+        return context
+
+    def form_valid(self, form):
+        try:
+            services.reply_in_thread(
+                student=self.student,
+                tutor=self.request.user,
+                text=form.cleaned_data["text"],
+                files=form.cleaned_data["files"],
+                homework=form.cleaned_data["homework"],
+            )
+        except ValidationError as error:
+            # Сюда доходит только сломанный файл: текст проверила форма,
+            # а ограничение частоты репетитора не касается.
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+
+        messages.success(self.request, _("Отправлено."))
+        return super().form_valid(form)
+
+
+# --- Домашние задания. §16 ТЗ -------------------------------------------------
+
+
+class TutorHomeworkQueueView(TutorOnlyMixin, TemplateView):
+    """Домашки списком: ждут проверки, не сданы, ещё в работе. §16 ТЗ.
+
+    Фильтр по ученику — тот же список, суженный до одного человека. Номер
+    приходит в адресе, непонятный просто не сужает ничего: показывать
+    пятисотку из-за кривой ссылки не за что.
+    """
+
+    template_name = "cabinet/tutor/homework_queue.html"
+
+    @cached_property
+    def student(self):
+        try:
+            pk = int(self.request.GET.get("student", ""))
+        except (TypeError, ValueError):
+            return None
+        return services.any_student(pk)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["queue"] = services.homework_queue(student=self.student)
+        context["student"] = self.student
+        context["students"] = services.active_students()
+        return context
+
+
+class TutorHomeworkCreateView(TutorOnlyMixin, FormView):
+    """Новое задание к уроку: текст, файлы и срок. §8 и §16 ТЗ.
+
+    Ученик приходит адресом, а урок выбирается из его уроков: домашку задают
+    к уроку, а не человеку, и искать его в общем списке всех уроков всех
+    учеников не приходится.
+    """
+
+    form_class = TutorHomeworkForm
+    template_name = "cabinet/tutor/homework_form.html"
+
+    @cached_property
+    def student(self):
+        student = services.any_student(self.kwargs["pk"])
+        if student is None:
+            raise Http404
+        return student
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["student"] = self.student
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["student"] = self.student
+        return context
+
+    def form_valid(self, form):
+        homework = Homework(
+            lesson=form.cleaned_data["lesson"],
+            text=form.cleaned_data["text"],
+            # В базе UTC. Наивное время из поля формы перевёл в него сам
+            # DateTimeField — по поясу репетитора, включённому на запрос.
+            due_at_utc=form.cleaned_data["due_at"],
+        )
+        try:
+            services.save_homework(
+                homework,
+                files=form.cleaned_data["files"],
+                author=self.request.user,
+            )
+        except ValidationError as error:
+            # Задание уже сохранено: откатывать его из-за оборванного файла
+            # хуже, чем сказать про файлы отдельно. Так же отвечает админка.
+            messages.error(
+                self.request,
+                _("Задание сохранено, но файлы не приложились. %(why)s")
+                % {"why": " ".join(error.messages)},
+            )
+        else:
+            messages.success(self.request, _("Задание сохранено."))
+        return redirect("tutor_homework_card", pk=homework.pk)
+
+
+class TutorHomeworkView(TutorOnlyMixin, FormView):
+    """Карточка домашки и проверка работы. §16 ТЗ.
+
+    Проверка — это не галочка, а ответ репетитора по этой домашке: он уходит
+    ученику событием «домашка проверена» и им же делает задание проверенным
+    (§10 ТЗ). Ровно то же самое получается из ответа реплаем в боте с
+    пометкой «#дз» и из ленты в админке с выбранной домашкой.
+    """
+
+    form_class = HomeworkCheckForm
+    template_name = "cabinet/tutor/homework.html"
+
+    @cached_property
+    def homework(self):
+        homework = services.get_homework(self.kwargs["pk"])
+        if homework is None:
+            raise Http404
+        return homework
+
+    def get_success_url(self):
+        return reverse("tutor_homework_card", args=[self.homework.pk])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["homework"] = self.homework
+        context["card"] = services.homework_card(self.homework)
+        context["student"] = self.homework.lesson.student
+        context["homework_messages"] = services.homework_messages(self.homework)
+        return context
+
+    def form_valid(self, form):
+        try:
+            services.reply_in_thread(
+                student=self.homework.lesson.student,
+                tutor=self.request.user,
+                text=form.cleaned_data["text"],
+                files=form.cleaned_data["files"],
+                homework=self.homework,
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+
+        messages.success(self.request, _("Проверено, ученику ушло."))
+        return super().form_valid(form)

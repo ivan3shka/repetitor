@@ -1,0 +1,102 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Карточка домашки глазами репетитора: что задано, что прислано и поле
+  проверки.
+
+  Отдельной кнопки «проверено» тут нет нарочно. Проверка — это ответ по
+  этой домашке: он уходит ученику событием «домашка проверена» и им же
+  делает задание проверенным (§10 ТЗ). Ровно то же получается из ответа
+  реплаем в боте с пометкой «#дз» и из ленты в админке.
+{% endcomment %}
+
+{% block title %}{% translate "Домашнее задание" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_homework' %}" class="text-small text-ink-soft hover:text-ink">
+    ← {% translate "Домашки" %}
+  </a>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <p class="font-head text-d3 font-semibold text-ink">
+        {% blocktranslate with due=homework.due_at_utc|date:"j E, H:i" %}Срок {{ due }}{% endblocktranslate %}
+      </p>
+      <span class="ml-auto">{% include "cabinet/partials/homework_status.html" %}</span>
+    </div>
+    <p class="mt-1 text-small text-ink-soft">
+      <a href="{% url 'tutor_student' student.pk %}" class="underline decoration-grid underline-offset-4 hover:decoration-ink">
+        {{ student.full_name }}
+      </a>
+      ·
+      {% blocktranslate with day=homework.lesson.starts_at_utc|date:"j E, H:i" %}урок {{ day }}{% endblocktranslate %}
+    </p>
+
+    {% if homework.text %}
+      <p class="mt-4 max-w-measure whitespace-pre-line text-ink">{{ homework.text }}</p>
+    {% endif %}
+    {% include "cabinet/partials/attachments.html" with attachments=homework.attachments.all %}
+
+    <a href="{% url 'admin:core_homework_change' homework.pk %}"
+       class="mt-4 inline-block text-small text-ink-soft hover:text-ink">
+      {% translate "Поправить задание в админке" %} →
+    </a>
+  </div>
+
+  {# --- Работы и комментарии ---------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Работы и комментарии" %}</h2>
+
+  <div class="mt-3 grid gap-3">
+    {% for message in homework_messages %}
+      {% include "cabinet/tutor/partials/message.html" %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">
+          {% translate "По этому заданию ученик пока ничего не присылал." %}
+        </p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {# --- Проверка ------------------------------------------------------------ #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Проверить" %}</h2>
+  <p class="mt-1 max-w-measure text-small text-ink-soft">
+    {% translate "Комментарий попадёт в ленту ученика, а задание станет проверенным." %}
+  </p>
+
+  <form method="post" enctype="multipart/form-data" class="mt-3 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <p class="mb-3 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ form.non_field_errors|join:" " }}</p>
+    {% endif %}
+
+    <label for="{{ form.text.id_for_label }}" class="block text-small text-ink-soft">{{ form.text.label }}</label>
+    {{ form.text }}
+    {% if form.text.errors %}<p class="mt-1 text-small text-pen">{{ form.text.errors|join:" " }}</p>{% endif %}
+
+    <div class="mt-4">
+      <label for="{{ form.files.id_for_label }}" class="block text-small text-ink-soft">{{ form.files.label }}</label>
+      {{ form.files }}
+      <p class="mt-1 text-small text-ink-soft">
+        {% translate "jpg, png, heic или pdf. До 10 МБ каждый, не больше 10 за раз." %}
+      </p>
+      {% if form.files.errors %}<p class="mt-1 text-small text-pen">{{ form.files.errors|join:" " }}</p>{% endif %}
+    </div>
+
+    <button type="submit" class="mt-5 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Отправить проверку" %}
+    </button>
+  </form>
+
+  <a href="{% url 'tutor_chat' student.pk %}" class="mt-6 inline-block text-small text-ink-soft hover:text-ink">
+    {% translate "Вся переписка с учеником" %} →
+  </a>
+
+</section>
+{% endblock %}

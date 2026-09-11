@@ -1,0 +1,71 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Новое задание. Урок выбирается из уроков этого ученика: домашку задают
+  к уроку, а не человеку (§3 ТЗ). Срок вводится в поясе репетитора, в базу
+  уходит UTC — переводит его сама форма (§15 ТЗ).
+{% endcomment %}
+
+{% block title %}{% translate "Новое задание" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-3xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_student' student.pk %}" class="text-small text-ink-soft hover:text-ink">
+    ← {{ student.full_name }}
+  </a>
+
+  <h1 class="mt-3 font-head text-d2 font-semibold tracking-tight text-ink">
+    {% translate "Новое задание" %}
+  </h1>
+
+  <form method="post" enctype="multipart/form-data" class="mt-6 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <p class="mb-3 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ form.non_field_errors|join:" " }}</p>
+    {% endif %}
+
+    <label for="{{ form.lesson.id_for_label }}" class="block text-small text-ink-soft">{{ form.lesson.label }}</label>
+    {{ form.lesson }}
+    {% if form.lesson.errors %}<p class="mt-1 text-small text-pen">{{ form.lesson.errors|join:" " }}</p>{% endif %}
+
+    <div class="mt-4">
+      <label for="{{ form.text.id_for_label }}" class="block text-small text-ink-soft">{{ form.text.label }}</label>
+      {{ form.text }}
+      {% if form.text.errors %}<p class="mt-1 text-small text-pen">{{ form.text.errors|join:" " }}</p>{% endif %}
+    </div>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div>
+        <label for="{{ form.due_at.id_for_label }}" class="block text-small text-ink-soft">{{ form.due_at.label }}</label>
+        {{ form.due_at }}
+        <p class="mt-1 text-small text-ink-soft">
+          {% blocktranslate with tz=user.timezone %}По вашему поясу, {{ tz }}.{% endblocktranslate %}
+        </p>
+        {% if form.due_at.errors %}<p class="mt-1 text-small text-pen">{{ form.due_at.errors|join:" " }}</p>{% endif %}
+      </div>
+      <div>
+        <label for="{{ form.files.id_for_label }}" class="block text-small text-ink-soft">{{ form.files.label }}</label>
+        {{ form.files }}
+        <p class="mt-1 text-small text-ink-soft">
+          {% translate "jpg, png, heic или pdf. До 10 МБ каждый, не больше 10 за раз." %}
+        </p>
+        {% if form.files.errors %}<p class="mt-1 text-small text-pen">{{ form.files.errors|join:" " }}</p>{% endif %}
+      </div>
+    </div>
+
+    <button type="submit" class="mt-5 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Задать" %}
+    </button>
+  </form>
+
+  {% if not form.fields.lesson.queryset %}
+    <p class="mt-4 max-w-measure text-small text-ink-soft">
+      {% translate "Уроков у ученика пока нет, а домашка задаётся к уроку. Поставьте урок — и задание будет к чему привязать." %}
+    </p>
+  {% endif %}
+
+</section>
+{% endblock %}

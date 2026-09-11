@@ -59,6 +59,27 @@ urlpatterns = [
     ),
     path("cabinet/tutor/chats/", views.TutorChatsView.as_view(), name="tutor_chats"),
     path(
+        "cabinet/tutor/chats/<int:pk>/",
+        views.TutorChatView.as_view(),
+        name="tutor_chat",
+    ),
+    # Домашки: очередь, новое задание к уроку ученика и карточка задания.
+    path(
+        "cabinet/tutor/homework/",
+        views.TutorHomeworkQueueView.as_view(),
+        name="tutor_homework",
+    ),
+    path(
+        "cabinet/tutor/homework/new/<int:pk>/",
+        views.TutorHomeworkCreateView.as_view(),
+        name="tutor_homework_new",
+    ),
+    path(
+        "cabinet/tutor/homework/<int:pk>/",
+        views.TutorHomeworkView.as_view(),
+        name="tutor_homework_card",
+    ),
+    path(
         "cabinet/tutor/availability/",
         views.TutorAvailabilityView.as_view(),
         name="tutor_availability",

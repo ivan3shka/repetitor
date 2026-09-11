@@ -1,0 +1,30 @@
+{% load i18n %}
+{% comment %}
+  Строка списка чатов: с кем лента, сколько непрочитанного и о чём последнее
+  сообщение. Красным только число непрочитанного — это и есть то, чего ждут
+  от репетитора (§11 ТЗ).
+{% endcomment %}
+<a href="{% url 'tutor_chat' row.student.pk %}"
+   class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+
+  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <span class="font-head text-lead font-semibold text-ink">{{ row.student.full_name }}</span>
+    {% if row.unread %}
+      <span class="ml-auto text-small text-pen">
+        {% blocktranslate with n=row.unread %}Непрочитанных: {{ n }}{% endblocktranslate %}
+      </span>
+    {% elif row.last %}
+      {# Время — в поясе репетитора: его включает UserTimezoneMiddleware. #}
+      <span class="ml-auto text-small text-ink-soft">{{ row.last.created_at|date:"j E, H:i" }}</span>
+    {% endif %}
+  </div>
+
+  {% if row.last %}
+    <p class="mt-2 max-w-measure truncate text-ink">
+      {{ row.last.text|default:_("Файл без подписи") }}
+    </p>
+  {% else %}
+    <p class="mt-2 text-small text-ink-soft">{% translate "Переписки ещё не было." %}</p>
+  {% endif %}
+
+</a>

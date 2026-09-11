@@ -316,13 +316,14 @@ class HomeworkAdmin(admin.ModelAdmin):
         return _("Сдано") if card.is_submitted else _("Не сдано")
 
     def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-        # Файлы кладём через сервис — он один на сайт, админку и бота.
-        files = form.cleaned_data.get("files")
-        if not files:
-            return
+        # И само задание, и файлы с условием кладёт services.save_homework —
+        # та же функция, что зовёт кабинет репетитора. Своего сохранения у
+        # админки нет, иначе задание, заданное из двух мест, получалось бы
+        # разным (§2 ТЗ).
         try:
-            services.save_attachments(obj, files, uploaded_by=request.user)
+            services.save_homework(
+                obj, files=form.cleaned_data.get("files") or (), author=request.user
+            )
         except ValidationError as error:
             # Форма проверяет файлы по заголовку, а оборванный файл виден
             # только при распаковке — уже здесь. Само задание при этом
@@ -835,9 +836,11 @@ class ThreadAdmin(admin.ModelAdmin):
                 request.POST, request.FILES, student=thread.student
             )
             if form.is_valid():
-                services.post_message(
+                # Та же функция, что зовут чаты в кабинете и ответ реплаем
+                # в боте: ответ по домашке всюду означает «проверено» (§2 ТЗ).
+                services.reply_in_thread(
                     student=thread.student,
-                    author=request.user,
+                    tutor=request.user,
                     text=form.cleaned_data["text"],
                     files=form.cleaned_data["files"],
                     homework=form.cleaned_data["homework"],

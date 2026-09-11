@@ -25,6 +25,7 @@ TUTOR_PAGES = [
     "tutor_students",
     "tutor_calendar",
     "tutor_chats",
+    "tutor_homework",
     "tutor_availability",
 ]
 
@@ -213,9 +214,9 @@ class SectionStubTests(TestCase):
         self.client.force_login(make_tutor())
 
     def test_stub_explains_itself_and_leads_to_admin(self):
-        response = self.client.get(reverse("tutor_chats"))
+        response = self.client.get(reverse("tutor_calendar"))
         self.assertContains(response, "Этот экран ещё не сделан")
-        self.assertContains(response, reverse("admin:core_thread_changelist"))
+        self.assertContains(response, reverse("admin:core_lesson_changelist"))
 
     def test_navigation_links_every_section(self):
         response = self.client.get(reverse("tutor_home"))
@@ -489,10 +490,7 @@ class StudentCardTests(TestCase):
         )
         response = self.get_page()
         self.assertContains(response, "Не понял третью задачу")
-        self.assertContains(
-            response,
-            reverse("admin:core_thread_reply", args=[services.get_thread(self.student).pk]),
-        )
+        self.assertContains(response, reverse("tutor_chat", args=[self.student.pk]))
 
     def test_opening_the_card_does_not_mark_the_thread_read(self):
         """Хвост ленты — ещё не прочитанная лента: она читается на своей странице."""
@@ -507,7 +505,7 @@ class StudentCardTests(TestCase):
         response = self.get_page()
 
         self.assertContains(
-            response, f"{reverse('admin:core_homework_add')}?lesson={lesson.pk}"
+            response, reverse("tutor_homework_new", args=[self.student.pk])
         )
         self.assertContains(
             response, f"{reverse('admin:core_lesson_add')}?student={self.student.pk}"

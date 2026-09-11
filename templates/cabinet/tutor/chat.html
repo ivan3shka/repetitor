@@ -1,0 +1,77 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Переписка с учеником и ответ. Лента одна на всех: то, что отправлено
+  отсюда, ученик видит в кабинете и получает в бот (§3 ТЗ).
+
+  Выбор домашки — та же привязка, что даёт пометка «#дз» при ответе реплаем
+  в боте: выбрал домашку — ученику уйдёт «домашка проверена», не выбрал —
+  «ответ в ленте» (§10 ТЗ).
+{% endcomment %}
+
+{% block title %}{{ student.full_name }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_chats' %}" class="text-small text-ink-soft hover:text-ink">
+    ← {% translate "Чаты" %}
+  </a>
+
+  <div class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+    <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{{ student.full_name }}</h1>
+    <a href="{% url 'tutor_student' student.pk %}" class="text-small text-ink-soft hover:text-ink">
+      {% translate "Карточка ученика" %} →
+    </a>
+  </div>
+
+  <div class="mt-6 grid gap-3">
+    {% for message in thread_messages %}
+      {% include "cabinet/tutor/partials/message.html" %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">
+          {% translate "Переписки ещё не было. Можно начать первым." %}
+        </p>
+      </div>
+    {% endfor %}
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="mt-8 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <p class="mb-3 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ form.non_field_errors|join:" " }}</p>
+    {% endif %}
+
+    <label for="{{ form.text.id_for_label }}" class="block text-small text-ink-soft">{{ form.text.label }}</label>
+    {{ form.text }}
+    {% if form.text.errors %}<p class="mt-1 text-small text-pen">{{ form.text.errors|join:" " }}</p>{% endif %}
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div>
+        <label for="{{ form.homework.id_for_label }}" class="block text-small text-ink-soft">{{ form.homework.label }}</label>
+        {{ form.homework }}
+        <p class="mt-1 text-small text-ink-soft">
+          {% translate "С домашкой ученик получит «работу посмотрели»." %}
+        </p>
+        {% if form.homework.errors %}<p class="mt-1 text-small text-pen">{{ form.homework.errors|join:" " }}</p>{% endif %}
+      </div>
+      <div>
+        <label for="{{ form.files.id_for_label }}" class="block text-small text-ink-soft">{{ form.files.label }}</label>
+        {{ form.files }}
+        <p class="mt-1 text-small text-ink-soft">
+          {% translate "jpg, png, heic или pdf. До 10 МБ каждый, не больше 10 за раз." %}
+        </p>
+        {% if form.files.errors %}<p class="mt-1 text-small text-pen">{{ form.files.errors|join:" " }}</p>{% endif %}
+      </div>
+    </div>
+
+    <button type="submit" class="mt-5 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Отправить" %}
+    </button>
+  </form>
+
+</section>
+{% endblock %}

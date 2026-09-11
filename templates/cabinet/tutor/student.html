@@ -27,13 +27,13 @@
   {% endif %}
 
   {# --- Что делать прямо отсюда ------------------------------------------ #}
-  {# Своих экранов у домашки и урока пока нет, поэтому кнопки ведут в админку,
-     но уже с подставленным учеником и уроком: искать их в общем списке всех
-     учеников не приходится. #}
+  {# Своего экрана урока у репетитора пока нет, поэтому за новым уроком кнопка
+     уводит в админку, но уже с подставленным учеником: искать его в общем
+     списке всех учеников не приходится. #}
 
   <div class="mt-5 flex flex-wrap gap-3">
     {% if card.lesson_for_homework %}
-      <a href="{% url 'admin:core_homework_add' %}?lesson={{ card.lesson_for_homework.pk }}"
+      <a href="{% url 'tutor_homework_new' card.student.pk %}"
          class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
         {% translate "Задать домашку" %}
       </a>
@@ -42,7 +42,7 @@
        class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
       {% translate "Поставить урок" %}
     </a>
-    <a href="{% url 'admin:core_thread_reply' card.thread.pk %}"
+    <a href="{% url 'tutor_chat' card.student.pk %}"
        class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
       {% translate "Написать сообщение" %}
     </a>
@@ -167,25 +167,21 @@
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашние задания" %}</h2>
 
   <div class="mt-3 grid gap-2">
+    {# Переменную карточки зовут card_item: имя card в этом шаблоне уже
+       занято карточкой самого ученика. #}
     {% for card_item in card.homework %}
-      <a href="{% url 'admin:core_homework_change' card_item.homework.pk %}"
-         class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span class="font-head text-lead font-semibold text-ink">
-            {% blocktranslate with due=card_item.homework.due_at_utc|date:"j E, H:i" %}Срок {{ due }}{% endblocktranslate %}
-          </span>
-          <span class="ml-auto">{% include "cabinet/partials/homework_status.html" with card=card_item %}</span>
-        </div>
-        {% if card_item.homework.text %}
-          <p class="mt-2 max-w-measure truncate text-ink">{{ card_item.homework.text }}</p>
-        {% endif %}
-      </a>
+      {% include "cabinet/tutor/partials/homework_row.html" with card=card_item hide_student=True %}
     {% empty %}
       <div class="rounded-card border border-grid bg-surface p-6">
         <p class="max-w-measure text-ink-soft">{% translate "Ничего не задавали." %}</p>
       </div>
     {% endfor %}
   </div>
+
+  <a href="{% url 'tutor_homework' %}?student={{ card.student.pk }}"
+     class="mt-3 inline-block text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+    {% translate "Все домашки этого ученика" %} →
+  </a>
 
   {# --- Переписка ---------------------------------------------------------- #}
 
@@ -196,21 +192,7 @@
 
   <div class="mt-3 grid gap-2">
     {% for message in card.messages %}
-      {# Своя разметка, а не общая с кабинетом ученика: там сообщение ссылается
-         на домашку в его кабинете, куда репетитор не попадёт (§13 ТЗ). #}
-      <div class="rounded-card border border-grid bg-surface p-4">
-        <p class="text-small text-ink-soft">
-          {% if message.author_id == user.pk %}{% translate "Вы" %}{% else %}{{ message.author.get_short_name }}{% endif %}
-          · {{ message.created_at|date:"j E, H:i" }}
-          {% if message.is_submission %} · {% translate "работа" %}{% endif %}
-        </p>
-        {% if message.text %}<p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ message.text }}</p>{% endif %}
-        {% if message.attachments.all %}
-          <p class="mt-2 text-small text-ink-soft">
-            {% blocktranslate with n=message.attachments.all|length %}Файлов: {{ n }}{% endblocktranslate %}
-          </p>
-        {% endif %}
-      </div>
+      {% include "cabinet/tutor/partials/message.html" %}
     {% empty %}
       <div class="rounded-card border border-grid bg-surface p-6">
         <p class="max-w-measure text-ink-soft">{% translate "Переписки ещё не было." %}</p>
@@ -218,7 +200,7 @@
     {% endfor %}
   </div>
 
-  <a href="{% url 'admin:core_thread_reply' card.thread.pk %}"
+  <a href="{% url 'tutor_chat' card.student.pk %}"
      class="mt-3 inline-block text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
     {% translate "Открыть ленту целиком и ответить" %} →
   </a>

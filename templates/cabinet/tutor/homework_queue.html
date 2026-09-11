@@ -1,0 +1,91 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Домашки списком. Три блока в порядке того, чьего действия они ждут:
+  сперва то, что ждёт репетитора, потом долги ученика, потом заданное,
+  у которого срок ещё впереди (§16 ТЗ).
+{% endcomment %}
+
+{% block title %}{% translate "Домашки" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+    {% translate "Домашки" %}
+  </h1>
+
+  {# --- Фильтр по ученику ------------------------------------------------- #}
+  {# Обычная GET-форма: выбранный ученик остаётся в адресе, и страницу можно
+     показать ссылкой или обновить, ничего не потеряв. #}
+
+  <form method="get" class="mt-5 flex flex-wrap items-end gap-3">
+    <div>
+      <label for="student-filter" class="block text-small text-ink-soft">{% translate "Ученик" %}</label>
+      <select name="student" id="student-filter"
+              class="rounded-ctl border border-grid bg-surface px-3 py-2 text-base text-ink focus:border-ink focus:outline-none focus:shadow-[inset_0_0_0_2px_theme(colors.ink)]">
+        <option value="">{% translate "Все ученики" %}</option>
+        {% for item in students %}
+          <option value="{{ item.pk }}" {% if student and item.pk == student.pk %}selected{% endif %}>{{ item.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="rounded-ctl border border-grid px-4 py-2 text-base text-ink hover:border-ink">
+      {% translate "Показать" %}
+    </button>
+    {% if student %}
+      <a href="{% url 'tutor_homework_new' student.pk %}"
+         class="ml-auto rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+        {% translate "Задать домашку" %}
+      </a>
+    {% endif %}
+  </form>
+
+  {# --- Ждут проверки ------------------------------------------------------ #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Ждут проверки" %}</h2>
+  <p class="mt-1 text-small text-ink-soft">
+    {% translate "Работа прислана, ответа ещё не было." %}
+  </p>
+
+  <div class="mt-3 grid gap-2">
+    {% for card in queue.to_check %}
+      {% include "cabinet/tutor/partials/homework_row.html" with hide_student=student %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Непроверенных работ нет." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {# --- Не сдано ----------------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Не сдано" %}</h2>
+  <p class="mt-1 text-small text-ink-soft">{% translate "Срок вышел, работы нет." %}</p>
+
+  <div class="mt-3 grid gap-2">
+    {% for card in queue.debts %}
+      {% include "cabinet/tutor/partials/homework_row.html" with hide_student=student %}
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "Долгов нет: все работы сданы." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {# --- Ещё в работе -------------------------------------------------------- #}
+
+  {% if queue.in_progress %}
+    <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Ещё в работе" %}</h2>
+    <p class="mt-1 text-small text-ink-soft">{% translate "Задано, срок не вышел." %}</p>
+
+    <div class="mt-3 grid gap-2">
+      {% for card in queue.in_progress %}
+        {% include "cabinet/tutor/partials/homework_row.html" with hide_student=student %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+</section>
+{% endblock %}

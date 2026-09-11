@@ -27,8 +27,12 @@
         <a href="{% url 'tutor_calendar' %}" class="text-small {% if here == 'tutor_calendar' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
           {% translate "Календарь" %}
         </a>
-        <a href="{% url 'tutor_chats' %}" class="text-small {% if here == 'tutor_chats' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {# Переписка с одним учеником живёт в том же разделе — подсвечивается им же. #}
+        <a href="{% url 'tutor_chats' %}" class="text-small {% if here == 'tutor_chats' or here == 'tutor_chat' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
           {% translate "Чаты" %}
+        </a>
+        <a href="{% url 'tutor_homework' %}" class="text-small {% if here == 'tutor_homework' or here == 'tutor_homework_card' or here == 'tutor_homework_new' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+          {% translate "Домашки" %}
         </a>
         <a href="{% url 'tutor_availability' %}" class="text-small {% if here == 'tutor_availability' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
           {% translate "Расписание" %}
