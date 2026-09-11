@@ -1,0 +1,75 @@
+{% load i18n %}
+{% comment %}
+  Неделя по часам. §16 ТЗ.
+
+  Библиотеки календаря здесь нет: сетка — обычный CSS grid, а всю раскладку
+  посчитал services. Проценты приходят строками — дробь, напечатанная по
+  русской локали, была бы «12,5», и CSS такое правило молча выбросил бы.
+
+  Слои в колонке дня, снизу вверх: окна доступности фоном, поверх них клетки
+  по получасу (по ним ставят урок), поверх всего — сами уроки.
+{% endcomment %}
+
+<div class="mt-6 overflow-x-auto rounded-card border border-grid bg-surface">
+  <div class="min-w-[46rem]">
+
+    {# Шапка с днями. Колонки те же, что у сетки ниже. #}
+    <div class="grid border-b border-grid" style="grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr));">
+      <div></div>
+      {% for day in week.days %}
+        <div class="border-l border-grid px-1 py-2 text-center {% if day.is_today %}bg-ink/5{% endif %}">
+          <div class="text-small text-ink-soft">{{ day.date|date:"D" }}</div>
+          <div class="font-head text-lead font-semibold text-ink">{{ day.date|date:"j" }}</div>
+          {% if day.is_closed %}
+            <div class="text-small text-pen">{% translate "не работаю" %}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    {# Сама сетка. Высота — число часов на высоту часа. #}
+    <div class="grid"
+         style="grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr));
+                height: calc({{ week.hours|length }} * 3.5rem);">
+
+      {# Линейка часов слева. #}
+      <div class="grid" style="grid-template-rows: repeat({{ week.hours|length }}, minmax(0, 1fr));">
+        {% for hour in week.hours %}
+          <div class="relative">
+            <span class="absolute right-2 top-0 -translate-y-1/2 bg-surface px-1 text-small text-ink-soft">
+              {{ hour }}:00
+            </span>
+          </div>
+        {% endfor %}
+      </div>
+
+      {% for day in week.days %}
+        <div class="relative border-l border-grid {% if day.is_closed %}bg-grid/25{% endif %}">
+
+          {# Окна доступности. Кликам не мешают — pointer-events-none. #}
+          {% for window in day.windows %}
+            <div class="pointer-events-none absolute inset-x-0 {% if window.is_extra %}bg-pen/10{% else %}bg-ink/5{% endif %}"
+                 style="top: {{ window.box.top }}%; height: {{ window.box.height }}%;"
+                 title="{% if window.is_extra %}{% translate 'Дополнительное окно' %}{% else %}{% translate 'Моё окно' %}{% endif %}{% if window.location %} · {{ window.location }}{% endif %}"></div>
+          {% endfor %}
+
+          {# Пустые клетки по получасу. Каждая — ссылка на «поставить урок». #}
+          <div class="relative grid h-full"
+               style="grid-template-rows: repeat({{ day.cells|length }}, minmax(0, 1fr));">
+            {% for cell in day.cells %}
+              <a href="{% url 'tutor_lesson_new' %}?at={{ cell.at }}"
+                 class="border-b hover:bg-ink/10 {% if forloop.counter|divisibleby:2 %}border-grid{% else %}border-grid/40{% endif %}"
+                 aria-label="{% blocktranslate with day=day.date|date:'j E' at=cell.label %}Поставить урок: {{ day }}, {{ at }}{% endblocktranslate %}"></a>
+            {% endfor %}
+          </div>
+
+          {# Уроки поверх всего. #}
+          {% for item in day.lessons %}
+            {% include "cabinet/tutor/partials/calendar_lesson.html" %}
+          {% endfor %}
+
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>

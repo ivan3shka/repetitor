@@ -1,0 +1,108 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Календарь репетитора. §16 ТЗ.
+
+  Неделя — вид по умолчанию: на неё смотрят каждый день. Месяц отвечает на
+  редкий вопрос «когда я вообще занят», поэтому в нём только точки, а по
+  клику на день он уводит в ту же неделю.
+
+  Вид и дата живут в адресе: ссылку на нужную неделю можно отправить себе же
+  или положить в закладки.
+
+  Даты и время везде в поясе репетитора — его включает UserTimezoneMiddleware,
+  в нём же services считает и раскладку сетки.
+{% endcomment %}
+
+{% block title %}{% translate "Календарь" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
+
+  <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+    <h1 class="font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+      {% translate "Календарь" %}
+    </h1>
+
+    {# Переключатель вида. Ссылки, а не кнопки: это два разных адреса. #}
+    <div class="ml-auto flex items-center gap-1 rounded-ctl border border-grid p-1">
+      <a href="{% url 'tutor_calendar' %}{% if not is_month %}?date={{ week.monday|date:'Y-m-d' }}{% endif %}"
+         class="rounded-ctl px-3 py-1 text-small {% if not is_month %}bg-ink text-white{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Неделя" %}
+      </a>
+      <a href="{% url 'tutor_calendar' %}?view=month&amp;date={% if is_month %}{{ month.first|date:'Y-m-d' }}{% else %}{{ week.monday|date:'Y-m-d' }}{% endif %}"
+         class="rounded-ctl px-3 py-1 text-small {% if is_month %}bg-ink text-white{% else %}text-ink-soft hover:text-ink{% endif %}">
+        {% translate "Месяц" %}
+      </a>
+    </div>
+  </div>
+
+  {# --- Куда листаем --------------------------------------------------- #}
+
+  <div class="mt-5 flex flex-wrap items-center gap-3">
+    {% if is_month %}
+      <a href="{% url 'tutor_calendar' %}?view=month&amp;date={{ month.prev|date:'Y-m-d' }}"
+         class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink"
+         aria-label="{% translate 'Предыдущий месяц' %}">←</a>
+      <p class="font-head text-lead font-semibold text-ink">{{ month.first|date:"F Y" }}</p>
+      <a href="{% url 'tutor_calendar' %}?view=month&amp;date={{ month.next|date:'Y-m-d' }}"
+         class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink"
+         aria-label="{% translate 'Следующий месяц' %}">→</a>
+      <a href="{% url 'tutor_calendar' %}?view=month" class="text-small text-ink-soft hover:text-ink">
+        {% translate "Текущий месяц" %}
+      </a>
+    {% else %}
+      <a href="{% url 'tutor_calendar' %}?date={{ week.prev|date:'Y-m-d' }}"
+         class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink"
+         aria-label="{% translate 'Предыдущая неделя' %}">←</a>
+      <p class="font-head text-lead font-semibold text-ink">
+        {{ week.monday|date:"j E" }} – {{ week.sunday|date:"j E Y" }}
+      </p>
+      <a href="{% url 'tutor_calendar' %}?date={{ week.next|date:'Y-m-d' }}"
+         class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink"
+         aria-label="{% translate 'Следующая неделя' %}">→</a>
+      <a href="{% url 'tutor_calendar' %}" class="text-small text-ink-soft hover:text-ink">
+        {% translate "Эта неделя" %}
+      </a>
+    {% endif %}
+  </div>
+
+  {% if is_month %}
+    {% include "cabinet/tutor/partials/calendar_month.html" %}
+  {% else %}
+    {% include "cabinet/tutor/partials/calendar_week.html" %}
+  {% endif %}
+
+  {# --- Что чем нарисовано ---------------------------------------------- #}
+
+  <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-small text-ink-soft">
+    <span class="flex items-center gap-2">
+      <span class="inline-block h-3 w-3 rounded-[3px] bg-ink"></span>{% translate "запланирован" %}
+    </span>
+    <span class="flex items-center gap-2">
+      <span class="inline-block h-3 w-3 rounded-[3px] border border-grid bg-surface"></span>{% translate "проведён" %}
+    </span>
+    <span class="flex items-center gap-2">
+      <span class="inline-block h-3 w-3 rounded-[3px] border border-pen bg-surface"></span>{% translate "отменён" %}
+    </span>
+    {% if not is_month %}
+      <span class="flex items-center gap-2">
+        <span class="inline-block h-3 w-3 rounded-[3px] bg-ink/5"></span>{% translate "моё окно" %}
+      </span>
+      <span class="flex items-center gap-2">
+        <span class="inline-block h-3 w-3 rounded-[3px] bg-pen/10"></span>{% translate "дополнительное окно" %}
+      </span>
+    {% endif %}
+  </div>
+
+  <p class="mt-3 max-w-measure text-small text-ink-soft">
+    {% if is_month %}
+      {% translate "Точка — урок в этот день. Что именно за уроки, видно в неделе: нажмите на число." %}
+    {% else %}
+      {% translate "Нажмите на пустое место, чтобы поставить урок, или на урок — чтобы открыть карточку. Окна недели и исключения правятся в «Расписании»." %}
+    {% endif %}
+  </p>
+
+</section>
+{% endblock %}

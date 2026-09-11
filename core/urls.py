@@ -57,6 +57,35 @@ urlpatterns = [
         views.TutorCalendarView.as_view(),
         name="tutor_calendar",
     ),
+    # Уроки глазами репетитора: карточка, перенос, отмена, отметка «проведён»
+    # и новый урок по клику на пустое место в календаре (§16 ТЗ). «new» стоит
+    # раньше номера нарочно — хотя <int:pk> слово и не поймает, читать так
+    # понятнее.
+    path(
+        "cabinet/tutor/lesson/new/",
+        views.TutorLessonCreateView.as_view(),
+        name="tutor_lesson_new",
+    ),
+    path(
+        "cabinet/tutor/lesson/<int:pk>/",
+        views.TutorLessonView.as_view(),
+        name="tutor_lesson",
+    ),
+    path(
+        "cabinet/tutor/lesson/<int:pk>/move/",
+        views.TutorLessonMoveView.as_view(),
+        name="tutor_lesson_move",
+    ),
+    path(
+        "cabinet/tutor/lesson/<int:pk>/cancel/",
+        views.TutorLessonCancelView.as_view(),
+        name="tutor_lesson_cancel",
+    ),
+    path(
+        "cabinet/tutor/lesson/<int:pk>/done/",
+        views.TutorLessonDoneView.as_view(),
+        name="tutor_lesson_done",
+    ),
     path("cabinet/tutor/chats/", views.TutorChatsView.as_view(), name="tutor_chats"),
     path(
         "cabinet/tutor/chats/<int:pk>/",

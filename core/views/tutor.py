@@ -8,21 +8,30 @@
 вьюхам: забыть её в одной из них было бы слишком легко (§13 ТЗ).
 """
 
+from datetime import date, datetime
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import FormView, TemplateView, View
 
 from core import services
 from core.access import TutorOnlyMixin
+from core.choices import Role
 from core.forms import (
+    DATETIME_LOCAL,
     HomeworkCheckForm,
+    TutorCancelForm,
     TutorChatForm,
     TutorHomeworkForm,
+    TutorLessonForm,
+    TutorLessonMoveForm,
+    TutorLessonNotesForm,
     TutorNotesForm,
 )
 from core.models import Homework
@@ -166,15 +175,6 @@ class TutorStudentView(TutorOnlyMixin, TemplateView):
             ),
         )
         return context
-
-
-class TutorCalendarView(TutorSectionView):
-    heading = _("Календарь")
-    summary = _(
-        "Все уроки сразу, а не по одному ученику: сетка месяца и неделя "
-        "по часам вместе с окнами доступности."
-    )
-    admin_links = ((_("Уроки в админке"), reverse_lazy("admin:core_lesson_changelist")),)
 
 
 class TutorAvailabilityView(TutorSectionView):
@@ -391,3 +391,205 @@ class TutorHomeworkView(TutorOnlyMixin, FormView):
 
         messages.success(self.request, _("Проверено, ученику ушло."))
         return super().form_valid(form)
+
+
+# --- Календарь и уроки. §16 ТЗ ------------------------------------------------
+
+
+class TutorCalendarView(TutorOnlyMixin, TemplateView):
+    """Календарь: неделя по часам и месяц точками. §16 ТЗ.
+
+    По умолчанию неделя — на неё смотрят каждый день, а месяц отвечает на
+    редкий вопрос «когда я вообще занят» и подробностей не показывает.
+
+    Вид и дата приходят в адресе, чтобы ссылка на «ту самую неделю» работала
+    и её можно было положить в закладки. Непонятную дату молча заменяем на
+    сегодня: показывать пятисотку из-за кривой ссылки не за что.
+    """
+
+    template_name = "cabinet/tutor/calendar.html"
+
+    @cached_property
+    def anchor(self):
+        """Дата, вокруг которой строится вид. None — значит сегодня."""
+        try:
+            return date.fromisoformat(self.request.GET.get("date", ""))
+        except ValueError:
+            return None
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        is_month = self.request.GET.get("view") == "month"
+        context["is_month"] = is_month
+        if is_month:
+            context["month"] = services.tutor_calendar_month(self.anchor)
+        else:
+            context["week"] = services.tutor_calendar_week(self.anchor)
+        return context
+
+
+class TutorLessonMixin(TutorOnlyMixin):
+    """Урок из адреса. Общая часть карточки, переноса и отмены.
+
+    Сужать выборку по владельцу здесь не надо: владелец всех уроков — сам
+    репетитор, а чужих в базе нет (§13 ТЗ). Читается урок уже после проверки
+    роли в dispatch.
+    """
+
+    @cached_property
+    def lesson(self):
+        lesson = services.get_any_lesson(self.kwargs["pk"])
+        if lesson is None:
+            raise Http404
+        return lesson
+
+    def get_success_url(self):
+        return reverse("tutor_lesson", args=[self.lesson.pk])
+
+
+class TutorLessonView(TutorLessonMixin, FormView):
+    """Карточка урока: с кем, где, что задано и мои заметки. §16 ТЗ.
+
+    Форма здесь одна — заметки после урока. Остальное на странице это кнопки
+    со своими адресами: перенести, отменить, отметить проведённым. Каждая
+    меняет расписание, поэтому каждая уходит отдельным POST, а не ссылкой.
+    """
+
+    form_class = TutorLessonNotesForm
+    template_name = "cabinet/tutor/lesson.html"
+
+    def get_initial(self):
+        return {"tutor_notes": self.lesson.tutor_notes}
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["lesson"] = self.lesson
+        context["location"] = services.lesson_location(self.lesson)
+        context["homeworks"] = self.lesson.homeworks.all()
+        # Запрос ученика по этому уроку, если он ждёт решения: решать его
+        # здесь незачем — для этого есть «Сегодня», — но знать о нём надо,
+        # иначе репетитор двинет урок, которого ученик уже просил не трогать.
+        context["request_pending"] = services.pending_request(self.lesson)
+        return context
+
+    def form_valid(self, form):
+        services.save_lesson_notes(self.lesson, form.cleaned_data["tutor_notes"])
+        messages.success(self.request, _("Заметки сохранены."))
+        return super().form_valid(form)
+
+
+class TutorLessonDoneView(TutorLessonMixin, View):
+    """Отметка «урок проведён». Только POST: меняет счётчик и зовёт отзыв."""
+
+    def post(self, request, pk):
+        services.mark_lesson_done(self.lesson)
+        messages.success(request, _("Урок отмечен проведённым."))
+        return redirect(self.get_success_url())
+
+
+class TutorLessonMoveView(TutorLessonMixin, FormView):
+    """Перенос урока решением репетитора. §16 ТЗ.
+
+    Свободные слоты здесь не показываем нарочно: они нарезаны по правилам для
+    ученика — только внутри окон и не раньше чем через сутки (§5 ТЗ).
+    Репетитор этими правилами не связан и ставит время сам, а занятость
+    проверяет services в момент переноса.
+    """
+
+    form_class = TutorLessonMoveForm
+    template_name = "cabinet/tutor/lesson_move.html"
+
+    def get_initial(self):
+        # Поле показывает нынешнее время урока в поясе репетитора: его
+        # включает UserTimezoneMiddleware, а браузеру нужно наивное значение.
+        return {"starts_at": timezone.localtime(self.lesson.starts_at_utc)}
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["lesson"] = self.lesson
+        return context
+
+    def form_valid(self, form):
+        try:
+            moved = services.move_lesson_by_tutor(
+                self.lesson, form.cleaned_data["starts_at"]
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+
+        messages.success(self.request, _("Урок перенесён, ученику ушло уведомление."))
+        # Ведём на новый урок, а не на старый: перенос — это новая строка в
+        # базе, а у старой теперь статус «перенесён» и больше ничего (§5 ТЗ).
+        return redirect("tutor_lesson", pk=moved.pk)
+
+
+class TutorLessonCancelView(TutorLessonMixin, FormView):
+    """Отмена урока репетитором: сначала переспрашиваем, потом отменяем.
+
+    Шаг подтверждения такой же, как у отмены учеником и у массовой отмены в
+    админке: отмена применяется сразу и сразу уходит ученику, случайным
+    нажатием такое делать нельзя.
+    """
+
+    form_class = TutorCancelForm
+    template_name = "cabinet/tutor/lesson_cancel.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["lesson"] = self.lesson
+        return context
+
+    def form_valid(self, form):
+        if "confirm" not in self.request.POST:
+            return self.form_invalid(form)
+        services.cancel_lesson(
+            self.lesson, by=Role.TUTOR, reason=form.cleaned_data["comment"]
+        )
+        messages.success(self.request, _("Урок отменён, ученику ушло уведомление."))
+        return super().form_valid(form)
+
+
+class TutorLessonCreateView(TutorOnlyMixin, FormView):
+    """Новый урок: сюда ведёт клик по пустому месту в календаре. §16 ТЗ.
+
+    Время и ученик подставляются из адреса — то самое место, по которому
+    кликнули. Всё остальное репетитор дозаполняет руками.
+    """
+
+    form_class = TutorLessonForm
+    template_name = "cabinet/tutor/lesson_form.html"
+
+    def get_initial(self):
+        initial = {}
+        try:
+            initial["starts_at"] = datetime.strptime(
+                self.request.GET.get("at", ""), DATETIME_LOCAL
+            )
+        except ValueError:
+            pass  # адрес без времени или с мусором — поле просто пустое
+        # Ученик в адресе — подсказка из его карточки, а не право на что-то:
+        # выбрать всё равно можно только из списка активных.
+        try:
+            student = services.any_student(int(self.request.GET.get("student", "")))
+        except (TypeError, ValueError):
+            student = None
+        if student is not None:
+            initial["student"] = student
+        return initial
+
+    def form_valid(self, form):
+        try:
+            lesson = services.create_lesson(
+                student=form.cleaned_data["student"],
+                starts_at_utc=form.cleaned_data["starts_at"],
+                duration_minutes=form.cleaned_data["duration_minutes"],
+                mode=form.cleaned_data["mode"],
+                location=form.cleaned_data["location"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+
+        messages.success(self.request, _("Урок поставлен."))
+        return redirect("tutor_lesson", pk=lesson.pk)

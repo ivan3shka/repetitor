@@ -214,9 +214,10 @@ class SectionStubTests(TestCase):
         self.client.force_login(make_tutor())
 
     def test_stub_explains_itself_and_leads_to_admin(self):
-        response = self.client.get(reverse("tutor_calendar"))
+        # Календарь уже сделан, заглушкой остаётся «Расписание» (§16 ТЗ).
+        response = self.client.get(reverse("tutor_availability"))
         self.assertContains(response, "Этот экран ещё не сделан")
-        self.assertContains(response, reverse("admin:core_lesson_changelist"))
+        self.assertContains(response, reverse("admin:core_availability_changelist"))
 
     def test_navigation_links_every_section(self):
         response = self.client.get(reverse("tutor_home"))
@@ -508,7 +509,7 @@ class StudentCardTests(TestCase):
             response, reverse("tutor_homework_new", args=[self.student.pk])
         )
         self.assertContains(
-            response, f"{reverse('admin:core_lesson_add')}?student={self.student.pk}"
+            response, f"{reverse('tutor_lesson_new')}?student={self.student.pk}"
         )
 
     def test_notes_are_shown_and_saved(self):

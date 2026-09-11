@@ -27,9 +27,8 @@
   {% endif %}
 
   {# --- Что делать прямо отсюда ------------------------------------------ #}
-  {# Своего экрана урока у репетитора пока нет, поэтому за новым уроком кнопка
-     уводит в админку, но уже с подставленным учеником: искать его в общем
-     списке всех учеников не приходится. #}
+  {# Ученик уезжает в адрес кнопки: форма нового урока подставит его сама,
+     искать в общем списке всех учеников не приходится. #}
 
   <div class="mt-5 flex flex-wrap gap-3">
     {% if card.lesson_for_homework %}
@@ -38,7 +37,7 @@
         {% translate "Задать домашку" %}
       </a>
     {% endif %}
-    <a href="{% url 'admin:core_lesson_add' %}?student={{ card.student.pk }}"
+    <a href="{% url 'tutor_lesson_new' %}?student={{ card.student.pk }}"
        class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
       {% translate "Поставить урок" %}
     </a>

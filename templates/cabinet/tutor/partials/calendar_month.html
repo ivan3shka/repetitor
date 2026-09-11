@@ -1,0 +1,43 @@
+{% load i18n %}
+{% comment %}
+  Месяц. §16 ТЗ: в клетке достаточно точек-индикаторов, что уроки в этот день
+  есть. Кто и когда — это вопрос к неделе, туда клетка и ведёт.
+
+  Названия дней недели берём из первой строки сетки, а не из списка в шаблоне:
+  так они переводятся сами и не разъезжаются с порядком колонок.
+{% endcomment %}
+
+<div class="mt-6 overflow-hidden rounded-card border border-grid bg-surface">
+
+  <div class="grid grid-cols-7 border-b border-grid">
+    {% for day in month.weeks.0 %}
+      <div class="px-2 py-2 text-center text-small text-ink-soft">{{ day.date|date:"D" }}</div>
+    {% endfor %}
+  </div>
+
+  {% for week_days in month.weeks %}
+    <div class="grid grid-cols-7">
+      {% for day in week_days %}
+        <a href="{% url 'tutor_calendar' %}?date={{ day.date|date:'Y-m-d' }}"
+           class="flex min-h-[4.5rem] flex-col gap-2 border-b border-l border-grid p-2 first:border-l-0 hover:bg-ink/5
+                  {% if not day.in_month %}bg-grid/15{% endif %}
+                  {% if day.is_closed %}bg-grid/30{% endif %}">
+          <span class="text-small {% if day.is_today %}font-medium text-pen{% elif day.in_month %}text-ink{% else %}text-ink-soft{% endif %}">
+            {{ day.date|date:"j" }}
+          </span>
+          <span class="flex flex-wrap items-center gap-1">
+            {% for lesson in day.lessons|slice:":6" %}
+              <span class="inline-block h-2 w-2 rounded-full
+                           {% if lesson.status == 'planned' %}bg-ink
+                           {% elif lesson.status == 'done' %}bg-ink-soft/40
+                           {% else %}border border-pen{% endif %}"></span>
+            {% endfor %}
+            {% if day.lessons|length > 6 %}
+              <span class="text-small leading-none text-ink-soft">…</span>
+            {% endif %}
+          </span>
+        </a>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>

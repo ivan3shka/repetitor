@@ -738,6 +738,10 @@ class _Window:
     location: str
     buffer_before: timedelta
     buffer_after: timedelta
+    # Откуда окно взялось: из шаблона недели или из разового исключения.
+    # Нарезке слотов это безразлично, а календарю — нет: дополнительное окно
+    # там отличается от обычного, иначе не видно, что день особенный (§16 ТЗ).
+    is_extra: bool = False
 
 
 def _windows_by_date(date_from, date_to):
@@ -773,6 +777,7 @@ def _windows_by_date(date_from, date_to):
                     location=exception.location,
                     buffer_before=timedelta(),
                     buffer_after=timedelta(),
+                    is_extra=True,
                 )
             )
 
@@ -2362,6 +2367,404 @@ def cancel_day(day, reason=""):
 def cancel_week(day, reason=""):
     """Отменить неделю, в которую попадает эта дата."""
     return cancel_lessons_between(*tutor_week_bounds(day), reason)
+
+
+# --- Календарь репетитора. §16 ТЗ ---------------------------------------------
+
+# Сетка недели рисуется с этого часа по этот. Границы раздвигаются под окна и
+# уроки, которые вылезли наружу, но не сжимаются: сетка в три строки выглядит
+# как поломанная вёрстка, а не как пустой день.
+CALENDAR_HOUR_FROM = 8
+CALENDAR_HOUR_TO = 22
+# Клетка, по которой кликают в пустое место. Шаг тот же, что у нарезки
+# свободных слотов: ставить урок на 17:07 всё равно некуда.
+CALENDAR_STEP = 30
+
+# Формат времени для поля «дата и время» в браузере: им подписаны ссылки на
+# «поставить урок сюда». Он один и тот же во всех браузерах и локали не
+# подчиняется, поэтому и собираем его руками. То же значение читает форма
+# нового урока (core.forms.DATETIME_LOCAL) — оно одно на оба конца.
+CALENDAR_AT = "%Y-%m-%dT%H:%M"
+
+
+@dataclass(frozen=True)
+class CalendarBox:
+    """Где стоит прямоугольник в колонке дня: проценты от её высоты, строками.
+
+    Строками, а не числами, нарочно. Дробь в шаблоне печатается по локали, и
+    в русской это «12,5»; CSS такую запись не понимает и молча выбрасывает
+    правило целиком — плашка уезжает в угол, а причину искать долго.
+    """
+
+    top: str
+    height: str
+
+
+@dataclass(frozen=True)
+class CalendarLesson:
+    """Урок в сетке недели: сам урок и его место в колонке дня."""
+
+    lesson: object
+    box: CalendarBox
+
+
+@dataclass(frozen=True)
+class CalendarWindow:
+    """Окно доступности — фон под уроками. §16 ТЗ."""
+
+    box: CalendarBox
+    mode: str
+    location: str
+    is_extra: bool
+
+
+@dataclass(frozen=True)
+class CalendarCell:
+    """Пустое место в сетке: по клику сюда ставят урок."""
+
+    at: str  # «2026-09-11T14:30» — ровно то, что понимает поле datetime-local
+    label: str
+
+
+@dataclass(frozen=True)
+class CalendarDay:
+    """Один день недельной сетки."""
+
+    date: date
+    lessons: list
+    windows: list
+    cells: list
+    is_closed: bool
+    is_today: bool
+
+
+@dataclass(frozen=True)
+class CalendarWeek:
+    """Неделя по часам. Дни и часы — в календаре репетитора."""
+
+    monday: date
+    days: list
+    hours: list  # подписи линейки слева: 8, 9, … 21
+    today: date
+
+    @property
+    def sunday(self):
+        return self.monday + timedelta(days=6)
+
+    @property
+    def prev(self):
+        return self.monday - timedelta(days=7)
+
+    @property
+    def next(self):
+        return self.monday + timedelta(days=7)
+
+
+@dataclass(frozen=True)
+class MonthDay:
+    """Клетка месяца. Уроки нужны ей только на точки-индикаторы."""
+
+    date: date
+    lessons: list
+    is_closed: bool
+    is_today: bool
+    in_month: bool
+
+
+@dataclass(frozen=True)
+class CalendarMonth:
+    """Месяц сеткой: целые недели по семь дней, с хвостами соседних месяцев."""
+
+    first: date  # первое число месяца, по нему подписывают заголовок
+    weeks: list
+    today: date
+
+    @property
+    def prev(self):
+        return (self.first - timedelta(days=1)).replace(day=1)
+
+    @property
+    def next(self):
+        # 31 день от первого числа — это всегда следующий месяц, каким бы
+        # длинным ни был текущий.
+        return (self.first + timedelta(days=31)).replace(day=1)
+
+
+def _minutes(moment):
+    """Минуты от полуночи. Принимает и time, и datetime."""
+    return moment.hour * 60 + moment.minute
+
+
+def _calendar_lessons(date_from, date_to):
+    """Уроки этих дней, разложенные по календарю репетитора: {дата: [уроки]}.
+
+    Перенесённые не показываем: на их месте в сетке стоит новый урок, и две
+    плашки об одном занятии только путают — ровно так же устроен список
+    прошедших уроков у ученика.
+    """
+    tz = ZoneInfo(tutor_timezone())
+    starts_from, _ = tutor_day_bounds(date_from)
+    _, starts_until = tutor_day_bounds(date_to)
+
+    by_date = {}
+    lessons = (
+        Lesson.objects.filter(
+            starts_at_utc__gte=starts_from, starts_at_utc__lt=starts_until
+        )
+        .exclude(status=LessonStatus.MOVED)
+        .select_related("student")
+        .order_by("starts_at_utc")
+    )
+    for lesson in lessons:
+        local_date = lesson.starts_at_utc.astimezone(tz).date()
+        by_date.setdefault(local_date, []).append(lesson)
+    return by_date
+
+
+def _calendar_span(windows_by_date, lessons_by_date):
+    """Границы сетки в минутах от полуночи, округлённые до целых часов.
+
+    Сетка начинается с обычного рабочего часа, но раздвигается, если на неделе
+    есть окно или урок раньше или позже: спрятать занятие за краем сетки
+    хуже, чем показать лишнюю пустую строку.
+    """
+    tz = ZoneInfo(tutor_timezone())
+    first = CALENDAR_HOUR_FROM * 60
+    last = CALENDAR_HOUR_TO * 60
+
+    for windows in windows_by_date.values():
+        for window in windows:
+            start, end = _minutes(window.time_from), _minutes(window.time_to)
+            if end <= start:
+                continue  # окно задом наперёд; на него жалуется нарезка слотов
+            first = min(first, start)
+            last = max(last, end)
+
+    for lessons in lessons_by_date.values():
+        for lesson in lessons:
+            start = _minutes(lesson.starts_at_utc.astimezone(tz))
+            first = min(first, start)
+            # Урок, который тянется за полночь, обрезаем по концу суток:
+            # продолжение ему рисовать негде, а растягивать сетку на лишние
+            # часы из-за него не за что.
+            last = max(last, min(start + lesson.duration_minutes, 24 * 60))
+
+    # Целые часы: линейка слева подписана часами, и половинки ей не нужны.
+    first = max(first // 60 * 60, 0)
+    last = min(-(-last // 60) * 60, 24 * 60)
+    return first, last
+
+
+def _calendar_box(start_minutes, end_minutes, span_from, span_to):
+    """Прямоугольник в процентах от высоты колонки. Обрезается по краям сетки."""
+    span = span_to - span_from
+    top = min(max(start_minutes, span_from), span_to)
+    bottom = min(max(end_minutes, span_from), span_to)
+    return CalendarBox(
+        top=f"{(top - span_from) * 100 / span:.4f}",
+        height=f"{max(bottom - top, 0) * 100 / span:.4f}",
+    )
+
+
+def _calendar_cells(day, span_from, span_to):
+    """Пустые клетки дня — то, по чему кликают, чтобы поставить урок."""
+    cells = []
+    for start in range(span_from, span_to, CALENDAR_STEP):
+        at = datetime.combine(day, time(start // 60, start % 60))
+        cells.append(CalendarCell(at=at.strftime(CALENDAR_AT), label=f"{at:%H:%M}"))
+    return cells
+
+
+def tutor_calendar_week(anchor=None, now=None):
+    """Неделя по часам: уроки, окна доступности и пустые места. §16 ТЗ.
+
+    Считается в поясе репетитора: окна заданы его временем, и день у него свой
+    (§15 ТЗ). Раскладку отдаём готовой — процентами от высоты колонки, чтобы
+    шаблону не приходилось считать ничего самому.
+    """
+    now = now or timezone.now()
+    tz = ZoneInfo(tutor_timezone())
+    today = now.astimezone(tz).date()
+    anchor = anchor or today
+    monday = anchor - timedelta(days=anchor.weekday())
+    sunday = monday + timedelta(days=6)
+
+    windows_by_date = _windows_by_date(monday, sunday)
+    lessons_by_date = _calendar_lessons(monday, sunday)
+    closed = _closed_dates(monday, sunday)
+    span_from, span_to = _calendar_span(windows_by_date, lessons_by_date)
+
+    days = []
+    for day in _days_between(monday, sunday):
+        lessons = []
+        for lesson in lessons_by_date.get(day, []):
+            start = _minutes(lesson.starts_at_utc.astimezone(tz))
+            lessons.append(
+                CalendarLesson(
+                    lesson=lesson,
+                    box=_calendar_box(
+                        start, start + lesson.duration_minutes, span_from, span_to
+                    ),
+                )
+            )
+        windows = [
+            CalendarWindow(
+                box=_calendar_box(
+                    _minutes(window.time_from),
+                    _minutes(window.time_to),
+                    span_from,
+                    span_to,
+                ),
+                mode=window.mode,
+                location=window.location,
+                is_extra=window.is_extra,
+            )
+            for window in windows_by_date.get(day, [])
+            if _minutes(window.time_to) > _minutes(window.time_from)
+        ]
+        days.append(
+            CalendarDay(
+                date=day,
+                lessons=lessons,
+                windows=windows,
+                cells=_calendar_cells(day, span_from, span_to),
+                is_closed=day in closed,
+                is_today=day == today,
+            )
+        )
+
+    return CalendarWeek(
+        monday=monday,
+        days=days,
+        hours=list(range(span_from // 60, span_to // 60)),
+        today=today,
+    )
+
+
+def tutor_calendar_month(anchor=None, now=None):
+    """Месяц сеткой: в клетке — точки по числу уроков. §16 ТЗ.
+
+    Месяц отвечает на вопрос «когда я занят», а не «чем именно»: подробности
+    лежат в неделе, и клетка ведёт туда же.
+    """
+    now = now or timezone.now()
+    today = now.astimezone(ZoneInfo(tutor_timezone())).date()
+    anchor = anchor or today
+    first = anchor.replace(day=1)
+    last = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+
+    # Сетка всегда целыми неделями: месяц начинается с понедельника своей
+    # первой недели и кончается воскресеньем последней.
+    grid_from = first - timedelta(days=first.weekday())
+    grid_to = last + timedelta(days=6 - last.weekday())
+
+    lessons_by_date = _calendar_lessons(grid_from, grid_to)
+    closed = _closed_dates(grid_from, grid_to)
+
+    weeks = []
+    for day in _days_between(grid_from, grid_to):
+        if day.weekday() == 0:
+            weeks.append([])
+        weeks[-1].append(
+            MonthDay(
+                date=day,
+                lessons=lessons_by_date.get(day, []),
+                is_closed=day in closed,
+                is_today=day == today,
+                in_month=day.month == first.month,
+            )
+        )
+
+    return CalendarMonth(first=first, weeks=weeks, today=today)
+
+
+def get_any_lesson(pk):
+    """Урок по номеру для кабинета репетитора: любого ученика, любого статуса.
+
+    Отдельно от get_lesson: тот сужает выборку по владельцу, потому что его
+    зовёт ученик (§13 ТЗ). Здесь владелец — сам репетитор, и фильтровать
+    нечего: уроки в базе все его.
+    """
+    return (
+        Lesson.objects.filter(pk=pk)
+        .select_related("student", "student__student_profile")
+        .first()
+    )
+
+
+def save_lesson_notes(lesson, notes):
+    """Заметки после урока. Ученик их не видит (§3 ТЗ)."""
+    lesson.tutor_notes = notes.strip()
+    lesson.save(update_fields=["tutor_notes"])
+    return lesson
+
+
+@transaction.atomic
+def create_lesson(student, starts_at_utc, duration_minutes, mode, location="", now=None):
+    """Поставить урок с календаря репетитора. §16 ТЗ.
+
+    Занятость проверяется здесь же, внутри транзакции и под блокировкой
+    календаря: между тем, как репетитор увидел пустое место, и тем, как он
+    нажал «Поставить», это место мог занять подтверждённый перенос (§15 ТЗ).
+
+    Проверка мягкая — только чужие уроки и удерживаемые слоты, без окон
+    доступности. Окна описывают, когда репетитор готов работать вообще; если
+    он ставит урок руками на воскресный вечер, значит, так и решил.
+    """
+    now = now or timezone.now()
+    _lock_calendar()
+    if starts_at_utc <= now:
+        raise RescheduleError(_("Это время уже прошло."))
+    if slot_is_taken(starts_at_utc, duration_minutes, now=now):
+        raise SlotTaken(_("В это время уже стоит другой урок."))
+
+    return Lesson.objects.create(
+        student=student,
+        starts_at_utc=starts_at_utc,
+        duration_minutes=duration_minutes,
+        mode=mode,
+        location_override=location.strip(),
+    )
+
+
+@transaction.atomic
+def move_lesson_by_tutor(lesson, starts_at_utc, now=None):
+    """Перенести урок решением репетитора. Возвращает новый урок. §16 ТЗ.
+
+    Не то же самое, что решение по запросу ученика: там репетитор отвечает
+    на просьбу, здесь двигает сам. Общая у них только механика переезда —
+    _move_lesson, — и проверка занятости под блокировкой календаря.
+
+    Ученику уходит уведомление: у него на старый час могли быть свои планы,
+    и узнать о переносе из расписания задним числом — плохая новость дважды
+    (§10 ТЗ).
+    """
+    now = now or timezone.now()
+    _lock_calendar()
+    lesson = Lesson.objects.select_for_update().select_related("student").get(
+        pk=lesson.pk
+    )
+    if lesson.status != LessonStatus.PLANNED:
+        raise RescheduleError(
+            _("Урока уже нет в расписании: его провели, отменили или перенесли.")
+        )
+    if starts_at_utc <= now:
+        raise RescheduleError(_("Это время уже прошло."))
+    if slot_is_taken(
+        starts_at_utc, lesson.duration_minutes, exclude_lesson=lesson, now=now
+    ):
+        raise SlotTaken(_("В это время уже стоит другой урок."))
+
+    text = notifications.lesson_moved(lesson.student, lesson, starts_at_utc)
+    new_lesson = _move_lesson(lesson, starts_at_utc)
+    enqueue(
+        lesson.student,
+        NotificationKind.LESSON_MOVED,
+        f"lesson-moved:{new_lesson.pk}",
+        text,
+        link=_cabinet_link(lesson.student, "lesson", new_lesson.pk),
+    )
+    return new_lesson
 
 
 # --- Очередь уведомлений. §10 ТЗ ---------------------------------------------

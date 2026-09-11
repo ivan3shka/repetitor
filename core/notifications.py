@@ -145,6 +145,20 @@ def lesson_cancelled(reader, lesson, reason=""):
         return "\n".join(lines)
 
 
+def lesson_moved(reader, lesson, starts_at_utc):
+    """Репетитор сам перенёс урок. Зовётся из календаря кабинета (§16 ТЗ).
+
+    Молча двигать чужое время нельзя: у ученика на старый час могли быть
+    свои планы. Событие своё, а не «решение по переносу»: там решение по
+    просьбе ученика, здесь — новость, которой он не ждал.
+    """
+    with user_context(reader):
+        return gettext("Урок %(was)s перенесён на %(now)s.") % {
+            "was": when(lesson.starts_at_utc),
+            "now": when(starts_at_utc),
+        }
+
+
 def reschedule_resolved(reader, request):
     """Перенос подтверждён или отклонён. Зовётся из переносов (§5 ТЗ)."""
     with user_context(reader):

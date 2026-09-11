@@ -15,7 +15,7 @@ from django.utils.translation import ngettext
 from core import files as files_module
 from core import services
 from core.ip import client_ip
-from core.choices import AuthorRole, ExceptionType
+from core.choices import AuthorRole, Duration, ExceptionType, Mode
 from core.models import (
     Availability,
     AvailabilityException,
@@ -508,7 +508,11 @@ class LessonChoiceField(forms.ModelChoiceField):
 # Поле даты и времени: нативный выбор браузера. Формат у datetime-local один
 # и тот же во всех браузерах, локали он не подчиняется, поэтому и разбираем
 # его явно. Секунд в нём нет.
-DATETIME_LOCAL = "%Y-%m-%dT%H:%M"
+#
+# Значение берём из services, а не пишем второй раз: тем же форматом там
+# собираются ссылки из календаря, которые это поле и заполняют. Разъехавшись,
+# два таких формата сломали бы подстановку молча.
+DATETIME_LOCAL = services.CALENDAR_AT
 
 
 class TutorHomeworkForm(AttachmentsMixin, forms.Form):
@@ -622,6 +626,110 @@ class TutorNotesForm(forms.Form):
                 "class": INPUT_CLASSES,
                 "rows": 4,
                 "placeholder": _("Что помнить об ученике. Он этого не видит"),
+            }
+        ),
+    )
+
+
+# --- Уроки в календаре репетитора. §16 ТЗ -------------------------------------
+
+
+class TutorLessonForm(forms.Form):
+    """Новый урок с календаря: кому, когда, сколько и в каком формате.
+
+    Время вводится в поясе репетитора: наивное значение из браузера
+    `DateTimeField` сам переводит в UTC по включённому на запрос поясу. В базу,
+    как и везде, уходит UTC (§15 ТЗ).
+    """
+
+    student = forms.ModelChoiceField(
+        label=_("Ученик"),
+        queryset=User.objects.none(),
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    starts_at = forms.DateTimeField(
+        label=_("Начало"),
+        input_formats=[DATETIME_LOCAL, "%Y-%m-%d %H:%M"],
+        widget=forms.DateTimeInput(
+            attrs={"class": INPUT_CLASSES, "type": "datetime-local"},
+            format=DATETIME_LOCAL,
+        ),
+    )
+    duration_minutes = forms.TypedChoiceField(
+        label=_("Длительность"),
+        choices=Duration.choices,
+        coerce=int,
+        initial=Duration.SHORT,
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    mode = forms.ChoiceField(
+        label=_("Формат"),
+        choices=Mode.choices,
+        initial=Mode.ONLINE,
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
+    location = forms.CharField(
+        label=_("Ссылка или адрес"),
+        required=False,
+        help_text=_("Только если в этот раз не как обычно"),
+        widget=forms.TextInput(
+            attrs={
+                "class": INPUT_CLASSES,
+                "placeholder": _("Пусто — возьмём из профиля ученика"),
+            }
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Архивным уроков не ставим: у них кабинет и бот закрыты.
+        self.fields["student"].queryset = services.active_students()
+
+
+class TutorLessonMoveForm(forms.Form):
+    """Перенос урока решением репетитора: только новое время (§16 ТЗ).
+
+    Длительность и формат остаются как были — переносится этот урок, а не
+    заводится новый.
+    """
+
+    starts_at = forms.DateTimeField(
+        label=_("Новое начало"),
+        input_formats=[DATETIME_LOCAL, "%Y-%m-%d %H:%M"],
+        widget=forms.DateTimeInput(
+            attrs={"class": INPUT_CLASSES, "type": "datetime-local"},
+            format=DATETIME_LOCAL,
+        ),
+    )
+
+
+class TutorCancelForm(CancelForm):
+    """Отмена урока репетитором. Причина уходит ученику уведомлением (§10 ТЗ)."""
+
+    comment = forms.CharField(
+        label=_("Причина"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 2,
+                "placeholder": _("Что случилось — ученик это увидит"),
+            }
+        ),
+    )
+
+
+class TutorLessonNotesForm(forms.Form):
+    """Заметки после урока. Ученик их не видит (§3 ТЗ)."""
+
+    tutor_notes = forms.CharField(
+        label=_("Заметки после урока"),
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": INPUT_CLASSES,
+                "rows": 3,
+                "placeholder": _("Что прошли, на что обратить внимание в следующий раз"),
             }
         ),
     )

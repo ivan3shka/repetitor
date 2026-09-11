@@ -1,0 +1,157 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Карточка урока глазами репетитора. §16 ТЗ.
+
+  У ученика своя карточка того же урока (cabinet/lesson.html), и общей они
+  быть не могут: там кнопки «попросить перенести», здесь — «перенести», там
+  нет заметок и имени, а здесь нет ссылки «подключиться».
+
+  Время — в поясе репетитора, его включает UserTimezoneMiddleware.
+{% endcomment %}
+
+{% block title %}{{ lesson.student.full_name }} — {{ lesson.starts_at_utc|date:"j E" }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_calendar' %}?date={{ lesson.starts_at_utc|date:'Y-m-d' }}"
+     class="text-small text-ink-soft hover:text-ink">
+    ← {% translate "К календарю" %}
+  </a>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <p class="text-small text-ink-soft">{{ lesson.starts_at_utc|date:"l, j E Y" }}</p>
+    <p class="mt-1 font-head text-d2 font-semibold tracking-tight text-ink">
+      {{ lesson.starts_at_utc|date:"H:i" }}–{{ lesson.ends_at_utc|date:"H:i" }}
+    </p>
+
+    <dl class="mt-6 grid gap-3 text-base">
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% translate "Ученик" %}:</dt>
+        <dd>
+          <a href="{% url 'tutor_student' lesson.student.pk %}"
+             class="text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+            {{ lesson.student.full_name }}
+          </a>
+        </dd>
+      </div>
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% translate "Формат" %}:</dt>
+        <dd class="text-ink">{{ lesson.get_mode_display }} · {{ lesson.duration_minutes }}&nbsp;{% translate "мин" %}</dd>
+      </div>
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% translate "Статус" %}:</dt>
+        <dd class="{% if lesson.status == 'cancelled' %}text-pen{% else %}text-ink{% endif %}">
+          {{ lesson.get_status_display }}
+          {% if lesson.cancel_reason %} — {{ lesson.cancel_reason }}{% endif %}
+        </dd>
+      </div>
+      <div class="flex flex-wrap gap-x-2">
+        <dt class="text-ink-soft">{% if lesson.mode == "online" %}{% translate "Ссылка" %}{% else %}{% translate "Адрес" %}{% endif %}:</dt>
+        <dd class="max-w-measure break-words text-ink">
+          {% if location %}
+            {% if lesson.mode == "online" %}
+              <a href="{{ location }}" class="underline decoration-grid underline-offset-4 hover:decoration-ink">{{ location }}</a>
+            {% else %}{{ location }}{% endif %}
+            {% if not lesson.location_override %}
+              <span class="text-small text-ink-soft">({% translate "из профиля ученика" %})</span>
+            {% endif %}
+          {% else %}
+            <span class="text-ink-soft">{% translate "Не указан" %}</span>
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+  </div>
+
+  {# --- Что можно сделать ------------------------------------------------ #}
+  {# Запрос ученика решается на «Сегодня», здесь о нём только предупреждаем:
+     двинуть урок, которого он как раз просил не трогать, — плохая идея. #}
+
+  {% if request_pending %}
+    <div class="mt-4 rounded-card border border-pen bg-surface p-5">
+      <p class="text-small text-pen">{% translate "Ученик ждёт решения по этому уроку" %}</p>
+      <p class="mt-2 max-w-measure text-ink">
+        {% if request_pending.kind == "move" %}
+          {% blocktranslate with wanted=request_pending.requested_starts_at_utc|date:"l, j E, H:i" %}Просит перенести на {{ wanted }}.{% endblocktranslate %}
+        {% else %}
+          {% translate "Просит отменить урок." %}
+        {% endif %}
+      </p>
+      {% if request_pending.student_comment %}
+        <p class="mt-2 max-w-measure whitespace-pre-line text-ink-soft">{{ request_pending.student_comment }}</p>
+      {% endif %}
+      <a href="{% url 'tutor_home' %}" class="mt-3 inline-block text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+        {% translate "Решить на «Сегодня»" %} →
+      </a>
+    </div>
+  {% endif %}
+
+  {% if lesson.status == "planned" %}
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+      {# Отметка «проведён» меняет счётчик уроков и может позвать отзыв,
+         поэтому уходит POST'ом, а не ссылкой. #}
+      <form method="post" action="{% url 'tutor_lesson_done' lesson.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+          {% translate "Урок проведён" %}
+        </button>
+      </form>
+      <a href="{% url 'tutor_lesson_move' lesson.pk %}"
+         class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+        {% translate "Перенести" %}
+      </a>
+      <a href="{% url 'tutor_lesson_cancel' lesson.pk %}"
+         class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+        {% translate "Отменить" %}
+      </a>
+    </div>
+  {% endif %}
+
+  {# --- Домашка к уроку --------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашнее задание" %}</h2>
+
+  <div class="mt-3 grid gap-2">
+    {% for homework in homeworks %}
+      <a href="{% url 'tutor_homework_card' homework.pk %}"
+         class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+        <p class="text-small text-ink-soft">
+          {% blocktranslate with due=homework.due_at_utc|date:"j E, H:i" %}Срок: {{ due }}{% endblocktranslate %}
+        </p>
+        {% if homework.text %}
+          <p class="mt-2 max-w-measure whitespace-pre-line text-ink">{{ homework.text }}</p>
+        {% endif %}
+      </a>
+    {% empty %}
+      <div class="rounded-card border border-grid bg-surface p-6">
+        <p class="max-w-measure text-ink-soft">{% translate "К этому уроку ничего не задано." %}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  <a href="{% url 'tutor_homework_new' lesson.student.pk %}"
+     class="mt-3 inline-block text-small text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">
+    {% translate "Задать домашку" %} →
+  </a>
+
+  {# --- Мои заметки -------------------------------------------------------- #}
+
+  <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Мои заметки" %}</h2>
+  <p class="mt-1 text-small text-ink-soft">{% translate "Ученик их не видит." %}</p>
+
+  <form method="post" class="mt-3 rounded-card border border-grid bg-surface p-5">
+    {% csrf_token %}
+    {{ form.tutor_notes }}
+    {% for error in form.tutor_notes.errors %}
+      <p class="mt-2 text-small text-pen">{{ error }}</p>
+    {% endfor %}
+    <button type="submit" class="mt-3 rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      {% translate "Сохранить" %}
+    </button>
+  </form>
+
+</section>
+{% endblock %}

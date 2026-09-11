@@ -1,0 +1,20 @@
+{% load i18n %}
+{% comment %}
+  Плашка урока в сетке недели. Цвет — по статусу, место — из services.
+
+  Перенесённых уроков здесь не бывает: на их месте стоит новый урок, и
+  services их не отдаёт.
+{% endcomment %}
+<a href="{% url 'tutor_lesson' item.lesson.pk %}"
+   class="absolute left-1 right-1 z-10 overflow-hidden rounded-ctl px-2 py-1 text-small leading-tight
+          {% if item.lesson.status == 'planned' %}bg-ink text-white hover:opacity-90
+          {% elif item.lesson.status == 'done' %}border border-grid bg-surface text-ink-soft hover:border-ink
+          {% else %}border border-pen bg-surface text-pen hover:opacity-90{% endif %}"
+   style="top: {{ item.box.top }}%; height: {{ item.box.height }}%;">
+  <span class="block truncate {% if item.lesson.status == 'cancelled' %}line-through{% endif %}">
+    {{ item.lesson.starts_at_utc|date:"H:i" }} · {{ item.lesson.student.full_name }}
+  </span>
+  <span class="block truncate {% if item.lesson.status == 'planned' %}opacity-80{% endif %}">
+    {{ item.lesson.get_mode_display|lower }}
+  </span>
+</a>

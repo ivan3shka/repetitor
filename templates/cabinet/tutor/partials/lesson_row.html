@@ -4,8 +4,8 @@
 
   Своя, а не общая с кабинетом ученика: там строка ведёт на карточку урока,
   а карточка отдаёт только свои уроки (§13 ТЗ), и репетитор получил бы 404.
-  Пока своего экрана урока у репетитора нет, ведём в админку — там отметка
-  «проведён» и заметки после урока.
+  Ведём в его собственную карточку урока: там отметка «проведён», заметки
+  после урока, перенос и отмена (§16 ТЗ).
 
   Два переключателя для карточки ученика: там уроки лежат за много дней, и
   одного времени мало, а имя ученика в его же карточке — лишнее слово в
@@ -13,7 +13,7 @@
     with_date=True   — показать дату рядом со временем
     hide_student=True — не повторять имя ученика
 {% endcomment %}
-<a href="{% url 'admin:core_lesson_change' lesson.pk %}"
+<a href="{% url 'tutor_lesson' lesson.pk %}"
    class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3 hover:border-ink">
   <span class="font-head text-lead font-semibold text-ink">
     {% if with_date %}{{ lesson.starts_at_utc|date:"j E, H:i" }}{% else %}{{ lesson.starts_at_utc|date:"H:i" }}{% endif %}

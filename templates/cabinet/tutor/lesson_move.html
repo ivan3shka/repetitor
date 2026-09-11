@@ -1,0 +1,61 @@
+{% extends "cabinet/tutor/base.html" %}
+{% load i18n %}
+
+{% comment %}
+  Перенос урока решением репетитора. §16 ТЗ.
+
+  Списка свободных слотов здесь нет нарочно: он нарезан по правилам для
+  ученика — только внутри окон и не раньше чем через сутки (§5 ТЗ). Репетитор
+  ставит время сам, а занятость проверит services в момент переноса.
+{% endcomment %}
+
+{% block title %}{% translate "Перенос урока" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-3xl px-4 py-10 md:px-6">
+
+  <a href="{% url 'tutor_lesson' lesson.pk %}" class="text-small text-ink-soft hover:text-ink">
+    ← {% translate "К уроку" %}
+  </a>
+
+  <h1 class="mt-3 font-head text-d2 font-semibold tracking-tight text-ink">
+    {% translate "Перенести урок" %}
+  </h1>
+
+  <div class="mt-4 rounded-card border border-grid bg-surface p-6">
+    <p class="text-small text-ink-soft">{{ lesson.student.full_name }}</p>
+    <p class="mt-1 font-head text-d3 font-semibold text-ink">
+      {{ lesson.starts_at_utc|date:"l, j E Y" }}, {{ lesson.starts_at_utc|date:"H:i" }}
+    </p>
+
+    <form method="post" class="mt-6">
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+        <p class="mb-3 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ form.non_field_errors|join:" " }}</p>
+      {% endif %}
+
+      <label for="{{ form.starts_at.id_for_label }}" class="block text-small text-ink-soft">{{ form.starts_at.label }}</label>
+      {{ form.starts_at }}
+      <p class="mt-1 text-small text-ink-soft">
+        {% blocktranslate with tz=user.timezone %}По вашему поясу, {{ tz }}. Длительность и формат остаются прежними.{% endblocktranslate %}
+      </p>
+      {% if form.starts_at.errors %}<p class="mt-1 text-small text-pen">{{ form.starts_at.errors|join:" " }}</p>{% endif %}
+
+      <div class="mt-5 flex flex-wrap items-center gap-3">
+        <button type="submit" class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+          {% translate "Перенести" %}
+        </button>
+        <a href="{% url 'tutor_lesson' lesson.pk %}" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+          {% translate "Отмена" %}
+        </a>
+      </div>
+    </form>
+
+    <p class="mt-5 max-w-measure text-small text-ink-soft">
+      {% translate "Ученику уйдёт уведомление о новом времени." %}
+    </p>
+  </div>
+
+</section>
+{% endblock %}
