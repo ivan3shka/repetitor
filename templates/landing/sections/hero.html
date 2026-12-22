@@ -1,35 +1,48 @@
 {% load i18n landing %}
-<section class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-20">
-  <div class="grid items-center gap-8 md:grid-cols-2 md:gap-12">
+<section class="mx-auto max-w-7xl px-4 pb-16 pt-8 md:px-8 md:pb-24 lg:pt-12">
+  <div class="grid items-center gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
 
     <div>
-      <h1 class="font-head text-d2 font-semibold text-ink md:text-d1">
-        {{ settings|loc:"hero_title" }}
-      </h1>
+      <h1 data-hero-title class="display display-hero text-ink">{{ settings|loc:"hero_title"|tidy }}</h1>
 
       {% with subtitle=settings|loc:"hero_subtitle" %}
         {% if subtitle %}
-          <p class="mt-4 max-w-measure text-lead text-ink-soft">{{ subtitle }}</p>
+          <p class="mt-6 max-w-[34ch] text-lead text-ink-soft md:text-[21px] md:leading-[1.5]">{{ subtitle|tidy }}</p>
         {% endif %}
       {% endwith %}
 
       {% if settings.is_accepting_students %}
-        <a href="#lead"
-           class="mt-8 inline-block rounded-ctl bg-ink px-5 py-3 text-base font-medium text-surface hover:bg-ink/90">
-          {% firstof settings|loc:"hero_cta_text" _("Записаться на первое занятие") %}
-        </a>
+        <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+          <a href="#lead" class="btn btn-blue text-lead">
+            {% firstof settings|loc:"hero_cta_text" _("Записаться на первое занятие") %}
+          </a>
+          {% if settings.whatsapp_number %}
+            <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener" class="text-link text-base text-ink">
+              {% translate "Написать в WhatsApp" %}
+            </a>
+          {% endif %}
+        </div>
       {% else %}
-        <p class="mt-8 rounded-ctl border border-grid bg-surface px-4 py-3 text-small text-ink-soft">
+        <p class="mt-8 max-w-md rounded-ctl bg-surface px-4 py-3 text-base text-ink">
           {% translate "Сейчас набор закрыт. Напишите в мессенджер — скажу, когда освободится место." %}
         </p>
       {% endif %}
+
+      {# Лицо рядом с кнопкой: видно, к кому человек записывается. #}
+      {% if settings.hero_photo %}
+        <div class="mt-10 flex items-center gap-4">
+          <img src="{{ settings.hero_photo.url }}" alt="" width="88" height="88"
+               class="h-[88px] w-[88px] rounded-full object-cover">
+          <p class="text-base text-ink">
+            <span class="block font-semibold">{{ settings.owner_name }}</span>
+            <span class="text-ink-soft">{% translate "Репетитор по математике" %}</span>
+          </p>
+        </div>
+      {% endif %}
     </div>
 
-    {% if settings.hero_photo %}
-      <div class="order-first md:order-last">
-        <img src="{{ settings.hero_photo.url }}" alt="{{ settings.owner_name }}"
-             class="w-full rounded-card border border-grid object-cover">
-      </div>
-    {% endif %}
+    <div class="mx-auto w-full max-w-[520px]">
+      {% include "landing/partials/proof.html" %}
+    </div>
   </div>
 </section>

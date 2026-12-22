@@ -1,9 +1,24 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block extra_head %}
+<script>
+  // До первой отрисовки: если движение разрешено, заголовок ждёт появления.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.documentElement.classList.add("motion");
+  }
+</script>
+<script src="{% static 'core/vendor/gsap.min.js' %}" defer></script>
+<script src="{% static 'core/vendor/ScrollTrigger.min.js' %}" defer></script>
+<script src="{% static 'core/vendor/SplitText.min.js' %}" defer></script>
+<script src="{% static 'core/landing.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
   {% include "landing/sections/hero.html" %}
   {% include "landing/sections/about.html" %}
   {% include "landing/sections/directions.html" %}
+  {% include "landing/sections/process.html" %}
   {% include "landing/sections/price.html" %}
   {% include "landing/sections/reviews.html" %}
   {% include "landing/sections/faq.html" %}

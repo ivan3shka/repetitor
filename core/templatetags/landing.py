@@ -1,5 +1,7 @@
 """Хелперы шаблонов лендинга."""
 
+import re
+
 from django import template
 from django.utils.translation import get_language
 
@@ -21,3 +23,35 @@ def loc(obj, field_name):
 @register.simple_tag
 def current_language():
     return get_language()
+
+
+@register.filter
+def tidy(text):
+    """Поправить типографику текста из админки: дефис между словами — это тире.
+
+    В базе остаётся то, что ввёл человек, меняется только показ. Диапазоны
+    вроде «2018–2023» и слова через дефис не трогаем: рядом с ними нет пробела.
+    """
+    return re.sub(r"(?<=\S)[ \t]+-(?=\s|$)", "\u00a0—", str(text or "").strip())
+
+
+@register.filter
+def text_blocks(text):
+    """Разбить текст из админки на абзацы и списки.
+
+    Обычное поле не умеет списков, поэтому их набирают дефисами. Подряд идущие
+    строки с дефиса собираем в один список, остальные — абзацы.
+    """
+    blocks = []
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        item = re.match(r"[-–—•]\s+(.+)", line)
+        if item is None:
+            blocks.append({"text": tidy(line)})
+        elif blocks and "points" in blocks[-1]:
+            blocks[-1]["points"].append(tidy(item[1]))
+        else:
+            blocks.append({"points": [tidy(item[1])]})
+    return blocks

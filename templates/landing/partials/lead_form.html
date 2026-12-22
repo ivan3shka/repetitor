@@ -4,7 +4,7 @@
       hx-target="#lead-form-wrap"
       hx-swap="innerHTML"
       hx-disabled-elt="find button[type=submit]"
-      class="rounded-card border border-grid bg-surface p-5 md:p-6">
+      class="rounded-card bg-surface p-5 md:p-8">
   {% csrf_token %}
 
   {% if form.non_field_errors %}
@@ -17,7 +17,7 @@
     {% for field in form %}
       {% if field.name != "consent" %}
         <div class="{% if field.name == 'goal' %}sm:col-span-2{% endif %}">
-          <label for="{{ field.id_for_label }}" class="mb-1 block text-small text-ink-soft">
+          <label for="{{ field.id_for_label }}" class="mb-1 block text-small font-medium text-ink">
             {{ field.label }}{% if field.field.required %} <span class="text-pen" aria-hidden="true">*</span>{% endif %}
           </label>
           {{ field }}
@@ -42,16 +42,13 @@
         </a>
       </span>
     </label>
-    {% if form.consent.help_text %}
-      <p id="{{ form.consent.auto_id }}_helptext" class="mt-1 text-small text-ink-soft">{{ form.consent.help_text }}</p>
-    {% endif %}
     {% if form.consent.errors %}
       <p class="mt-1 text-small text-pen">{{ form.consent.errors|join:" " }}</p>
     {% endif %}
   </div>
 
   <button type="submit"
-          class="mt-6 w-full rounded-ctl bg-ink px-5 py-3 text-base font-medium text-surface hover:bg-ink/90 disabled:opacity-60 sm:w-auto">
+          class="btn btn-blue mt-6 w-full text-lead sm:w-auto">
     {% translate "Отправить заявку" %}
   </button>
 </form>

@@ -1,8 +1,8 @@
 {% load i18n landing %}
-<section id="about" class="border-t border-grid">
-  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+<section id="about" class="bg-surface">
+  <div class="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-28">
 
-    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
+    <h2 class="display display-section text-ink">
       {% firstof settings|loc:"about_title" _("Обо мне") %}
     </h2>
 
@@ -13,43 +13,49 @@
         data-about-layout, по нему же проверяет тест.
       {% endcomment %}
       {% if about or settings.about_photo %}
-        <div data-about-layout="split" class="mt-6 grid gap-8 md:grid-cols-2 md:gap-12">
+        <div data-about-layout="split" class="mt-10 grid gap-12 lg:grid-cols-2 lg:gap-20">
       {% else %}
-        <div data-about-layout="wide" class="mt-6 grid gap-8">
+        <div data-about-layout="wide" class="mt-10 grid gap-12">
       {% endif %}
 
         {% if about or settings.about_photo %}
           <div>
-            {% if about %}
-              <div class="max-w-measure space-y-4 text-base text-ink-soft">
-                {% for paragraph in about.splitlines %}
-                  {% if paragraph.strip %}<p>{{ paragraph }}</p>{% endif %}
-                {% endfor %}
-              </div>
-            {% endif %}
+            {# text_blocks разбирает текст из админки: строки с дефиса — это список. #}
+            {% for block in about|text_blocks %}
+              {% if block.points %}
+                <ul class="mt-8 space-y-4 first:mt-0">
+                  {% for item in block.points %}
+                    <li class="flex gap-4 text-lead text-ink">
+                      <svg width="20" height="20" viewBox="0 0 20 20" class="mt-1 shrink-0" aria-hidden="true">
+                        {% cycle '<path d="M1 1h18v18H1z" fill="#FFC52E"/>' '<path d="M1 19V1l18 18z" fill="#1F3FC4"/>' '<circle cx="10" cy="10" r="9" fill="#E8452C"/>' as shape silent %}{{ shape|safe }}
+                      </svg>
+                      <span>{{ item }}</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="mt-4 max-w-[30ch] text-d3 font-medium text-ink first:mt-0">{{ block.text }}</p>
+              {% endif %}
+            {% endfor %}
 
             {% if settings.about_photo %}
-              <img src="{{ settings.about_photo.url }}" alt="{{ settings.owner_name }}"
-                   class="mt-6 w-full rounded-card border border-grid object-cover">
+              <img src="{{ settings.about_photo.url }}" alt="{{ settings.owner_name }}" loading="lazy"
+                   class="mt-10 w-full rounded-card object-cover">
             {% endif %}
           </div>
         {% endif %}
 
         {% if credentials %}
-          <div class="rounded-card border border-grid bg-surface p-5 md:p-6">
-            <h3 class="font-head text-lead font-semibold text-ink">
-              {% translate "Образование и опыт" %}
-            </h3>
-            <ul class="mt-4 space-y-3 {% if not about and not settings.about_photo %}sm:grid sm:grid-cols-2 sm:gap-x-8 sm:space-y-0{% endif %}">
+          <div>
+            <h3 class="text-lead font-semibold text-ink">{% translate "Образование и опыт" %}</h3>
+            <dl class="mt-4 border-t-2 border-ink">
               {% for item in credentials %}
-                <li class="flex flex-col gap-0.5 border-b border-grid py-3 first:pt-0 last:border-0 last:pb-0">
-                  <span class="text-base text-ink">{{ item|loc:"text" }}</span>
-                  {% if item.period %}
-                    <span class="text-small text-ink-soft">{{ item.period }}</span>
-                  {% endif %}
-                </li>
+                <div class="grid gap-x-6 gap-y-1 border-b border-grid py-5 sm:grid-cols-[8.5rem_1fr]">
+                  <dt class="tabular-nums text-ink-soft">{{ item.period|tidy }}</dt>
+                  <dd class="text-lead font-medium leading-snug text-ink">{{ item|loc:"text"|tidy }}</dd>
+                </div>
               {% endfor %}
-            </ul>
+            </dl>
           </div>
         {% endif %}
       </div>

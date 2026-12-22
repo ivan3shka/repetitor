@@ -1,44 +1,33 @@
 {% load i18n %}
-<section id="lead" class="border-t border-grid">
-  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+<section id="lead" class="on-blue bg-blue text-white">
+  <div class="mx-auto grid max-w-7xl gap-10 px-4 py-16 md:px-8 md:py-28 lg:grid-cols-[1fr_1.15fr] lg:gap-20">
 
-    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
-      {% translate "Записаться на первое занятие" %}
-    </h2>
-    <p class="mt-3 max-w-measure text-base text-ink-soft">
-      {% translate "Первое занятие бесплатное: смотрим, где именно пробел, и составляем план." %}
-    </p>
+    <div>
+      <h2 class="display display-section">{% translate "Записаться на первое занятие" %}</h2>
+      <p class="mt-6 max-w-[40ch] text-lead text-white/90">
+        {% translate "Первое занятие бесплатное: смотрим, где именно пробел, и составляем план." %}
+      </p>
+
+      {# Кому проще написать напрямую — две прямые кнопки рядом с формой. #}
+      {% if settings.whatsapp_number or settings.telegram_username %}
+        <p class="mt-10 text-base text-white/90">{% translate "Или напишите сразу в мессенджер" %}</p>
+        <div class="mt-3 flex flex-wrap gap-3">
+          {% if settings.whatsapp_number %}
+            <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener" class="btn btn-line">WhatsApp</a>
+          {% endif %}
+          {% if settings.telegram_username %}
+            <a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" target="_blank" rel="noopener" class="btn btn-line">Telegram</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
 
     {% if settings.is_accepting_students %}
-      <div class="mt-6 grid gap-6 lg:grid-cols-3">
-
-        <div class="lg:col-span-2">
-          <div id="lead-form-wrap">
-            {% include "landing/partials/lead_form.html" %}
-          </div>
-        </div>
-
-        {# Кому проще написать напрямую — две прямые кнопки рядом с формой. #}
-        <aside class="rounded-card border border-grid bg-surface p-5">
-          <p class="text-base text-ink">{% translate "Или напишите сразу в мессенджер" %}</p>
-          <div class="mt-4 flex flex-col gap-3">
-            {% if settings.whatsapp_number %}
-              <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener"
-                 class="rounded-ctl border border-grid px-4 py-2.5 text-center text-base text-ink hover:border-ink">
-                WhatsApp
-              </a>
-            {% endif %}
-            {% if settings.telegram_username %}
-              <a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" target="_blank" rel="noopener"
-                 class="rounded-ctl border border-grid px-4 py-2.5 text-center text-base text-ink hover:border-ink">
-                Telegram
-              </a>
-            {% endif %}
-          </div>
-        </aside>
+      <div id="lead-form-wrap" class="text-ink" aria-live="polite">
+        {% include "landing/partials/lead_form.html" %}
       </div>
     {% else %}
-      <p class="mt-6 max-w-measure rounded-card border border-grid bg-surface p-5 text-base text-ink-soft">
+      <p class="self-start rounded-card bg-surface p-6 text-lead text-ink md:p-8">
         {% translate "Сейчас все места заняты. Напишите в мессенджер — сообщу, когда появится окно." %}
       </p>
     {% endif %}

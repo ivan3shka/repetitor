@@ -1,0 +1,9 @@
+{% load i18n %}
+{# Якоря с полным адресом: шапка есть и на странице политики, где секций нет. #}
+{% url 'index' as home %}
+<a href="{{ home }}#about" class="{{ link_class }}">{% translate "Обо мне" %}</a>
+<a href="{{ home }}#directions" class="{{ link_class }}">{% translate "Направления" %}</a>
+<a href="{{ home }}#process" class="{{ link_class }}">{% translate "Занятия" %}</a>
+<a href="{{ home }}#price" class="{{ link_class }}">{% translate "Цены" %}</a>
+<a href="{{ home }}#reviews" class="{{ link_class }}">{% translate "Отзывы" %}</a>
+<a href="{{ home }}#faq" class="{{ link_class }}">{% translate "Вопросы" %}</a>

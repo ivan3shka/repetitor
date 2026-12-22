@@ -1,33 +1,33 @@
 {% load i18n landing %}
-<section id="directions" class="border-t border-grid">
-  <div class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+<section id="directions" class="on-blue bg-blue text-white">
+  <div class="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-28">
 
-    <h2 class="font-head text-d3 font-semibold text-ink md:text-d2">
-      {% translate "С чем помогаю" %}
-    </h2>
+    <h2 class="display display-section">{% translate "С чем помогаю" %}</h2>
 
     {% if directions %}
-      <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul class="mt-10 md:mt-14">
         {% for direction in directions %}
-          <article class="rounded-card border border-grid bg-surface p-5">
+          {% cycle "fractions" "thales" "parabola" "integral" "squares" as figure silent %}
+          <li data-row class="grid grid-cols-[5rem_1fr] items-center gap-5 border-t border-white/30 py-6 last:border-b md:grid-cols-[7rem_1fr] md:gap-12 md:py-8">
+            {# Иконка из админки главнее; пусто — рисуем чертёж по порядку. #}
             {% if direction.icon %}
-              <p class="text-d3 leading-none" aria-hidden="true">{{ direction.icon }}</p>
+              <p class="text-[56px] leading-none md:text-[80px]" aria-hidden="true">{{ direction.icon }}</p>
+            {% else %}
+              {% include "landing/partials/figure.html" with name=figure %}
             {% endif %}
-            <h3 class="mt-3 font-head text-lead font-semibold text-ink">
-              {{ direction|loc:"title" }}
-            </h3>
-            {% with text=direction|loc:"text" %}
-              {% if text %}
-                <p class="mt-2 text-base text-ink-soft">{{ text }}</p>
-              {% endif %}
-            {% endwith %}
-          </article>
+            <div class="md:flex md:items-baseline md:justify-between md:gap-12">
+              <h3 class="text-[clamp(1.35rem,3.1vw,2.6rem)] font-semibold leading-[1.12] tracking-[-0.03em]">
+                {{ direction|loc:"title" }}
+              </h3>
+              {% with text=direction|loc:"text" %}
+                {% if text %}<p class="mt-2 max-w-[42ch] text-base text-white/85 md:mt-0 md:w-2/5 md:shrink-0">{{ text }}</p>{% endif %}
+              {% endwith %}
+            </div>
+          </li>
         {% endfor %}
-      </div>
+      </ul>
     {% else %}
-      <p class="mt-4 text-base text-ink-soft">
-        {% translate "Направления пока не заполнены." %}
-      </p>
+      <p class="mt-6 text-lead text-white/85">{% translate "Направления пока не заполнены." %}</p>
     {% endif %}
   </div>
 </section>

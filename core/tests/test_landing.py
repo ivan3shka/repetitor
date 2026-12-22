@@ -1,14 +1,18 @@
+import re
+
 from django.urls import reverse
 
 from core import services
 from core.choices import ActionKind, ContactType, Language, PreferredMode
 from core.models import Direction, FaqItem, Lead, Notification, Review, SiteSettings
+from core.templatetags.landing import text_blocks, tidy
 from core.tests.base import TestCase
 from core.tests.factories import make_student, make_tutor
 
 
 class LandingPageTests(TestCase):
     def setUp(self):
+        super().setUp()
         settings_obj = SiteSettings.load()
         settings_obj.owner_name = "Алексей Демидов"
         settings_obj.hero_title_ru = "Математика без зубрёжки"
@@ -103,6 +107,7 @@ class PrivacyPageTests(TestCase):
 
 class LeadFormTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.url = reverse("lead_create")
         self.payload = {
             "name": "Мария",
@@ -156,6 +161,7 @@ class AboutSectionTests(TestCase):
     """Секция «Обо мне» должна выглядеть целой и без заполненного текста."""
 
     def setUp(self):
+        super().setUp()
         from core.models import CredentialItem
 
         CredentialItem.objects.create(text_ru="ИТБА", period="2018–2023", order=0)
@@ -219,6 +225,7 @@ class LeadThrottleTests(TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         self.url = reverse("lead_create")
         self.payload = {
             "name": "Мария",
@@ -276,6 +283,7 @@ class ClosedEnrollmentTests(TestCase):
     """Спрятанная форма защитой не считается (§13 ТЗ): POST отправит кто угодно."""
 
     def setUp(self):
+        super().setUp()
         settings_obj = SiteSettings.load()
         settings_obj.is_accepting_students = False
         settings_obj.save()
@@ -322,3 +330,64 @@ class SecurityHeadersTests(TestCase):
         self.client.force_login(student)
         response = self.client.get(reverse("cabinet"))
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+
+
+class AdminTextTests(TestCase):
+    """Текст из админки набирают в обычном поле — оформляем его при показе."""
+
+    def test_hyphen_between_words_becomes_a_dash(self):
+        self.assertEqual(tidy("Понять математику - сделаем"), "Понять математику\u00a0— сделаем")
+        self.assertEqual(tidy("2026 -"), "2026\u00a0—")
+
+    def test_ranges_and_compound_words_are_left_alone(self):
+        for text in ["2018–2023", "2018-2023", "Физико-математический", ""]:
+            with self.subTest(text=text):
+                self.assertEqual(tidy(text), text)
+
+    def test_lines_with_a_hyphen_are_gathered_into_one_list(self):
+        blocks = text_blocks("Преподаю.\r\n\r\n - Раз\r\n\r\n - Два\r\nИтог")
+        self.assertEqual(
+            blocks, [{"text": "Преподаю."}, {"points": ["Раз", "Два"]}, {"text": "Итог"}]
+        )
+
+    def test_paragraph_is_shown_as_text_and_not_as_a_list(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.about_text_ru = "Преподаю математику.\n- Закроем пробелы"
+        settings_obj.save()
+        response = self.client.get("/ru/")
+        self.assertContains(response, "<span>Закроем пробелы</span>", html=True)
+        self.assertContains(response, "Преподаю математику.</p>")
+
+
+class SpanishInterfaceTests(TestCase):
+    """На /es/ кириллицы быть не должно: половина учеников из Аргентины."""
+
+    def assert_no_cyrillic(self, url):
+        body = self.client.get(url).content.decode()
+        body = re.sub(r"<!--.*?-->|<script\b.*?</script>", "", body, flags=re.S)
+        # Название языка в переключателе остаётся на своём языке.
+        body = body.replace("Русский", "")
+        self.assertEqual(sorted(set(re.findall(r"[а-яёА-ЯЁ]+", body))), [], url)
+
+    def test_public_pages(self):
+        for url in ["/es/", "/es/login/", "/es/privacy/", "/es/zayavka/"]:
+            with self.subTest(url=url):
+                self.assert_no_cyrillic(url)
+
+    def test_closed_enrollment(self):
+        settings_obj = SiteSettings.load()
+        settings_obj.is_accepting_students = False
+        settings_obj.save()
+        self.assert_no_cyrillic("/es/")
+
+
+class ReviewSignatureTests(TestCase):
+    def test_surname_is_not_published(self):
+        student = make_student()
+        student.full_name = "Анна Соколова"
+        student.save()
+        Review.objects.create(student=student, rating=5, text="Спасибо", is_published=True)
+
+        response = self.client.get("/ru/")
+        self.assertContains(response, "Анна")
+        self.assertNotContains(response, "Соколова")

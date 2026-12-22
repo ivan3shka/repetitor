@@ -1,0 +1,47 @@
+{% load i18n %}
+{% comment %}
+  Ход занятий. Каждый пункт — то, что в проекте уже работает: кабинет, домашки,
+  общая лента с ботом, переносы за 24 часа. Обещаний сверх этого не добавляем.
+{% endcomment %}
+<section id="process" class="bg-surface">
+  <div class="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-28">
+
+    <h2 class="display display-section text-ink">{% translate "Как проходят занятия" %}</h2>
+
+    <div class="steps mt-10 lg:mt-14" data-steps>
+      <div class="steps-line" data-steps-line aria-hidden="true">
+        {# Кривая проходит через четыре точки списка: x — четверти ширины, шаг вверх 64px. #}
+        <svg viewBox="0 0 1200 212" preserveAspectRatio="none">
+          <path d="M8 202C150 202 170 138 312 138S480 74 620 74 790 10 928 10 1100 -30 1200 -44" fill="none"
+                stroke="#1F3FC4" stroke-width="3" vector-effect="non-scaling-stroke"/>
+        </svg>
+      </div>
+      <ol class="steps-list">
+        <li class="step" style="--rise: 3">
+          <span class="step-dot" aria-hidden="true"></span>
+          <h3 class="text-d3 font-semibold text-ink">{% translate "Диагностика" %}</h3>
+          <p class="mt-2 text-base text-ink-soft">{% translate "Первое занятие бесплатно. Смотрим, что уже получается и где пробел." %}</p>
+        </li>
+        <li class="step" style="--rise: 2">
+          <span class="step-dot" aria-hidden="true"></span>
+          <h3 class="text-d3 font-semibold text-ink">{% translate "План" %}</h3>
+          <p class="mt-2 text-base text-ink-soft">{% translate "Договариваемся о цели, формате и удобном времени." %}</p>
+        </li>
+        <li class="step" style="--rise: 1">
+          <span class="step-dot" aria-hidden="true"></span>
+          <h3 class="text-d3 font-semibold text-ink">{% translate "Уроки и домашка" %}</h3>
+          <p class="mt-2 text-base text-ink-soft">{% translate "Расписание и задания лежат в личном кабинете. Решение можно прислать фотографией." %}</p>
+        </li>
+        <li class="step" style="--rise: 0">
+          <span class="step-dot" aria-hidden="true"></span>
+          <h3 class="text-d3 font-semibold text-ink">{% translate "Проверка и ответы" %}</h3>
+          <p class="mt-2 text-base text-ink-soft">{% translate "Проверяю работы и отвечаю на вопросы между уроками: на сайте или в Telegram." %}</p>
+        </li>
+      </ol>
+    </div>
+
+    <p class="mt-12 max-w-measure text-lead text-ink lg:mt-16">
+      {% translate "Планы поменялись? Урок можно перенести или отменить в кабинете не позже чем за 24 часа." %}
+    </p>
+  </div>
+</section>

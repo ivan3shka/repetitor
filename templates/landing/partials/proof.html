@@ -1,0 +1,52 @@
+{% load i18n %}
+{% comment %}
+  Теорема Пифагора перестановкой. Без JS это готовый чертёж с квадратом c²;
+  с JS (core/static/core/landing.js) треугольники сдвигаются, а точку на
+  верхней стороне можно тянуть. Координаты здесь — начальное положение a = 3, b = 5.
+{% endcomment %}
+<figure class="proof" data-proof>
+  <svg viewBox="-34 -44 368 372" role="group" aria-label="{% translate 'Доказательство теоремы Пифагора: квадрат и четыре одинаковых треугольника' %}">
+    <rect width="320" height="320" fill="#FFC52E"/>
+    <polygon data-triangle points="0,0 120,0 0,200" fill="#1F3FC4"/>
+    <polygon data-triangle points="320,320 200,320 320,120" fill="#1F3FC4"/>
+    <polygon data-triangle points="320,0 320,120 120,0" fill="#E8452C"/>
+    <polygon data-triangle points="0,320 0,200 200,320" fill="#E8452C"/>
+
+    <g class="math" text-anchor="middle" aria-hidden="true">
+      <text class="dim" data-dim-a-top x="60" y="-16">a</text>
+      <text class="dim" data-dim-b-top x="220" y="-16">b</text>
+      <text class="dim" data-dim-b-left x="-18" y="108">b</text>
+      <text class="dim" data-dim-a-left x="-18" y="268">a</text>
+      <text class="area" data-area-c x="160" y="174">c<tspan class="sup" dy="-.55em">2</tspan></text>
+      <text class="area" data-area-a x="60" y="274" opacity="0">a<tspan class="sup" dy="-.55em">2</tspan></text>
+      <text class="area" data-area-b x="220" y="114" opacity="0">b<tspan class="sup" dy="-.55em">2</tspan></text>
+    </g>
+
+    <g class="proof-handle" data-handle display="none" transform="translate(120 0)" tabindex="0"
+       role="slider" aria-valuemin="2" aria-valuemax="4" aria-valuenow="3"
+       aria-label="{% translate 'Длина катета a' %}">
+      <circle r="26" fill="transparent"/>
+      <circle class="ring" r="11"/>
+    </g>
+  </svg>
+
+  <figcaption class="mt-4 pl-[9%]">
+    <div aria-live="polite" class="max-w-md text-base text-ink">
+      <p data-caption="before">{% translate "Жёлтый квадрат построен на гипотенузе." %}</p>
+      <p data-caption="after" hidden>{% translate "Треугольники сдвинули, а жёлтого осталось столько же." %}</p>
+    </div>
+    <div data-controls hidden class="mt-3">
+      {# Равенство на своей строке: длина чисел меняется, а кнопка под ним стоит. #}
+      <p class="text-lead tabular-nums text-ink">
+        <span class="math text-d3">c<sup>2</sup> = a<sup>2</sup> + b<sup>2</sup></span>
+        <span class="ml-3 whitespace-nowrap"><span data-value-c>34</span> = <span data-value-a>9</span> + <span data-value-b>25</span></span>
+      </p>
+      <div class="mt-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
+        <button type="button" data-toggle class="btn btn-line shrink-0 !px-4 !py-2 text-small"
+                data-go="{% translate 'Сдвинуть треугольники' %}"
+                data-back="{% translate 'Вернуть обратно' %}">{% translate "Сдвинуть треугольники" %}</button>
+        <p class="text-small text-ink-soft">{% translate "Потяните белую точку: равенство верно для любых катетов." %}</p>
+      </div>
+    </div>
+  </figcaption>
+</figure>

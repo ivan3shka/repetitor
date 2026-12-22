@@ -1,0 +1,40 @@
+{% comment %}
+  Чертежи для направлений. Имя приходит в name. pathLength="1" нормирует длину
+  линии, чтобы её было удобно рисовать пунктиром; data-fill — заливки, которые
+  появляются после линий.
+{% endcomment %}
+<svg data-figure viewBox="0 0 120 120" class="h-20 w-20 md:h-28 md:w-28" aria-hidden="true">
+  {% if name == "fractions" %}
+    <path data-fill fill="#FFC52E" d="M10 12h100v26H10z"/>
+    <path data-fill fill="#E8452C" d="M10 47h50v26H10z"/>
+    <path data-fill fill="#fff" d="M10 82h25v26H10z"/>
+    <path class="figure-stroke" pathLength="1" d="M10 12h100v26H10z"/>
+    <path class="figure-stroke" pathLength="1" d="M10 47h100v26H10zM60 47v26"/>
+    <path class="figure-stroke" pathLength="1" d="M10 82h100v26H10zM35 82v26M60 82v26M85 82v26"/>
+  {% elif name == "thales" %}
+    <path data-fill fill="#FFC52E" d="M10 60h100L82 15.4z"/>
+    <circle class="figure-stroke" pathLength="1" cx="60" cy="60" r="50"/>
+    <path class="figure-stroke" pathLength="1" d="M10 60h100L82 15.4z"/>
+  {% elif name == "parabola" %}
+    <path data-fill fill="#E8452C" d="M24 20C36 88 48 100 60 100S84 88 96 20z"/>
+    <path class="figure-stroke" pathLength="1" d="M8 100h104"/>
+    <path class="figure-stroke" pathLength="1" d="M60 112V8"/>
+    <path class="figure-stroke" pathLength="1" d="M24 20C36 88 48 100 60 100S84 88 96 20"/>
+    <circle data-fill fill="#FFC52E" cx="60" cy="100" r="7"/>
+  {% elif name == "integral" %}
+    <path data-fill fill="#FFC52E" d="M14 98h18v10H14z"/>
+    <path data-fill fill="#FFC52E" d="M34 89h18v19H34z"/>
+    <path data-fill fill="#FFC52E" d="M54 74h18v34H54z"/>
+    <path data-fill fill="#FFC52E" d="M74 52h18v56H74z"/>
+    <path data-fill fill="#E8452C" d="M94 24h16v84H94z"/>
+    <path class="figure-stroke" pathLength="1" d="M8 108h106"/>
+    <path class="figure-stroke" pathLength="1" d="M8 102C50 96 84 62 112 4"/>
+  {% else %}
+    <path data-fill fill="#E8452C" d="M10 10h100v100H10z"/>
+    <path data-fill fill="#FFC52E" d="M60 10 110 60 60 110 10 60z"/>
+    <path data-fill fill="#fff" d="M35 35h50v50H35z"/>
+    <path data-fill fill="#1F3FC4" d="M60 35 85 60 60 85 35 60z"/>
+    <path class="figure-stroke" pathLength="1" d="M10 10h100v100H10z"/>
+    <path class="figure-stroke" pathLength="1" d="M60 10 110 60 60 110 10 60z"/>
+  {% endif %}
+</svg>

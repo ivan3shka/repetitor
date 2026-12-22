@@ -73,7 +73,7 @@ class LeadForm(forms.ModelForm):
             "goal": forms.Textarea(attrs={"class": INPUT_CLASSES, "rows": 3}),
             "preferred_mode": forms.Select(attrs={"class": INPUT_CLASSES}),
             "consent": forms.CheckboxInput(
-                attrs={"class": "mt-1 h-4 w-4 accent-ink"}
+                attrs={"class": "mt-0.5 h-5 w-5 shrink-0 accent-blue"}
             ),
         }
         labels = {
@@ -90,6 +90,8 @@ class LeadForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Без галочки согласия заявку принимать нельзя — §13 ТЗ.
         self.fields["consent"].required = True
+        # Подсказка из модели написана для админки, посетителю она не нужна.
+        self.fields["consent"].help_text = ""
         self.fields["goal"].required = False
         self.fields["grade"].required = False
 
