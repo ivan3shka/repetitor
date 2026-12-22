@@ -84,26 +84,3 @@
 
 </section>
 {% endblock %}
-
-{% block extra_head %}
-{{ block.super }}
-<style>
-  /* Панель появляется в тот момент, когда выбран слот. Тем же :has()
-     подсвечивается и сам выбранный слот выше. */
-  #confirm { display: none; }
-  form.slots:has(input[name="slot"]:checked) #confirm { display: block; }
-</style>
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    // Панель показывает CSS, а JS только подписывает в ней выбранное время:
-    // с выключенным JS кнопка всё равно появится и запрос уйдёт.
-    var when = document.getElementById("confirm-when");
-    if (!when) { return; }
-    document.querySelectorAll('input[name="slot"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        when.textContent = radio.dataset.when || "";
-      });
-    });
-  });
-</script>
-{% endblock %}

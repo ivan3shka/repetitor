@@ -1,3 +1,15 @@
+# Сборка стилей. Отдельный этап: сама программа Tailwind (43 МБ) в готовый
+# образ не попадает, из неё нужен только tailwind.css.
+FROM python:3.12-slim AS css
+WORKDIR /build
+COPY frontend/ frontend/
+RUN python frontend/get_tailwind.py /usr/local/bin/tailwindcss
+COPY templates/ templates/
+COPY core/forms.py core/forms.py
+COPY core/static/ core/static/
+RUN tailwindcss -c frontend/tailwind.config.js -i frontend/tailwind.css \
+    -o tailwind.css --minify
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,6 +28,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+COPY --from=css /build/tailwind.css core/static/core/tailwind.css
 
 # Переводы: из django.po собираем django.mo, который читает Django. В git
 # лежит только .po, поэтому собранный файл не может от него отстать.

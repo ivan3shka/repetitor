@@ -19,6 +19,40 @@ PASSWORD_CHANGE_EXEMPT = {
 }
 
 
+# Что браузеру разрешено загружать на наших страницах. Всё своё, с чужих
+# адресов — ничего. Главное здесь script-src без 'unsafe-inline': даже если
+# кто-то протащит <script> в текст сообщения, браузер его не выполнит. Поэтому
+# скрипты живут только в файлах, а не внутри шаблонов.
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        # Стили в атрибутах нужны календарю (место урока в процентах) и админке.
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+
+class ContentSecurityPolicyMiddleware:
+    """Запретить браузеру чужие и встроенные скрипты.
+
+    В Django 5.2 своей настройки для этого нет, она появилась в 6.0.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        return response
+
+
 class ArchivedUserMiddleware:
     """Отправили в архив — открытый кабинет закрывается на следующем запросе.
 

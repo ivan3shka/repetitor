@@ -5,7 +5,7 @@
 
 # Стек
 
-Django 5 + PostgreSQL + HTMX + Tailwind (CDN) + aiogram 3 (long polling).
+Django 5 + PostgreSQL + HTMX + Tailwind (CSS собирается в Dockerfile) + aiogram 3 (long polling).
 Всё в Docker Compose: db, web, bot. Общий образ у web и bot.
 
 # Команды

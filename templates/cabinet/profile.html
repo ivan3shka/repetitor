@@ -100,7 +100,8 @@
                        font-mono text-d2 font-semibold tracking-[0.2em] text-ink hover:bg-surface">
           {{ link_code }}
         </button>
-        <p class="mt-2 text-center text-small text-ink-soft" id="link-code-hint">
+        <p class="mt-2 text-center text-small text-ink-soft" id="link-code-hint"
+           data-copied="{% translate 'Скопировано' %}">
           {% translate "Нажмите, чтобы скопировать" %}
         </p>
         {% if bot_username %}
@@ -133,40 +134,4 @@
   </div>
 
 </section>
-{% endblock %}
-
-{% block extra_head %}
-{{ block.super }}
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    // Города над полем: нажатие просто подставляет пояс в поле поиска.
-    var input = document.getElementById("id_timezone");
-    document.querySelectorAll("[data-timezone]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        if (input) { input.value = button.dataset.timezone; }
-      });
-    });
-
-    // Копирование кода. clipboard есть не везде (нужен https), поэтому при
-    // отказе выделяем текст: скопировать вручную всё равно можно.
-    var code = document.getElementById("link-code");
-    var hint = document.getElementById("link-code-hint");
-    if (!code) { return; }
-    code.addEventListener("click", function () {
-      var done = function () { if (hint) { hint.textContent = "{% translate 'Скопировано' %}"; } };
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(code.dataset.code).then(done, select);
-      } else {
-        select();
-      }
-      function select() {
-        var range = document.createRange();
-        range.selectNodeContents(code);
-        var selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-    });
-  });
-</script>
 {% endblock %}

@@ -10,51 +10,12 @@
 <link rel="icon" href="{% static 'core/mark.svg' %}" type="image/svg+xml">
 <link rel="preload" href="{% static 'core/fonts/geologica-cyrillic-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{% static 'core/site.css' %}">
+{# После site.css: классы Tailwind на самом элементе главнее общих стилей. #}
+<link rel="stylesheet" href="{% static 'core/tailwind.css' %}">
 
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.12/htmx.min.js"></script>
-<script>
-  // Токены дизайн-системы из §11 ТЗ. Те же цвета объявлены переменными в
-  // core/static/core/site.css: меняешь здесь — меняй и там.
-  tailwind.config = {
-    theme: {
-      extend: {
-        colors: {
-          paper: '#F1F4FB',
-          grid: '#D3DAEB',
-          ink: '#12172B',
-          'ink-soft': '#525B77',
-          pen: '#C4301A',
-          surface: '#FFFFFF',
-          blue: { DEFAULT: '#1F3FC4', deep: '#18329E' },
-          sky: '#DDE5FF',
-          sun: '#FFC52E',
-          red: '#E8452C',
-        },
-        fontFamily: {
-          head: ['Geologica', 'system-ui', 'sans-serif'],
-          body: ['Geologica', 'system-ui', 'sans-serif'],
-        },
-        fontSize: {
-          // Шкала 48 / 32 / 24 / 18 / 16 / 14
-          'd1': ['48px', { lineHeight: '1.1', letterSpacing: '-0.02em' }],
-          'd2': ['32px', { lineHeight: '1.15', letterSpacing: '-0.015em' }],
-          'd3': ['24px', { lineHeight: '1.25', letterSpacing: '-0.01em' }],
-          'lead': ['18px', { lineHeight: '1.55' }],
-          'base': ['16px', { lineHeight: '1.6' }],
-          'small': ['14px', { lineHeight: '1.5' }],
-        },
-        borderRadius: {
-          'ctl': '8px',
-          'card': '14px',
-        },
-        maxWidth: {
-          'measure': '70ch',
-        },
-      },
-    },
-  };
-</script>
+{# Без eval и вставки своих стилей: их запрещает CSP (core/middleware.py). #}
+<meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
+<script src="{% static 'core/vendor/htmx.min.js' %}" defer></script>
 {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-paper font-body text-base text-ink antialiased">

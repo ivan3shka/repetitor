@@ -6,9 +6,11 @@
 """
 
 from datetime import time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from asgiref.sync import async_to_sync
+from django.contrib.staticfiles import finders
 from django.urls import reverse
 from django.utils import timezone, translation
 
@@ -124,7 +126,9 @@ class CabinetReschedulePageTests(TestCase):
 
         self.assertIn('id="confirm"', body)
         # Показывает её CSS — он и есть проверяемое поведение.
-        self.assertIn('input[name="slot"]:checked', body)
+        css = Path(finders.find("core/site.css")).read_text()
+        self.assertIn('form.slots:has(input[name="slot"]:checked) #confirm', css)
+        self.assertIn('class="slots ', body)
         self.assertLess(body.index('id="confirm"'), body.index("Отправить запрос"))
 
     def test_slots_stop_two_weeks_ahead(self):

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n landing %}
+{% load i18n landing static %}
 
 {# Кабинет: своя шапка с меню вместо якорей лендинга. #}
 {% block header %}
@@ -49,24 +49,12 @@
 {% block footer %}{% endblock %}
 
 {% block extra_head %}
+<script src="{% static 'core/cabinet.js' %}" defer></script>
 {% if user.is_authenticated and not user.timezone_detected %}
 {% comment %}
   Пояс спрашиваем у браузера один раз, при первом входе. Дальше — руками
-  в профиле, поэтому этот скрипт больше не отрисовывается (§5 ТЗ).
+  в профиле, поэтому эта строка больше не отрисовывается (§5 ТЗ).
 {% endcomment %}
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!zone) { return; }
-    fetch("{% url 'detect_timezone' %}", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "X-CSRFToken": "{{ csrf_token }}",
-      },
-      body: "timezone=" + encodeURIComponent(zone),
-    });
-  });
-</script>
+<meta name="detect-timezone" content="{% url 'detect_timezone' %}" data-csrf="{{ csrf_token }}">
 {% endif %}
 {% endblock %}

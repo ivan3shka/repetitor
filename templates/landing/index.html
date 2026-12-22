@@ -2,12 +2,8 @@
 {% load static %}
 
 {% block extra_head %}
-<script>
-  // До первой отрисовки: если движение разрешено, заголовок ждёт появления.
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    document.documentElement.classList.add("motion");
-  }
-</script>
+{# Без defer: класс нужен до первой отрисовки, иначе заголовок мигнёт. #}
+<script src="{% static 'core/motion.js' %}"></script>
 <script src="{% static 'core/vendor/gsap.min.js' %}" defer></script>
 <script src="{% static 'core/vendor/ScrollTrigger.min.js' %}" defer></script>
 <script src="{% static 'core/vendor/SplitText.min.js' %}" defer></script>

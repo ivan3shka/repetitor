@@ -136,10 +136,10 @@ class TimezoneDetectionTests(TestCase):
 
     def test_script_disappears_after_detection(self):
         page = self.client.get(reverse("cabinet"))
-        self.assertContains(page, "resolvedOptions")
+        self.assertContains(page, "detect-timezone")
         self.client.post(reverse("detect_timezone"), {"timezone": "Europe/Madrid"})
         page = self.client.get(reverse("cabinet"))
-        self.assertNotContains(page, "resolvedOptions")
+        self.assertNotContains(page, "detect-timezone")
 
 
 @override_settings(ROOT_URLCONF="core.tests.urls_probe")

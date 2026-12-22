@@ -42,6 +42,7 @@ MIDDLEWARE = [
     # Сразу после SecurityMiddleware — так велит документация whitenoise:
     # выше него только редирект на https, а всё остальное файлам не нужно.
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "core.middleware.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Определяет язык: сначала префикс в URL, потом сессия, потом браузер.
     "django.middleware.locale.LocaleMiddleware",

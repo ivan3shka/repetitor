@@ -4,7 +4,7 @@
    доказаны цветными фигурами. Отсюда синий, жёлтый, красный и чернила,
    плоские фигуры без теней и курсив математических букв.
 
-   Те же цвета продублированы в tailwind.config в base.html: меняешь здесь —
+   Те же цвета продублированы в frontend/tailwind.config.js: меняешь здесь —
    меняй и там. */
 
 @font-face {
@@ -183,3 +183,9 @@ details[open] .faq-sign { transform: rotate(45deg); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: 0s !important; }
 }
+
+/* --- Перенос урока ------------------------------------------------------ */
+
+/* Панель с кнопкой появляется, когда выбран слот. */
+#confirm { display: none; }
+form.slots:has(input[name="slot"]:checked) #confirm { display: block; }
