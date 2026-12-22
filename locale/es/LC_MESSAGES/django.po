@@ -1,0 +1,225 @@
+# Испанский перевод (rioplatense, на «vos»). Пока только публичные страницы:
+# лендинг, форма заявки, вход. Непереведённая строка показывается по-русски.
+msgid ""
+msgstr ""
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Репетитор по математике"
+msgstr "Profesor particular de matemática"
+
+msgid "Репетитор по математике: школьная программа, экзамены, поступление. Онлайн и очно."
+msgstr "Clases particulares de matemática: escuela, exámenes e ingreso a la universidad. Online y presencial."
+
+msgid "Разделы страницы"
+msgstr "Secciones de la página"
+
+msgid "Меню"
+msgstr "Menú"
+
+msgid "Обо мне"
+msgstr "Sobre mí"
+
+msgid "Направления"
+msgstr "Temas"
+
+msgid "Занятия"
+msgstr "Clases"
+
+msgid "Цены"
+msgstr "Precios"
+
+msgid "Отзывы"
+msgstr "Opiniones"
+
+msgid "Вопросы"
+msgstr "Preguntas"
+
+msgid "Войти"
+msgstr "Ingresar"
+
+msgid "Кабинет"
+msgstr "Cuenta"
+
+msgid "Записаться на первое занятие"
+msgstr "Reservar la primera clase"
+
+msgid "Написать в WhatsApp"
+msgstr "Escribir por WhatsApp"
+
+msgid "Сейчас набор закрыт. Напишите в мессенджер — скажу, когда освободится место."
+msgstr "Por ahora no tengo lugares. Escribime y te aviso cuando se libere uno."
+
+msgid "Доказательство теоремы Пифагора: квадрат и четыре одинаковых треугольника"
+msgstr "Demostración del teorema de Pitágoras: un cuadrado y cuatro triángulos iguales"
+
+msgid "Длина катета a"
+msgstr "Longitud del cateto a"
+
+msgid "Жёлтый квадрат построен на гипотенузе."
+msgstr "El cuadrado amarillo está construido sobre la hipotenusa."
+
+msgid "Треугольники сдвинули, а жёлтого осталось столько же."
+msgstr "Movimos los triángulos y quedó la misma cantidad de amarillo."
+
+msgid "Сдвинуть треугольники"
+msgstr "Mover los triángulos"
+
+msgid "Вернуть обратно"
+msgstr "Volver atrás"
+
+msgid "Потяните белую точку: равенство верно для любых катетов."
+msgstr "Arrastrá el punto blanco: la igualdad vale para cualquier par de catetos."
+
+msgid "Образование и опыт"
+msgstr "Formación y experiencia"
+
+msgid "С чем помогаю"
+msgstr "En qué te ayudo"
+
+msgid "Направления пока не заполнены."
+msgstr "Los temas todavía no están cargados."
+
+msgid "Как проходят занятия"
+msgstr "Cómo son las clases"
+
+msgid "Диагностика"
+msgstr "Diagnóstico"
+
+msgid "Первое занятие бесплатно. Смотрим, что уже получается и где пробел."
+msgstr "La primera clase es gratis. Vemos qué ya te sale y dónde está el bache."
+
+msgid "План"
+msgstr "Plan"
+
+msgid "Договариваемся о цели, формате и удобном времени."
+msgstr "Acordamos el objetivo, la modalidad y un horario que te quede cómodo."
+
+msgid "Уроки и домашка"
+msgstr "Clases y tarea"
+
+msgid "Расписание и задания лежат в личном кабинете. Решение можно прислать фотографией."
+msgstr "El calendario y la tarea están en tu cuenta. Podés mandar lo resuelto con una foto."
+
+msgid "Проверка и ответы"
+msgstr "Corrección y respuestas"
+
+msgid "Проверяю работы и отвечаю на вопросы между уроками: на сайте или в Telegram."
+msgstr "Corrijo la tarea y respondo dudas entre clases: en el sitio o por Telegram."
+
+msgid "Планы поменялись? Урок можно перенести или отменить в кабинете не позже чем за 24 часа."
+msgstr "¿Cambiaste de planes? Podés mover o cancelar la clase desde tu cuenta hasta 24 horas antes."
+
+msgid "Цена"
+msgstr "Precio"
+
+msgid "час"
+msgstr "hora"
+
+msgid "Первое занятие: диагностика и план"
+msgstr "Primera clase: diagnóstico y plan"
+
+msgid "Анонимный отзыв"
+msgstr "Opinión anónima"
+
+msgid "Отзывы появятся здесь, когда ученики их оставят."
+msgstr "Las opiniones van a aparecer acá cuando los alumnos las dejen."
+
+msgid "Частые вопросы"
+msgstr "Preguntas frecuentes"
+
+msgid "Вопросы и ответы пока не заполнены."
+msgstr "Las preguntas todavía no están cargadas."
+
+msgid "Первое занятие бесплатное: смотрим, где именно пробел, и составляем план."
+msgstr "La primera clase es gratis: vemos dónde está el bache y armamos un plan."
+
+msgid "Или напишите сразу в мессенджер"
+msgstr "O escribime directamente"
+
+msgid "Сейчас все места заняты. Напишите в мессенджер — сообщу, когда появится окно."
+msgstr "Ahora no quedan lugares. Escribime y te aviso cuando se abra un horario."
+
+msgid "политика конфиденциальности"
+msgstr "política de privacidad"
+
+msgid "Политика конфиденциальности"
+msgstr "Política de privacidad"
+
+msgid "Отправить заявку"
+msgstr "Enviar solicitud"
+
+msgid "Заявка отправлена"
+msgstr "Solicitud enviada"
+
+msgid "Спасибо! Напишу вам в ближайшее время, обычно в течение дня. Первое занятие — бесплатная диагностика."
+msgstr "¡Gracias! Te escribo pronto, por lo general en el día. La primera clase es un diagnóstico gratuito."
+
+msgid "Черновик. Текст будет заменён настоящей политикой до запуска сайта."
+msgstr "Borrador. El texto se reemplazará por la política definitiva antes de publicar el sitio."
+
+msgid "На главную"
+msgstr "Ir al inicio"
+
+msgid "Как вас зовут"
+msgstr "Nombre"
+
+msgid "Где удобнее связаться"
+msgstr "Por dónde te escribo"
+
+msgid "Контакт"
+msgstr "Contacto"
+
+msgid "Ник, номер или почта"
+msgstr "Usuario, número o email"
+
+msgid "Класс или год обучения"
+msgstr "Grado o año"
+
+msgid "Что хочется подтянуть"
+msgstr "Qué querés mejorar"
+
+msgid "Формат занятий"
+msgstr "Modalidad"
+
+msgid "Согласен на обработку персональных данных"
+msgstr "Acepto el tratamiento de mis datos personales"
+
+msgid "Без согласия на обработку данных заявку принять не можем"
+msgstr "Sin tu consentimiento no podemos recibir la solicitud"
+
+msgid "Онлайн"
+msgstr "Online"
+
+msgid "Очно"
+msgstr "Presencial"
+
+msgid "Не важно"
+msgstr "Me da igual"
+
+msgid "Сейчас набор закрыт. Напишите напрямую — подскажу, когда откроется."
+msgstr "Por ahora no tengo lugares. Escribime directamente y te aviso cuando se abran."
+
+msgid "Заявка уже отправлена, я её вижу. Если это срочно — напишите в мессенджер."
+msgstr "Tu solicitud ya llegó. Si es urgente, escribime por mensaje."
+
+msgid "Вход"
+msgstr "Ingresar"
+
+msgid "На сайт"
+msgstr "Volver al sitio"
+
+msgid "Вход в кабинет"
+msgstr "Ingresá a tu cuenta"
+
+msgid "Пароль"
+msgstr "Contraseña"
+
+msgid "Не подходит email или пароль."
+msgstr "El email o la contraseña no coinciden."
+
+msgid "Пароль выдаёт репетитор. Забыли — напишите ему, и он выдаст новый."
+msgstr "La contraseña te la da el profesor. Si la olvidaste, escribile y te da una nueva."

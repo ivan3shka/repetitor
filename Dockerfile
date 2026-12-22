@@ -5,8 +5,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # cron нужен третьему контейнеру: он гоняет очередь уведомлений и ночную
 # достройку расписания. Образ у web, bot и cron общий, различаются команды.
+# gettext собирает переводы из locale/ (compilemessages ниже).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends cron \
+    && apt-get install -y --no-install-recommends cron gettext \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -15,6 +16,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+# Переводы: из django.po собираем django.mo, который читает Django. В git
+# лежит только .po, поэтому собранный файл не может от него отстать.
+RUN SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
+    python manage.py compilemessages
 
 # Собираем статику в образ. Отдаёт её whitenoise, а берёт из STATIC_ROOT, и
 # без этого шага страницы админки упадут: в staticfiles.json лежат отпечатки
