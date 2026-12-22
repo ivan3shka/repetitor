@@ -6,7 +6,8 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -110,6 +111,9 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        # Команда создаёт администратора с паролем, который лежит в git.
+        if not settings.DEBUG:
+            raise CommandError("seed_demo — только для разработки, нужен DEBUG=1")
         self.verbosity = options["verbosity"]
         if options["flush"]:
             self._flush()
