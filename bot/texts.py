@@ -101,15 +101,15 @@ def draft_collected(draft):
     """Что уже лежит в черновике. Человеку видно, что именно уйдёт."""
     parts = []
     if draft.files:
-        parts.append(files_added(len(draft.files)))
+        parts.append(files_added(draft.files))
     if draft.texts:
         parts.append(
             ngettext(
                 "%(count)d сообщение текстом",
                 "%(count)d сообщений текстом",
-                len(draft.texts),
+                draft.texts,
             )
-            % {"count": len(draft.texts)}
+            % {"count": draft.texts}
         )
     if not parts:
         return ""

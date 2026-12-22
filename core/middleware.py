@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 # Имена без пространства имён: у админки url_name тоже "login"/"logout".
 PASSWORD_CHANGE_EXEMPT = {
     "password_change",  # сама форма смены
+    "password_reset_confirm",  # забыли выданный пароль — ссылка из бота
     "login",
     "logout",
     "set_language",  # переключатель языка, иначе не сменить язык формы

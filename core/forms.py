@@ -6,7 +6,11 @@ from zoneinfo import available_timezones
 
 from django import forms
 from django.contrib.admin.forms import AdminAuthenticationForm
-from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordChangeForm,
+    SetPasswordForm,
+)
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
 from django.utils import timezone
 from django.utils.formats import date_format
@@ -191,6 +195,15 @@ class AdminEmailAuthenticationForm(EmailAuthenticationForm):
 
 class StyledPasswordChangeForm(PasswordChangeForm):
     """Стандартная смена пароля, только поля выглядят как остальные наши."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = INPUT_CLASSES
+
+
+class StyledSetPasswordForm(SetPasswordForm):
+    """Новый пароль по ссылке из бота: старый не спрашиваем, его забыли."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

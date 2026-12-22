@@ -46,7 +46,15 @@
       </form>
 
       <p class="mt-6 max-w-measure text-small text-ink-soft">
-        {% translate "Пароль выдаёт репетитор. Забыли — напишите ему, и он выдаст новый." %}
+        {% translate "Пароль выдаёт репетитор." %}
+        {% if bot_username %}
+          {% translate "Забыли его, а Telegram подключён — новый можно придумать самому:" %}
+          <a href="https://t.me/{{ bot_username }}?start=password" target="_blank" rel="noopener"
+             class="text-ink underline decoration-grid underline-offset-4 hover:decoration-ink">{% translate "попросить ссылку у бота" %}</a>.
+          {% translate "Без Telegram напишите репетитору, и он выдаст новый." %}
+        {% else %}
+          {% translate "Забыли — напишите ему, и он выдаст новый." %}
+        {% endif %}
       </p>
     </section>
   </div>

@@ -7,15 +7,7 @@
 <section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
 
   {# События из очереди уведомлений: их видят те, у кого нет Telegram (§10 ТЗ). #}
-  {% for notification in notifications %}
-    {% if notification.link %}
-      <a href="{{ notification.link }}" class="mb-3 block rounded-ctl border border-grid bg-surface px-4 py-3 text-small text-ink hover:border-ink">
-        <span class="whitespace-pre-line">{{ notification.text }}</span> →
-      </a>
-    {% else %}
-      <p class="mb-3 rounded-ctl border border-grid bg-surface px-4 py-3 text-small text-ink whitespace-pre-line">{{ notification.text }}</p>
-    {% endif %}
-  {% endfor %}
+  {% include "cabinet/partials/notifications.html" %}
 
   {# Непрочитанный ответ репетитора — плашкой сверху, до всего остального. #}
   {% if unread %}

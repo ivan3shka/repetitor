@@ -12,6 +12,7 @@ from core.tests.base import TestCase
 from core.tests.factories import (
     make_image_bytes,
     make_pdf_upload,
+    make_photo_with_gps,
     make_png_declaring_size,
     make_truncated_upload,
     make_upload,
@@ -22,6 +23,11 @@ def open_prepared(prepared):
     """Открыть подготовленный файл картинкой — чтобы посмотреть формат и размер."""
     prepared.content.seek(0)
     return Image.open(BytesIO(prepared.content.read()))
+
+
+def gps_of(image):
+    """Координаты съёмки из файла. Пустой словарь — их там нет."""
+    return dict(image.getexif().get_ifd(0x8825))
 
 
 class SizeAndCountTests(TestCase):
@@ -116,15 +122,61 @@ class ImageProcessingTests(TestCase):
         image = open_prepared(prepared)
         self.assertEqual(image.size, (2000, 500))  # пропорции сохранены
 
-    def test_small_image_is_not_touched(self):
-        """Мелкий png не пережимаем: лишняя пересборка только портит качество."""
-        content = make_image_bytes("PNG", (300, 200))
-        upload = SimpleUploadedFile("small.png", content, "image/png")
+    def test_small_image_keeps_its_size_and_format(self):
+        upload = SimpleUploadedFile(
+            "small.png", make_image_bytes("PNG", (300, 200)), "image/png"
+        )
         prepared = files.prepare_upload(upload)
 
-        prepared.content.seek(0)
-        self.assertEqual(prepared.content.read(), content)
+        image = open_prepared(prepared)
+        self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size, (300, 200))
+        self.assertEqual(image.getpixel((5, 5)), (200, 40, 40))
         self.assertEqual(prepared.mime, "image/png")
+
+    def test_photo_loses_the_place_where_it_was_taken(self):
+        """Координаты съёмки — это домашний адрес ученика. Стираем у любых фото."""
+        for size in ((300, 200), (2400, 1800)):
+            for image_format, name in (("JPEG", "a.jpg"), ("PNG", "a.png")):
+                with self.subTest(size=size, image_format=image_format):
+                    content = make_photo_with_gps(image_format, size)
+                    # Проверяем саму проверку: в исходнике всё это есть.
+                    self.assertIn(b"secret-place", content)
+                    self.assertTrue(gps_of(Image.open(BytesIO(content))))
+
+                    prepared = files.prepare_upload(SimpleUploadedFile(name, content))
+
+                    prepared.content.seek(0)
+                    raw = prepared.content.read()
+                    self.assertNotIn(b"secret-place", raw)
+                    self.assertNotIn(b"Exif", raw)
+                    self.assertFalse(gps_of(Image.open(BytesIO(raw))))
+
+    def test_small_photo_taken_sideways_is_turned(self):
+        """Вместе с меткой «снято боком» стёрся бы и поворот — делаем его сами."""
+        content = make_photo_with_gps("JPEG", (300, 200), orientation=6)
+        prepared = files.prepare_upload(SimpleUploadedFile("side.jpg", content))
+        self.assertEqual(open_prepared(prepared).size, (200, 300))
+
+    def test_photo_with_a_second_picture_inside_is_accepted(self):
+        """Часть телефонов пишет jpg с двумя кадрами, для Pillow это MPO."""
+        frame = Image.new("RGB", (80, 60), "red")
+        buffer = BytesIO()
+        frame.save(buffer, "MPO", save_all=True, append_images=[frame.copy()])
+        prepared = files.prepare_upload(
+            SimpleUploadedFile("phone.jpg", buffer.getvalue())
+        )
+        self.assertEqual(open_prepared(prepared).format, "JPEG")
+
+    def test_site_photo_is_cleaned_too(self):
+        """Фото лендинга скачает кто угодно."""
+        for image_format in ("JPEG", "PNG", "WEBP"):
+            with self.subTest(image_format=image_format):
+                content = make_photo_with_gps(image_format, (300, 200))
+                cleaned = files.strip_photo(SimpleUploadedFile("me.img", content))
+                image = Image.open(cleaned)
+                self.assertEqual(image.format, image_format)
+                self.assertFalse(gps_of(image))
 
     def test_stored_name_is_not_taken_from_the_user(self):
         """На диск кладём случайное имя, настоящее храним отдельно."""

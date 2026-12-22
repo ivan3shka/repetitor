@@ -13,9 +13,11 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.fsm.storage.memory import MemoryStorage
 from django.conf import settings
 
+from bot import errors
 from bot.context import UserMiddleware
 from bot.db import DatabaseMiddleware
 from bot.handlers import ROUTERS
+from bot.handlers.feedback import resume_drafts
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,7 @@ def build_dispatcher():
     # Внешняя мидлварь: язык и пояс должны быть включены до того, как
     # хендлеры и фильтры начнут что-то показывать.
     dispatcher.update.outer_middleware(UserMiddleware())
+    dispatcher.errors.register(errors.on_error)
     dispatcher.include_routers(*ROUTERS)
     return dispatcher
 
@@ -47,6 +50,8 @@ async def _poll(token):
     try:
         # Если у бота когда-то был вебхук, long polling с ним не заработает.
         await bot.delete_webhook(drop_pending_updates=False)
+        # Работы, которые прошлый запуск не успел отправить.
+        await resume_drafts(bot)
         await dispatcher.start_polling(bot)
     finally:
         await bot.session.close()

@@ -250,6 +250,8 @@ class LessonCardTests(TestCase):
         self.assertNotContains(response, "Путается в дробях")
 
     def test_done_button_marks_the_lesson(self):
+        self.lesson.starts_at_utc = timezone.now() - timedelta(hours=1)
+        self.lesson.save()
         self.client.post(reverse("tutor_lesson_done", args=[self.lesson.pk]))
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.status, LessonStatus.DONE)

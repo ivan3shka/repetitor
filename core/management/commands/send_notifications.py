@@ -11,9 +11,13 @@
 в очереди и уйдёт следующим заходом.
 """
 
+import logging
+
 from django.core.management.base import BaseCommand
 
 from core import services, telegram
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -28,7 +32,13 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        queued = services.enqueue_due_reminders()
+        try:
+            queued = services.enqueue_due_reminders()
+        except Exception:
+            # Не собрались напоминания — уже лежащее в очереди всё равно должно
+            # уйти, и в том числе сообщение об этом самом сбое.
+            logger.exception("Не удалось поставить напоминания в очередь")
+            queued = 0
         stats = services.deliver_pending(
             telegram.send_message, limit=options["limit"]
         )
@@ -38,7 +48,7 @@ class Command(BaseCommand):
         self.stdout.write(
             "Поставлено в очередь: {queued}. Отправлено: {sent}, "
             "плашкой в кабинете: {cabinet}, ждут повтора: {retry}, "
-            "не отправлено: {failed}, сорвалось: {crashed}, "
+            "устарело: {failed}, сорвалось: {crashed}, "
             "не успели: {skipped}.".format(
                 queued=queued,
                 sent=stats["sent"],

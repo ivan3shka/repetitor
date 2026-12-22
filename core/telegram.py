@@ -27,6 +27,19 @@ TIMEOUT = 10
 DOCUMENT_TIMEOUT = 300
 
 
+class SendError(str):
+    """Описание отказа, по которому видно, есть ли смысл пробовать ещё раз.
+
+    Обычная строка с двумя пометками, поэтому тем, кому нужен только текст
+    (бэкапы), разбираться в них не приходится.
+    """
+
+    # Писать в этот чат больше нельзя: бота заблокировали или чат удалён.
+    chat_gone = False
+    # Телеграм не примет именно это сообщение, сколько ни повторяй.
+    refused = False
+
+
 def send_message(chat_id, text, buttons=()):
     """Отправить текст в чат, при необходимости с кнопками под ним.
 
@@ -111,9 +124,18 @@ def _call(request, timeout):
 
 
 def _describe(error):
-    """Достать из ответа телеграма человеческое объяснение отказа."""
+    """Достать из ответа телеграма объяснение отказа и понять, навсегда ли он.
+
+    Навсегда — 403 и 400. Остальное (429 «слишком часто», 5xx, 401 после смены
+    токена) чинится само или руками, и отправку стоит повторить.
+    """
     try:
         body = json.loads(error.read().decode("utf-8"))
     except (ValueError, OSError):
-        return f"HTTP {error.code}"
-    return body.get("description", f"HTTP {error.code}")
+        body = {}
+    result = SendError(body.get("description") or f"HTTP {error.code}")
+    result.chat_gone = error.code == 403 or (
+        error.code == 400 and "chat not found" in result.lower()
+    )
+    result.refused = error.code == 400 and not result.chat_gone
+    return result

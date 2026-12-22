@@ -93,12 +93,14 @@
     <div class="mt-4 flex flex-wrap items-center gap-3">
       {% comment %} Отметка «проведён» меняет счётчик уроков и может позвать отзыв,
          поэтому уходит POST'ом, а не ссылкой. {% endcomment %}
-      <form method="post" action="{% url 'tutor_lesson_done' lesson.pk %}">
-        {% csrf_token %}
-        <button type="submit" class="rounded-ctl bg-blue px-5 py-2.5 text-base text-white font-semibold hover:bg-ink">
-          {% translate "Урок проведён" %}
-        </button>
-      </form>
+      {% if started %}
+        <form method="post" action="{% url 'tutor_lesson_done' lesson.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-ctl bg-blue px-5 py-2.5 text-base text-white font-semibold hover:bg-ink">
+            {% translate "Урок проведён" %}
+          </button>
+        </form>
+      {% endif %}
       <a href="{% url 'tutor_lesson_move' lesson.pk %}"
          class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
         {% translate "Перенести" %}

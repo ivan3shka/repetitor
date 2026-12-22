@@ -224,5 +224,32 @@ msgstr "Contraseña"
 msgid "Не подходит email или пароль."
 msgstr "El email o la contraseña no coinciden."
 
-msgid "Пароль выдаёт репетитор. Забыли — напишите ему, и он выдаст новый."
-msgstr "La contraseña te la da el profesor. Si la olvidaste, escribile y te da una nueva."
+msgid "Пароль выдаёт репетитор."
+msgstr "La contraseña te la da el profesor."
+
+msgid "Забыли — напишите ему, и он выдаст новый."
+msgstr "Si la olvidaste, escribile y te da una nueva."
+
+msgid "Забыли его, а Telegram подключён — новый можно придумать самому:"
+msgstr "Si la olvidaste y tenés Telegram conectado, podés elegir una nueva:"
+
+msgid "попросить ссылку у бота"
+msgstr "pedile el enlace al bot"
+
+msgid "Без Telegram напишите репетитору, и он выдаст новый."
+msgstr "Sin Telegram, escribile al profesor y te da una nueva."
+
+msgid "Новый пароль"
+msgstr "Contraseña nueva"
+
+msgid "Сохранить пароль"
+msgstr "Guardar contraseña"
+
+msgid "Ссылка уже не работает: она живёт 15 минут и срабатывает один раз. Отправьте боту команду /password, он пришлёт новую."
+msgstr "El enlace ya no funciona: dura 15 minutos y sirve una sola vez. Mandale al bot el comando /password y te envía otro."
+
+msgid "Ко входу"
+msgstr "Ir a ingresar"
+
+msgid "Пароль изменён. Войдите с новым."
+msgstr "Contraseña cambiada. Ingresá con la nueva."

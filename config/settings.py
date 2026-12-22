@@ -114,6 +114,14 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# Сколько живёт ссылка «забыли пароль», которую присылает бот. Она одноразовая:
+# после смены пароля перестаёт работать сама.
+PASSWORD_RESET_TIMEOUT = 15 * 60
+
+# Одноразовые сообщения держим в сессии на сервере. По умолчанию Django кладёт
+# их в куку браузера, а среди них бывает только что выданный пароль ученика.
+MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
+
 LANGUAGE_CODE = "ru"
 LANGUAGES = [
     ("ru", "Русский"),
@@ -167,6 +175,8 @@ X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
+    # Проверку «сайт жив» спрашивают и изнутри сервера, по http.
+    SECURE_REDIRECT_EXEMPT = [r"^health/$"]
     # Браузер запоминает «сюда только по https» на этот срок. Начинаем с часа:
     # сломается сертификат — людей не отрежет надолго. Через неделю спокойной
     # работы поднять до 31536000 (год).
@@ -210,6 +220,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # gunicorn со статусом 500, без единой подсказки, где она случилась.
 LOG_LEVEL = env("LOG_LEVEL", default="INFO")
 
+# Писать ли репетитору в Telegram об ошибках (core/alerts.py). В разработке
+# ошибки и так перед глазами.
+ERROR_ALERTS = not DEBUG
+
 LOGGING = {
     "version": 1,
     # Настройки Django применяются первыми, наши поверх. Гасить чужие логгеры
@@ -223,6 +237,7 @@ LOGGING = {
     },
     "handlers": {
         "console": {"class": "logging.StreamHandler", "formatter": "console"},
+        "tutor": {"class": "core.alerts.TutorAlertHandler", "level": "ERROR"},
     },
     # Корень ловит всё, что не перехватили именные логгеры: и наши core.* и
     # bot.*, и библиотеки.
@@ -231,9 +246,13 @@ LOGGING = {
         # Тот самый логгер, которым Django пишет трейсбеки необработанных
         # исключений. propagate False — чтобы запись не ушла в корень второй раз.
         "django.request": {
-            "handlers": ["console"],
+            "handlers": ["console", "tutor"],
             "level": "ERROR",
             "propagate": False,
         },
+        # Только наш код, а не корень: библиотеки пишут ERROR на каждый обрыв
+        # сети и на каждого робота, который стучится по чужому имени.
+        "core": {"handlers": ["tutor"]},
+        "bot": {"handlers": ["tutor"]},
     },
 }

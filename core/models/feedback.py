@@ -108,6 +108,40 @@ class Thread(UtcDatetimeCheckMixin, models.Model):
         return f"Лента: {self.student.full_name}"
 
 
+class BotDraft(models.Model):
+    """Что ученик прислал боту и ещё не отправил репетитору.
+
+    Лежит в базе, а не в памяти бота: перезапуск раньше терял работу, которую
+    ученик считал сданной. Живёт минуты, после отправки удаляется.
+    """
+
+    student = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="bot_draft",
+        verbose_name=_("Ученик"),
+    )
+    texts = models.JSONField(_("Тексты по порядку"), default=list, blank=True)
+    homework = models.ForeignKey(
+        Homework,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name=_("К домашке"),
+    )
+    created_at = models.DateTimeField(_("Начат"), auto_now_add=True)
+
+    attachments = GenericRelation(Attachment)
+
+    class Meta:
+        verbose_name = _("Черновик в боте")
+        verbose_name_plural = _("Черновики в боте")
+
+    def __str__(self):
+        return f"Черновик: {self.student.full_name}"
+
+
 class Message(UtcDatetimeCheckMixin, models.Model):
     """Сообщение в ленте. Приходит и с сайта, и из бота — лента одна."""
 

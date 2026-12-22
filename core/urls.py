@@ -15,6 +15,11 @@ urlpatterns = [
         views.PasswordChangeView.as_view(),
         name="password_change",
     ),
+    path(
+        "password/reset/<uidb64>/<token>/",
+        views.PasswordResetConfirmView.as_view(),
+        name="password_reset_confirm",
+    ),
     # Кабинет
     path("cabinet/", views.CabinetHomeView.as_view(), name="cabinet"),
     path("cabinet/schedule/", views.ScheduleView.as_view(), name="schedule"),
@@ -51,6 +56,11 @@ urlpatterns = [
         "cabinet/tutor/students/<int:pk>/",
         views.TutorStudentView.as_view(),
         name="tutor_student",
+    ),
+    path(
+        "cabinet/tutor/students/<int:pk>/password/",
+        views.TutorStudentPasswordView.as_view(),
+        name="tutor_student_password",
     ),
     path(
         "cabinet/tutor/calendar/",

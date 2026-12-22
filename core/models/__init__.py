@@ -10,7 +10,7 @@ from core.models.content import (
     GalleryPhoto,
     SiteSettings,
 )
-from core.models.feedback import Attachment, Homework, Message, Thread
+from core.models.feedback import Attachment, BotDraft, Homework, Message, Thread
 from core.models.leads import Lead
 from core.models.notifications import Notification
 from core.models.reviews import Review
@@ -34,6 +34,7 @@ __all__ = [
     "Attachment",
     "Availability",
     "AvailabilityException",
+    "BotDraft",
     "CredentialItem",
     "Direction",
     "FaqItem",

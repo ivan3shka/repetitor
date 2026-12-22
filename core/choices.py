@@ -104,6 +104,7 @@ class NotificationKind(models.TextChoices):
     SCHEDULE_CHANGED = "schedule_changed", _("Расписание изменилось")
     THREAD_REPLY = "thread_reply", _("Ответ в ленте")
     REVIEW_INVITE = "review_invite", _("Предложение оставить отзыв")
+    TELEGRAM_LOST = "telegram_lost", _("Telegram отключился")
 
     # Репетитору
     NEW_LEAD = "new_lead", _("Заявка с сайта")
@@ -111,6 +112,7 @@ class NotificationKind(models.TextChoices):
     NEW_MESSAGE = "new_message", _("Работа или вопрос от ученика")
     NEW_REVIEW = "new_review", _("Новый отзыв")
     DAILY_DIGEST = "daily_digest", _("Сводка на день")
+    SITE_ERROR = "site_error", _("Сбой на сайте")
 
 
 class NotificationStatus(models.TextChoices):
@@ -119,7 +121,7 @@ class NotificationStatus(models.TextChoices):
     PENDING = "pending", _("В очереди")
     SENT = "sent", _("Отправлено в Telegram")
     CABINET = "cabinet", _("Показано плашкой в кабинете")
-    FAILED = "failed", _("Не отправлено")
+    FAILED = "failed", _("Не отправлено, уже не нужно")
 
 
 class ActionKind(models.TextChoices):
@@ -132,3 +134,4 @@ class ActionKind(models.TextChoices):
     LEAD = "lead", _("Заявка с лендинга")
     REVIEW = "review", _("Отзыв")
     MESSAGE = "message", _("Сообщение в ленту")
+    TELEGRAM_CODE = "telegram_code", _("Неверный код привязки")

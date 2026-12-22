@@ -135,7 +135,7 @@ class BotTestCase(MediaTestCase):
         albums.COLLECT_DELAY = 0.05
         self.addCleanup(setattr, albums, "COLLECT_DELAY", original)
 
-        # Черновик отправки живёт в памяти процесса и переживает тест.
+        # Таймеры автоотправки живут в памяти процесса и переживают тест.
         self.addCleanup(drafts.forget_all)
         # Таймер автоотправки в тестах не заводим: у каждого feed() свой цикл
         # событий, и он закрывается раньше, чем таймер успевает сработать.
@@ -252,7 +252,7 @@ class LinkFlowTests(BotTestCase):
         self.assertIn("Подключить Telegram", self.bot.last_text)
 
     def test_wrong_code_is_refused(self):
-        self.feed(message_update(text="XXXXXX", telegram_id=999, chat_id=999))
+        self.feed(message_update(text="XXXXXXXX", telegram_id=999, chat_id=999))
         self.assertIn("Код не подошёл", self.bot.last_text)
         self.newcomer.refresh_from_db()
         self.assertIsNone(self.newcomer.telegram_id)
@@ -355,13 +355,13 @@ class FeedbackTests(BotTestCase):
         """Ограничения у бота и у сайта одни и те же (§13 ТЗ)."""
         self.bot.files = {"doc-1": b"MZ\x00\x00"}
         self.feed(
-            message_update(document=make_document(file_name="virus.exe"), caption="вот")
+            message_update(document=make_document(file_name="virus.exe"), caption="")
         )
+        self.assertIn("не принимаем", self.bot.last_text)
         self.submit_draft()
 
         self.assertEqual(Message.objects.count(), 0)
         self.assertEqual(Attachment.objects.count(), 0)
-        self.assertIn("не принимаем", self.bot.last_text)
 
     def test_heavy_file_is_not_downloaded_at_all(self):
         """Вес смотрим по метаданным апдейта — в память такой файл не попадает.
@@ -605,15 +605,16 @@ class UnreadableFileTests(BotTestCase):
         self.assertEqual(Attachment.objects.count(), 0)
 
     def test_truncated_photo_is_reported_to_the_student(self):
-        """Файл доехал, но распаковаться не смог — отказ приходит в чат."""
+        """Файл доехал, но распаковаться не смог — говорим сразу, подпись цела."""
         whole = make_image_bytes("JPEG", (2400, 1800))
         self.bot = FakeBot(files={"photo-1": whole[: len(whole) // 2]})
 
         self.feed(message_update(photo=make_photo(), caption="Работа"))
+        self.assertIn("не удалось прочитать", self.bot.last_text)
         self.submit_draft()
 
-        self.assertEqual(Message.objects.count(), 0)
-        self.assertIn("не удалось прочитать", self.bot.last_text)
+        self.assertEqual(Message.objects.get().text, "Работа")
+        self.assertEqual(Attachment.objects.count(), 0)
 
     def test_good_photo_still_goes_through(self):
         """Правило не должно отказывать целым файлам."""

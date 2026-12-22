@@ -57,6 +57,9 @@ class TutorHomeView(TutorOnlyMixin, TemplateView):
         context["tomorrow"] = days[1]
         context["unread"] = services.unread_threads()
         context["debts"] = services.overdue_homework()
+        # То, что не дошло в Telegram: заявки, отзывы, сообщения о сбоях.
+        context["notifications"] = services.cabinet_notifications(self.request.user)
+        services.mark_notifications_seen(self.request.user)
         return context
 
 
@@ -395,6 +398,26 @@ class TutorCalendarView(TutorOnlyMixin, TemplateView):
         return context
 
 
+class TutorStudentPasswordView(TutorOnlyMixin, View):
+    """Выдать ученику новый пароль. Только POST: старый сразу перестаёт работать."""
+
+    def post(self, request, pk):
+        student = services.get_student(pk)
+        if student is None:
+            raise Http404
+        raw_password = services.issue_password(student)
+        messages.success(
+            request,
+            _(
+                "Новый пароль для %(email)s: %(password)s — запишите его сейчас и "
+                "передайте ученику. Второй раз он не покажется. При входе ученик "
+                "придумает свой."
+            )
+            % {"email": student.email, "password": raw_password},
+        )
+        return redirect("tutor_student", pk=pk)
+
+
 class TutorLessonMixin(TutorOnlyMixin):
     """Урок из адреса. Общая часть карточки, переноса и отмены.
 
@@ -433,6 +456,7 @@ class TutorLessonView(TutorLessonMixin, FormView):
         context["lesson"] = self.lesson
         context["location"] = services.lesson_location(self.lesson)
         context["homeworks"] = self.lesson.homeworks.all()
+        context["started"] = self.lesson.starts_at_utc <= timezone.now()
         # Запрос ученика по этому уроку, если он ждёт решения: решать его
         # здесь незачем — для этого есть «Сегодня», — но знать о нём надо,
         # иначе репетитор двинет урок, которого ученик уже просил не трогать.
@@ -449,8 +473,12 @@ class TutorLessonDoneView(TutorLessonMixin, View):
     """Отметка «урок проведён». Только POST: меняет счётчик и зовёт отзыв."""
 
     def post(self, request, pk):
-        services.mark_lesson_done(self.lesson)
-        messages.success(request, _("Урок отмечен проведённым."))
+        try:
+            services.mark_lesson_done(self.lesson)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(request, _("Урок отмечен проведённым."))
         return redirect(self.get_success_url())
 
 
@@ -510,10 +538,17 @@ class TutorLessonCancelView(TutorLessonMixin, FormView):
     def form_valid(self, form):
         if "confirm" not in self.request.POST:
             return self.form_invalid(form)
-        services.cancel_lesson(
-            self.lesson, by=Role.TUTOR, reason=form.cleaned_data["comment"]
-        )
-        messages.success(self.request, _("Урок отменён, ученику ушло уведомление."))
+        try:
+            services.cancel_lesson(
+                self.lesson, by=Role.TUTOR, reason=form.cleaned_data["comment"]
+            )
+        except ValidationError as error:
+            # Пока спрашивали подтверждение, урок отменили или провели.
+            messages.error(self.request, " ".join(error.messages))
+        else:
+            messages.success(
+                self.request, _("Урок отменён, ученику ушло уведомление.")
+            )
         return super().form_valid(form)
 
 

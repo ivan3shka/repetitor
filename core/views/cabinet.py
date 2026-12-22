@@ -51,9 +51,7 @@ class CabinetHomeView(LoginRequiredMixin, TemplateView):
         # События из очереди для тех, у кого нет Telegram: им те же самые
         # уведомления показываются плашками (§10 ТЗ). Гасим сразу после
         # отрисовки — плашка висит до первого показа, а не вечно.
-        context["notifications"] = list(
-            services.cabinet_notifications(self.request.user)
-        )
+        context["notifications"] = services.cabinet_notifications(self.request.user)
         services.mark_notifications_seen(self.request.user)
         return context
 

@@ -26,7 +26,7 @@ class ActionAttempt(models.Model):
     key = models.CharField(
         _("Кого считаем"),
         max_length=254,
-        help_text=_("Адрес посетителя для заявки, номер ученика для остального"),
+        help_text=_("Адрес посетителя, номер ученика или номер чата в Telegram"),
     )
     created_at = models.DateTimeField(_("Когда"), auto_now_add=True, db_index=True)
 

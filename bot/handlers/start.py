@@ -2,7 +2,7 @@
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import ReplyKeyboardRemove
+from aiogram.types import LinkPreviewOptions, ReplyKeyboardRemove
 from django.utils.translation import gettext
 
 from bot import menu, queries
@@ -23,7 +23,8 @@ def ask_for_code():
     return gettext(
         "Я вас пока не знаю.\n\n"
         "Откройте кабинет → Профиль → «Подключить Telegram» и пришлите мне код. "
-        "Он живёт 15 минут."
+        "Он живёт 15 минут.\n\n"
+        "Не можете войти — напишите репетитору, он выдаст новый пароль."
     )
 
 
@@ -55,6 +56,39 @@ async def greet(message, user):
                 "Если запутались — нажмите «Меню»."
             ) % {"name": user.get_short_name()}
         await message.answer(text, reply_markup=menu.for_user(user))
+
+
+# Стоит раньше обычного /start: кнопка «попросить ссылку у бота» на странице
+# входа присылает «/start password».
+@router.message(CommandStart(deep_link=True, magic=F.args == "password"))
+@router.message(Command("password"))
+async def reset_password(message, user, state):
+    """Забыли пароль: одноразовая ссылка в привязанный чат. §13 ТЗ."""
+    await state.clear()
+    if message.chat.type != "private":
+        # В группе ссылку увидели бы все.
+        await message.answer(gettext("Напишите мне это в личные сообщения."))
+        return
+    if user is None:
+        # Код привязки берут в кабинете, а человек в него как раз и не попадает.
+        await message.answer(
+            gettext(
+                "Этот чат не подключён к кабинету, поэтому сменить пароль здесь "
+                "нельзя. Напишите репетитору, он выдаст новый."
+            )
+        )
+        return
+    url = await queries.password_reset_url(user)
+    await message.answer(
+        gettext(
+            "Придумайте новый пароль по этой ссылке. Она работает 15 минут и "
+            "один раз, никому её не пересылайте.\n\n%(url)s"
+        )
+        % {"url": url},
+        # Без превью: ссылка ведёт на смену пароля, открывать её незачем никому,
+        # кроме самого человека.
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
+    )
 
 
 @router.message(CommandStart())

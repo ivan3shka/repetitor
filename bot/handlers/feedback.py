@@ -1,6 +1,9 @@
 """Отправить работу или вопрос. Всё уходит в ту же ленту, что и на сайте. §9 ТЗ."""
 
+import logging
+
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
@@ -11,6 +14,8 @@ from bot.albums import AlbumMiddleware
 from bot.db import release as release_connections
 from bot.filters import IsStudent, Linked, MenuButton
 from core.locale import user_context
+
+logger = logging.getLogger(__name__)
 
 router = Router(name="feedback")
 router.message.filter(Linked(), IsStudent)
@@ -125,58 +130,69 @@ async def receive(message, user, state, album, bot):
     # Домашку выбирают один раз, кнопкой, до первого файла; дальше она лежит
     # в состоянии и достаётся каждому следующему сообщению той же работы.
     data = await state.get_data()
-    draft, dropped = drafts.add(
-        message.chat.id,
+    draft = await queries.add_to_draft(
+        user,
         text=text,
         files=downloaded.files,
         homework_id=data.get("homework_id"),
     )
 
-    lines = [gettext("Принял. Добавьте ещё или нажмите «Отправить».")]
-    collected = texts.draft_collected(draft)
-    if collected:
-        lines.append(collected)
-    if dropped:
-        lines.append(texts.files_over_limit(dropped))
+    problems = list(draft.refused)
+    if draft.dropped:
+        problems.append(texts.files_over_limit(draft.dropped))
     if downloaded.has_unsupported:
-        lines.append(gettext("Видео и голосовые я принять не могу — их пропустил."))
+        problems.append(gettext("Видео и голосовые я принять не могу — их пропустил."))
     if downloaded.too_big:
-        lines.append(texts.files_too_big(downloaded.too_big))
+        problems.append(texts.files_too_big(downloaded.too_big))
     if downloaded.failed:
-        lines.append(texts.files_failed(downloaded.failed))
+        problems.append(texts.files_failed(downloaded.failed))
 
-    await message.answer(
-        "\n".join(lines),
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=gettext("Отправить"), callback_data=SEND_NOW
-                    )
-                ]
-            ]
-        ),
-    )
+    if draft.is_empty:
+        # Был только файл, и он не подошёл. Отправлять пока нечего.
+        await message.answer("\n".join(problems))
+        return
+
+    lines = [
+        gettext("Принял. Добавьте ещё или нажмите «Отправить»."),
+        texts.draft_collected(draft),
+        *problems,
+    ]
+    await message.answer("\n".join(lines), reply_markup=_send_keyboard())
     # Отсчёт идёт от последнего сообщения: пока человек досылает страницы,
     # автоотправка каждый раз отодвигается.
-    drafts.arm(message.chat.id, _autosend(bot, message.chat.id, user, state))
+    drafts.arm(user.pk, _autosend(bot, user, state))
+
+
+def _send_keyboard():
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=gettext("Отправить"), callback_data=SEND_NOW)]
+        ]
+    )
 
 
 @router.callback_query(F.data == SEND_NOW)
-async def send_now(callback, user, state):
+async def send_now(callback, user, state, bot):
     """Кнопка «Отправить»: накопленное уходит в ленту прямо сейчас."""
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.answer()
-    draft = drafts.take(callback.message.chat.id)
-    if draft is None:
+    drafts.disarm(user.pk)
+    if not await _post(bot, user, state, callback.message.answer):
         # Черновик уже забрал таймер — секунда разницы. Второй раз то же
         # самое отправлять не станем, но и промолчать нельзя.
         await callback.message.answer(gettext("Уже отправлено."))
-        return
-    await _post(draft, user, state, callback.message.answer)
 
 
-def _autosend(bot, chat_id, user, state):
+async def resume_drafts(bot):
+    """Бот перезапустился: завести таймеры для того, что осталось в базе.
+
+    Ждём обычные две минуты, а не шлём сразу: ученик мог быть посреди съёмки.
+    """
+    for student in await queries.students_with_drafts():
+        drafts.arm(student.pk, _autosend(bot, student))
+
+
+def _autosend(bot, user, state=None):
     """Корутинная функция для таймера: отправить накопленное само.
 
     Работает уже вне апдейта, поэтому язык и пояс человека включаем руками:
@@ -184,18 +200,21 @@ def _autosend(bot, chat_id, user, state):
     забота: мидлварь, которая отдаёт отработавшие соединения, осталась снаружи.
     """
 
+    async def answer(text, **kwargs):
+        # Отвязал бота, пока черновик ждал, — работа уйдёт, ответить некуда.
+        if user.telegram_id is None:
+            return
+        try:
+            await bot.send_message(user.telegram_id, text, **kwargs)
+        except TelegramAPIError as error:
+            # Работа уже в ленте. Не дошло только подтверждение.
+            logger.warning("Не дошёл ответ об автоотправке: %s", error)
+
     async def send():
         await release_connections()
         try:
-            draft = drafts.take(chat_id)
-            if draft is None:
-                return
-
-            async def answer(text):
-                await bot.send_message(chat_id, text)
-
             with user_context(user):
-                await _post(draft, user, state, answer, auto=True)
+                await _post(bot, user, state, answer, auto=True)
         finally:
             # Соединение, на котором работала задача, не должно достаться
             # следующему мёртвым — ровно то же делает DatabaseMiddleware.
@@ -204,28 +223,25 @@ def _autosend(bot, chat_id, user, state):
     return send
 
 
-async def _post(draft, user, state, answer, auto=False):
-    """Положить черновик в ленту и отчитаться тем же текстом, что и раньше."""
+async def _post(bot, user, state, answer, auto=False):
+    """Отправить черновик и отчитаться. False — отправлять было нечего."""
     try:
-        posted = await queries.post_to_thread(
-            user,
-            text=draft.text,
-            files=draft.files,
-            homework_id=draft.homework_id,
-        )
+        posted = await queries.send_draft(user)
     except ValidationError as error:
-        # Правила у бота и у сайта одни: и текст ошибки берём тот же. Черновик
-        # при этом уже забран и пропал: положить его назад нечем — повторная
-        # отправка упёрлась бы в ту же самую проверку. Поэтому говорим прямо,
-        # что накопленного больше нет, а не оставляем человека гадать.
+        # Отказ один — слишком много сообщений подряд. Черновик остался в базе:
+        # уйдёт сам чуть позже или по кнопке.
         lines = [str(item) for item in error.messages]
-        lines.append(gettext("Ничего не отправил — пришлите заново без этого файла."))
-        await answer("\n".join(lines))
-        return
+        lines.append(gettext("Присланное сохранил, отправлю сам через 15 минут."))
+        await answer("\n".join(lines), reply_markup=_send_keyboard())
+        drafts.arm(user.pk, _autosend(bot, user, state), drafts.RETRY_DELAY)
+        return True
+    if posted is None:
+        return False
 
     # Отправили — и ждать от человека больше нечего. Следующая фраза снова
     # будет вопросом «что с этим делать?», а не молча уедет репетитору.
-    await state.clear()
+    if state is not None:
+        await state.clear()
 
     lines = [
         gettext("Прошло две минуты — отправил репетитору.")
@@ -237,3 +253,4 @@ async def _post(draft, user, state, answer, auto=False):
     if posted.homework_label:
         lines.append(posted.homework_label)
     await answer("\n".join(lines))
+    return True

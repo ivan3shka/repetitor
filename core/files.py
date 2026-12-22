@@ -54,8 +54,9 @@ ALLOWED_TYPES = {
 # Что Pillow должен увидеть внутри файла с таким расширением. Расширению
 # верить нельзя: переименовать .exe в .jpg умеет кто угодно.
 EXPECTED_FORMATS = {
-    ".jpg": {"JPEG"},
-    ".jpeg": {"JPEG"},
+    # MPO — тот же jpg, внутрь которого телефон положил вторую картинку.
+    ".jpg": {"JPEG", "MPO"},
+    ".jpeg": {"JPEG", "MPO"},
     ".png": {"PNG"},
     ".heic": {"HEIF"},
     ".heif": {"HEIF"},
@@ -66,6 +67,10 @@ PDF_MAGIC = b"%PDF"
 # Качество пережатого JPEG. 85 — обычный компромисс: на глаз не отличить,
 # а вес падает в разы. Тетрадный лист с формулами читается спокойно.
 JPEG_QUALITY = 85
+SMALL_JPEG_QUALITY = 92
+
+# Что из сопутствующих данных картинки сохраняем. Всё остальное выбрасываем.
+KEPT_INFO = {"icc_profile", "transparency"}
 
 
 @dataclass(frozen=True)
@@ -210,23 +215,13 @@ def _storage_name(extension):
 def _prepare_image(uploaded, extension):
     """Картинку — привести к нашему виду: jpg вместо heic, сторона до 2000px.
 
-    jpg и png, которые и так помещаются в 2000px, пересохранять не будем:
-    лишнее пережатие только портит качество и ничего не экономит.
+    Пересохраняем любую, даже маленькую: вместе со снимком телефон записывает
+    место съёмки, а у тетради на столе это домашний адрес ученика.
     """
     uploaded.seek(0)
     with Image.open(uploaded) as image:
-        # Решаем по заголовку, до распаковки: файл, который мы отдадим как
-        # есть, разворачивать в память незачем.
         is_heic = extension in (".heic", ".heif")
         too_big = max(image.size) > MAX_IMAGE_SIDE
-
-        if not is_heic and not too_big:
-            uploaded.seek(0)
-            return PreparedFile(
-                content=ContentFile(uploaded.read(), name=_storage_name(extension)),
-                original_name=display_name(uploaded.name),
-                mime=ALLOWED_TYPES[extension],
-            )
 
         if too_big:
             # JPEG умеет распаковываться сразу уменьшенным — тогда полного
@@ -235,9 +230,13 @@ def _prepare_image(uploaded, extension):
             image.draft(None, (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
 
         # Телефон часто пишет «снято боком» в EXIF, а не поворачивает пиксели.
-        # Без этого фото тетради приезжает лежащим на боку. Файлам, которые мы
-        # вернули выше нетронутыми, это не нужно: метка осталась в них самих.
+        # Без этого фото тетради приезжает лежащим на боку.
         image = ImageOps.exif_transpose(image)
+        # Координаты, модель телефона, комментарии. Оставляем только то, без
+        # чего картинка выглядит иначе: цветовой профиль и прозрачность.
+        image.info = {
+            key: value for key, value in image.info.items() if key in KEPT_INFO
+        }
 
         if too_big:
             image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.LANCZOS)
@@ -251,9 +250,11 @@ def _prepare_image(uploaded, extension):
             out_format = "JPEG" if out_extension == ".jpg" else "PNG"
 
         buffer = BytesIO()
-        save_kwargs = (
-            {"quality": JPEG_QUALITY, "optimize": True} if out_format == "JPEG" else {}
-        )
+        save_kwargs = {}
+        if out_format == "JPEG":
+            # Маленькую жмём бережнее: места она и так почти не занимает.
+            quality = JPEG_QUALITY if too_big or is_heic else SMALL_JPEG_QUALITY
+            save_kwargs = {"quality": quality, "optimize": True}
         image.save(buffer, format=out_format, **save_kwargs)
 
     return PreparedFile(
@@ -261,6 +262,35 @@ def _prepare_image(uploaded, extension):
         original_name=_renamed(uploaded.name, out_extension),
         mime=ALLOWED_TYPES[out_extension],
     )
+
+
+# В чём пересохраняем фото лендинга. Браузеры понимают только эти три формата.
+SITE_PHOTO_FORMATS = {"JPEG": "JPEG", "MPO": "JPEG", "PNG": "PNG", "WEBP": "WEBP"}
+
+
+def strip_photo(uploaded):
+    """Фото для лендинга без места съёмки и прочих служебных данных.
+
+    Размер не трогаем. Что не открылось или в другом формате — возвращаем как
+    есть: решать, годится ли файл, — дело формы.
+    """
+    uploaded.seek(0)
+    try:
+        with Image.open(uploaded) as image:
+            out_format = SITE_PHOTO_FORMATS.get(image.format)
+            if out_format is None:
+                return uploaded
+            image = ImageOps.exif_transpose(image)
+            image.info = {
+                key: value for key, value in image.info.items() if key in KEPT_INFO
+            }
+            buffer = BytesIO()
+            quality = {} if out_format == "PNG" else {"quality": SMALL_JPEG_QUALITY}
+            image.save(buffer, format=out_format, **quality)
+    except (OSError, ValueError, SyntaxError) as error:
+        logger.warning("Фото %r не пересохранилось: %s", uploaded.name, error)
+        raise unreadable(display_name(uploaded.name)) from error
+    return ContentFile(buffer.getvalue(), name=uploaded.name)
 
 
 def _renamed(original_name, extension):
@@ -305,7 +335,8 @@ def prepare_upload(uploaded):
                 mime=ALLOWED_TYPES[extension],
             )
         return _prepare_image(uploaded, extension)
-    except OSError as error:
-        # UnidentifiedImageError тоже сюда: он наследник OSError.
+    except (OSError, ValueError, SyntaxError) as error:
+        # UnidentifiedImageError тоже сюда: он наследник OSError. Остальными
+        # двумя Pillow отвечает на испорченный png.
         logger.info("Файл %r не прочитался: %s", uploaded.name, error)
         raise unreadable(display_name(uploaded.name)) from error

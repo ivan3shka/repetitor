@@ -8,20 +8,26 @@ import logging
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from hashlib import sha256
 # monotonic, а не time.now(): считаем длительность захода, и переводу часов
 # на неё влиять не должно. Имя time в этом модуле уже занято datetime.time.
 from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
+from urllib.parse import urljoin
 from zoneinfo import ZoneInfo, available_timezones
 
 from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.crypto import get_random_string
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import gettext_lazy as _
 
 from core import notifications
@@ -40,13 +46,14 @@ from core.choices import (
     Role,
     Weekday,
 )
-from core.files import prepare_upload, validate_uploads
+from core.files import MAX_FILES, prepare_upload, validate_uploads
 from core.locale import timezone_of
 from core.models import (
     ActionAttempt,
     Attachment,
     Availability,
     AvailabilityException,
+    BotDraft,
     Homework,
     Lead,
     Lesson,
@@ -128,12 +135,36 @@ def issue_password(user):
 
     Возвращает пароль открытым текстом — единственный момент, когда его вообще
     можно увидеть. В базе лежит только хеш, показать пароль повторно нельзя.
+    Старый пароль и все открытые входы перестают действовать сразу.
     """
     raw_password = generate_password()
     user.set_password(raw_password)
     user.must_change_password = True
     user.save()
+    # Забывший пароль обычно уже запер себе вход попытками вспомнить.
+    reset_login_attempts(user.email)
     return raw_password
+
+
+def password_reset_url(user):
+    """Одноразовая ссылка на новый пароль. Её присылает бот в привязанный чат.
+
+    Сам пароль в чат не шлём: переписка хранится годами, а ссылка умирает через
+    PASSWORD_RESET_TIMEOUT или сразу после смены пароля.
+    """
+    path = _cabinet_link(
+        user,
+        "password_reset_confirm",
+        urlsafe_base64_encode(force_bytes(user.pk)),
+        default_token_generator.make_token(user),
+    )
+    return urljoin(settings.SITE_URL, path)
+
+
+def finish_password_reset(user):
+    """Пароль придуман по ссылке из бота: снять требование и замок входа."""
+    mark_password_changed(user)
+    reset_login_attempts(user.email)
 
 
 def ensure_student_profile(user):
@@ -181,10 +212,11 @@ def remember_timezone(user, tz_name):
 
 # --- Привязка Telegram. §3 ТЗ -----------------------------------------------
 
-# Код короткий: его переписывают руками в чат с телефона. Пятнадцать минут
-# жизни и одноразовость — это и есть его защита, а не длина.
+# Код одноразовый, живёт пятнадцать минут, а неверных попыток с одного чата
+# немного (ACTION_LIMITS). Восемь знаков — чтобы подобрать не вышло и с тысячи
+# чатов сразу: вариантов около триллиона.
 TELEGRAM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-TELEGRAM_CODE_LENGTH = 6
+TELEGRAM_CODE_LENGTH = 8
 TELEGRAM_CODE_TTL = timedelta(minutes=15)
 
 
@@ -209,13 +241,27 @@ class TelegramLinkError(Exception):
     """Код не подошёл. В тексте — что именно сказать человеку."""
 
 
-@transaction.atomic
 def link_telegram(code, telegram_id, telegram_username=""):
     """Привязать чат к пользователю по коду из кабинета. Возвращает User.
 
     Не подошёл код — TelegramLinkError с готовым текстом: бот его просто
     пересылает, решать за него тут нечего.
     """
+    if is_action_throttled(ActionKind.TELEGRAM_CODE, telegram_id):
+        raise TelegramLinkError(
+            _("Слишком много неверных кодов. Попробуйте через 15 минут.")
+        )
+    try:
+        return _link_by_code(code, telegram_id, telegram_username)
+    except TelegramLinkError:
+        # Отметка — вне транзакции привязки: отказ её откатывает, и вместе с
+        # ней пропала бы и попытка.
+        register_action(ActionKind.TELEGRAM_CODE, telegram_id)
+        raise
+
+
+@transaction.atomic
+def _link_by_code(code, telegram_id, telegram_username):
     code = (code or "").strip().upper()
     link = (
         TelegramLinkCode.objects.select_for_update()
@@ -288,6 +334,7 @@ def archive_student(student, now=None):
     # Сначала Telegram: про всё, что ниже, писать человеку в чат уже незачем.
     unlink_telegram(student)
     TelegramLinkCode.objects.filter(user=student, used_at__isnull=True).delete()
+    BotDraft.objects.filter(student=student).delete()
 
     for series in student_series(student):
         stop_series(series, now=now)
@@ -434,6 +481,7 @@ ACTION_LIMITS = {
     ActionKind.LEAD: (3, timedelta(hours=1)),
     ActionKind.REVIEW: (3, timedelta(days=1)),
     ActionKind.MESSAGE: (20, timedelta(hours=1)),
+    ActionKind.TELEGRAM_CODE: (5, timedelta(minutes=15)),
 }
 
 
@@ -786,7 +834,7 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
         )
     }
     for lesson in dropped:
-        _drop_series_lesson(lesson, replacements.get(_week_of(lesson.series_date)), now)
+        _drop_series_lesson(lesson, replacements.get(_week_of(lesson.series_date)))
 
     change = SeriesChange(
         created=len(created),
@@ -805,7 +853,7 @@ def _week_of(day):
     return day.isocalendar()[:2]
 
 
-def _drop_series_lesson(lesson, replacement, now):
+def _drop_series_lesson(lesson, replacement):
     """Убрать из расписания урок, которого в серии больше нет.
 
     Домашку вместе с уроком не удаляем: ученик её, возможно, уже сделал, а
@@ -826,10 +874,7 @@ def _drop_series_lesson(lesson, replacement, now):
         # и после возврата к прежнему дню недели урок на нём не появился бы.
         lesson.series_date = None
         lesson.save(update_fields=["status", "cancelled_by", "series_date"])
-        # Просьба перенести этот урок больше ни о чём, а слот она держит.
-        lesson.reschedule_requests.filter(status=RequestStatus.PENDING).update(
-            status=RequestStatus.REJECTED, resolved_at=now
-        )
+        _close_pending_requests(lesson)
         return
     lesson.delete()
 
@@ -1592,11 +1637,18 @@ def get_thread(student):
 
 @transaction.atomic
 def post_message(
-    student, author, text="", files=(), homework=None, is_submission=False
+    student,
+    author,
+    text="",
+    files=(),
+    homework=None,
+    is_submission=False,
+    draft=None,
 ):
     """Положить сообщение в ленту ученика. Отсюда пишут и сайт, и бот.
 
     `student` — чья лента, `author` — кто пишет: ученик или репетитор.
+    `draft` — черновик бота, файлы которого уже сохранены и просто переезжают.
     Возвращает созданное сообщение.
 
     Частоту считаем только ученику: каждое его сообщение будит репетитора
@@ -1619,6 +1671,11 @@ def post_message(
     )
     if files:
         save_attachments(message, files, uploaded_by=author)
+    if draft is not None:
+        draft.attachments.update(
+            content_type=ContentType.objects.get_for_model(Message),
+            object_id=message.pk,
+        )
 
     thread.last_message_at = message.created_at
     # Счётчик растёт у того, кому сообщение адресовано, — у второй стороны.
@@ -1632,6 +1689,102 @@ def post_message(
 
     notify_about_message(message)
     return message
+
+
+# --- Черновик в боте. §9 ТЗ ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DraftState:
+    """Что накопилось в черновике и что в него не попало."""
+
+    files: int
+    texts: int
+    # Сколько файлов не поместилось: больше MAX_FILES в одну отправку не берём.
+    dropped: int = 0
+    # Почему не взяли остальные файлы, готовыми фразами.
+    refused: tuple = ()
+
+    @property
+    def is_empty(self):
+        return not self.files and not self.texts
+
+
+@transaction.atomic
+def add_to_draft(student, text="", files=(), homework_id=None):
+    """Дописать присланное боту в черновик ученика. Возвращает DraftState.
+
+    Файлы проверяем и сохраняем сразу, каждый отдельно: о непрочитанном снимке
+    человеку надо сказать, пока он держит телефон над тетрадью, и остальные
+    страницы из-за него не теряются.
+    """
+    BotDraft.objects.get_or_create(student=student)
+    draft = BotDraft.objects.select_for_update().get(student=student)
+    if text:
+        draft.texts.append(text)
+    # Домашку выбирают один раз, в начале. «Просто вопрос» (None) уже
+    # накопленную привязку не сбрасывает.
+    if homework_id is not None:
+        draft.homework = homework_for_student(student, homework_id)
+    draft.save(update_fields=["texts", "homework"])
+
+    count = draft.attachments.count()
+    dropped = 0
+    refused = []
+    for uploaded in files:
+        if count >= MAX_FILES:
+            dropped += 1
+            continue
+        try:
+            save_attachments(draft, [uploaded], uploaded_by=student)
+        except ValidationError as error:
+            refused.extend(error.messages)
+        else:
+            count += 1
+
+    state = DraftState(count, len(draft.texts), dropped, tuple(refused))
+    if state.is_empty:
+        draft.delete()
+    return state
+
+
+@transaction.atomic
+def send_draft(student):
+    """Отправить черновик репетитору одним сообщением. None — отправлять нечего.
+
+    Блокировка строки нужна, чтобы работа ушла один раз: кнопку и таймер
+    отделяют мгновения. Отказ (слишком часто) черновик не теряет — откатится
+    вся транзакция.
+    """
+    draft = (
+        BotDraft.objects.select_for_update(of=("self",))
+        .select_related("homework")
+        .filter(student=student)
+        .first()
+    )
+    if draft is None:
+        return None
+    message = post_message(
+        student=student,
+        author=student,
+        text="\n".join(draft.texts),
+        homework=draft.homework,
+        # То же правило, что и в кабинете: файл к домашке — это сдача работы.
+        is_submission=bool(draft.homework and draft.attachments.exists()),
+        draft=draft,
+    )
+    draft.delete()
+    return message
+
+
+def students_with_drafts():
+    """У кого лежит неотправленное. Бот спрашивает об этом при запуске."""
+    return [
+        draft.student
+        for draft in BotDraft.objects.filter(
+            student__is_archived=False
+        ).select_related("student")
+    ]
 
 
 def notify_about_message(message):
@@ -2273,8 +2426,37 @@ def save_student_notes(student, notes):
 # --- Уроки: отметки репетитора. §5 и §8 ТЗ -----------------------------------
 
 
+class LessonStateError(ValidationError):
+    """С уроком в таком состоянии этого сделать нельзя."""
+
+
+def _lock_planned_lesson(lesson):
+    """Перечитать урок под блокировкой и убедиться, что он ещё в расписании.
+
+    Из «запланирован» урок уходит один раз: в проведённые, отменённые или
+    перенесённые. Назад дороги нет, кроме undo_cancel. Перечитываем в тот же
+    объект: у вызывающего он мог устареть, пока ученик отменял урок с телефона.
+    """
+    Lesson.objects.select_for_update().get(pk=lesson.pk)
+    lesson.refresh_from_db(fields=["status", "starts_at_utc"])
+    if lesson.status != LessonStatus.PLANNED:
+        raise LessonStateError(
+            _("Урока уже нет в расписании: его провели, отменили или перенесли.")
+        )
+
+
+def _close_pending_requests(lesson):
+    """Урока в расписании больше нет — просьба его перенести ни о чём.
+
+    Иначе она висит в «Ждут решения» и двое суток держит чужое время.
+    """
+    lesson.reschedule_requests.filter(status=RequestStatus.PENDING).update(
+        status=RequestStatus.REJECTED, resolved_at=timezone.now(), hold_until=None
+    )
+
+
 @transaction.atomic
-def mark_lesson_done(lesson):
+def mark_lesson_done(lesson, now=None):
     """Отметить урок проведённым.
 
     Здесь же растёт счётчик проведённых занятий: по нему срабатывает
@@ -2283,9 +2465,13 @@ def mark_lesson_done(lesson):
     """
     if lesson.status == LessonStatus.DONE:
         return lesson
+    _lock_planned_lesson(lesson)
+    if lesson.starts_at_utc > (now or timezone.now()):
+        raise LessonStateError(_("Урок ещё не начался."))
 
     lesson.status = LessonStatus.DONE
     lesson.save(update_fields=["status"])
+    _close_pending_requests(lesson)
 
     profile = getattr(lesson.student, "student_profile", None)
     if profile is None:
@@ -2303,11 +2489,13 @@ def cancel_lesson(lesson, by, reason=""):
     """Отменить урок. Отменил репетитор — ученику уходит уведомление (§10 ТЗ)."""
     if lesson.status == LessonStatus.CANCELLED:
         return lesson
+    _lock_planned_lesson(lesson)
 
     lesson.status = LessonStatus.CANCELLED
     lesson.cancelled_by = by
     lesson.cancel_reason = reason
     lesson.save(update_fields=["status", "cancelled_by", "cancel_reason"])
+    _close_pending_requests(lesson)
 
     if by == Role.TUTOR:
         enqueue(
@@ -2655,6 +2843,7 @@ def _move_lesson(lesson, starts_at_utc):
     lesson.homeworks.update(lesson=new_lesson)
     lesson.status = LessonStatus.MOVED
     lesson.save(update_fields=["status"])
+    _close_pending_requests(lesson)
     return new_lesson
 
 
@@ -3354,7 +3543,12 @@ def apply_schedule_change(change, now=None):
 NOTIFY_AHEAD = timedelta(hours=24)  # за сколько напоминаем об уроке и о сроке
 NOTIFY_SOON = timedelta(hours=1)  # и когда напоминаем второй раз, со ссылкой
 REVIEW_AFTER_LESSONS = 5  # после какого урока предлагаем оставить отзыв
-MAX_ATTEMPTS = 5  # столько раз пробуем отправить, дальше сдаёмся
+
+# Паузы между попытками. Короткий сбой пережидаем минутами, длинный — часами:
+# телеграм бывает недоступен полдня, и напоминание не должно из-за этого пропасть.
+RETRY_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 60))
+# Четыре паузы выше и дальше раз в час: вместе около суток.
+MAX_ATTEMPTS = 27
 BATCH = 50  # сколько уведомлений разбираем за один заход
 
 # Сколько времени уведомление считается «в работе». Взяли его из очереди —
@@ -3600,8 +3794,8 @@ def deliver_pending(send, now=None, limit=BATCH, budget=DELIVER_BUDGET):
     начинают накладываться друг на друга.
 
     Возвращает Counter: сколько ушло, сколько осталось плашкой в кабинете,
-    сколько ждёт следующей попытки, сколько уже не будет отправлено и сколько
-    не успели тронуть.
+    сколько ждёт следующей попытки, сколько устарело и сколько не успели
+    тронуть.
     """
     now = now or timezone.now()
     ids = list(
@@ -3679,6 +3873,31 @@ def _mark_delivered_thread_read(notification):
     mark_thread_read(notification.user, notification.user)
 
 
+def _is_stale(notification, now=None):
+    """Напоминание опоздало: напоминать уже не о чем.
+
+    Очередь пробует до суток, и «урок через час», пришедшее вечером после
+    урока, хуже молчания. Остальные события («урок отменён», «вам ответили»)
+    не устаревают: узнать о них поздно лучше, чем не узнать.
+    """
+    now = now or timezone.now()
+    tail = notification.key.rsplit(":", 1)[-1]
+
+    if notification.kind in (
+        NotificationKind.LESSON_SOON,
+        NotificationKind.LESSON_TOMORROW,
+    ):
+        return not Lesson.objects.filter(
+            pk=tail, status=LessonStatus.PLANNED, starts_at_utc__gt=now
+        ).exists()
+    if notification.kind == NotificationKind.HOMEWORK_DUE:
+        return not Homework.objects.filter(pk=tail, due_at_utc__gt=now).exists()
+    if notification.kind == NotificationKind.DAILY_DIGEST:
+        local = now.astimezone(timezone_of(notification.user))
+        return tail != f"{local:%Y-%m-%d}" or local.time() >= DIGEST_UNTIL
+    return False
+
+
 def _deliver_one(pk, send):
     """Одно уведомление: взять из очереди, отправить, записать исход.
 
@@ -3693,14 +3912,13 @@ def _deliver_one(pk, send):
     notification = _take_from_queue(pk)
     if notification is None:
         return "skipped"
-    if notification.status == NotificationStatus.CABINET:
-        return "cabinet"
+    if notification.status != NotificationStatus.PENDING:
+        return notification.status
 
-    error = send(
-        notification.user.telegram_id,
-        notification.text,
-        _buttons_for(notification),
-    )
+    chat_id = notification.user.telegram_id
+    error = send(chat_id, notification.text, _buttons_for(notification))
+    if getattr(error, "chat_gone", False):
+        _forget_dead_chat(notification.user, chat_id)
     result = _record_result(notification, error)
     if result == "sent":
         _mark_delivered_thread_read(notification)
@@ -3719,7 +3937,7 @@ def _take_from_queue(pk):
     строка снова лежит в очереди со статусом «в очереди», и соседний заход
     без аренды спокойно отправил бы её повторно. Плюс уведомление, на котором
     контейнер умер, не крутится в очереди без конца: попытка ему зачтена, и
-    после MAX_ATTEMPTS оно сдаётся, как и любое другое.
+    после MAX_ATTEMPTS оно уходит в кабинет, как и любое другое.
     """
     notification = (
         Notification.objects.select_for_update(skip_locked=True)
@@ -3730,7 +3948,16 @@ def _take_from_queue(pk):
     if notification is None:
         return None
 
-    if notification.user.telegram_id is None:
+    if _is_stale(notification):
+        notification.status = NotificationStatus.FAILED
+        notification.last_error = "Устарело: напоминать уже не о чем"
+        notification.save(update_fields=["status", "last_error"])
+        return notification
+
+    if (
+        notification.user.telegram_id is None
+        or notification.attempts >= MAX_ATTEMPTS
+    ):
         # Telegram не привязан — это не ошибка и не повод останавливать
         # очередь: событие человек увидит плашкой в кабинете (§10 ТЗ).
         notification.status = NotificationStatus.CABINET
@@ -3743,26 +3970,56 @@ def _take_from_queue(pk):
     return notification
 
 
+def _forget_dead_chat(user, chat_id):
+    """Чат закрыт для бота — отвязать его и сказать об этом в кабинете.
+
+    Иначе человек считает, что уведомления идут, а они молча не доходят.
+    """
+    # Условие по chat_id — на случай, если за это время привязали новый чат.
+    unlinked = User.objects.filter(pk=user.pk, telegram_id=chat_id).update(
+        telegram_id=None, telegram_username=""
+    )
+    if not unlinked:
+        return
+    logger.warning("Пользователь %s закрыл чат с ботом, Telegram отвязан", user.pk)
+    enqueue(
+        user,
+        NotificationKind.TELEGRAM_LOST,
+        f"telegram-lost:{user.pk}:{int(timezone.now().timestamp())}",
+        notifications.telegram_lost(user),
+        link=_cabinet_link(user, "profile"),
+    )
+
+
+def _retry_delay(attempts):
+    """Пауза после неудачной попытки с этим номером."""
+    return RETRY_DELAYS[min(attempts, len(RETRY_DELAYS)) - 1]
+
+
 @transaction.atomic
 def _record_result(notification, error):
     """Записать исход отправки. Отдельная короткая транзакция, сразу после ответа.
 
-    Аренду снимаем: при неудаче уведомление должно быть готово к следующему
-    заходу cron'а, а не ждать ещё и её окончания.
+    Не получилось совсем — уведомление не пропадает, а становится плашкой в
+    кабинете: там человек его всё равно увидит.
     """
     notification.send_after = timezone.now()
+    hopeless = getattr(error, "chat_gone", False) or getattr(error, "refused", False)
 
     if not error:
         notification.status = NotificationStatus.SENT
         notification.sent_at = timezone.now()
         notification.last_error = ""
         result = "sent"
-    elif notification.attempts >= MAX_ATTEMPTS:
-        notification.status = NotificationStatus.FAILED
+    elif hopeless or notification.attempts >= MAX_ATTEMPTS:
+        notification.status = NotificationStatus.CABINET
         notification.last_error = error[:500]
-        logger.error("Уведомление %s не отправлено: %s", notification.pk, error)
-        result = "failed"
+        logger.warning(
+            "Уведомление %s осталось плашкой в кабинете: %s", notification.pk, error
+        )
+        result = "cabinet"
     else:
+        notification.send_after += _retry_delay(notification.attempts)
         notification.last_error = error[:500]
         logger.warning(
             "Уведомление %s: попытка %s не удалась (%s)",
@@ -3778,18 +4035,67 @@ def _record_result(notification, error):
     return result
 
 
+# --- Сбои. §10 ТЗ -------------------------------------------------------------
+
+# О разных сбоях пишем не больше пяти раз в час: если сломалось всё сразу,
+# сотня сообщений не поможет. Полный список всё равно в логах.
+FAILURES_PER_HOUR = 5
+# Очередь разбирают раз в пять минут. Полчаса без движения — разбор стоит.
+QUEUE_STUCK_AFTER = timedelta(minutes=30)
+
+
+def report_failure(summary, signature="", now=None):
+    """Сказать репетитору, что сайт или бот сломался. Возвращает Notification.
+
+    `signature` — по чему узнаём тот же самый сбой: о нём пишем раз в час,
+    сколько бы человек на него ни наткнулось.
+    """
+    now = now or timezone.now()
+    tutor = get_tutor()
+    if tutor is None:
+        return None
+    recent = Notification.objects.filter(
+        kind=NotificationKind.SITE_ERROR, created_at__gte=now - timedelta(hours=1)
+    ).count()
+    if recent >= FAILURES_PER_HOUR:
+        return None
+    digest = sha256((signature or summary).encode()).hexdigest()[:16]
+    return enqueue(
+        tutor,
+        NotificationKind.SITE_ERROR,
+        f"failure:{digest}:{now:%Y%m%d%H}",
+        notifications.site_failure(tutor, summary),
+    )
+
+
+def is_queue_stuck(now=None):
+    """Очередь стоит: пора было отправлять полчаса назад, а никто не взялся."""
+    now = now or timezone.now()
+    return Notification.objects.filter(
+        status=NotificationStatus.PENDING, send_after__lt=now - QUEUE_STUCK_AFTER
+    ).exists()
+
+
 # --- Плашки в кабинете -------------------------------------------------------
 
 
-def cabinet_notifications(user):
-    """События, которые человек увидит плашками.
+# Это репетитор и так видит на «Сегодня» своими блоками, вторая плашка о том же
+# только мешает.
+SHOWN_ON_TUTOR_HOME = (NotificationKind.NEW_MESSAGE, NotificationKind.DAILY_DIGEST)
 
-    Только те, у кого Telegram не привязан: остальным то же самое уже пришло
-    в чат, и дублировать это в кабинете незачем (§10 ТЗ).
+
+def cabinet_notifications(user):
+    """События, которые человек увидит плашками. Список, старые сверху.
+
+    Только то, что не ушло в чат: Telegram не привязан или не отвечал. Остальное
+    человек уже получил, и дублировать это в кабинете незачем (§10 ТЗ).
     """
-    return Notification.objects.filter(
+    waiting = Notification.objects.filter(
         user=user, status=NotificationStatus.CABINET, seen_at__isnull=True
-    ).order_by("created_at")
+    ).select_related("user")
+    if user.is_tutor:
+        waiting = waiting.exclude(kind__in=SHOWN_ON_TUTOR_HOME)
+    return [item for item in waiting.order_by("created_at") if not _is_stale(item)]
 
 
 def mark_notifications_seen(user):

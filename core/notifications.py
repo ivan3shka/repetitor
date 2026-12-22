@@ -308,6 +308,33 @@ def reschedule_request(reader, request):
         return "\n".join(lines)
 
 
+def site_failure(reader, summary):
+    """Репетитору: что-то сломалось. Подробности ищут в логах по этой строке."""
+    with user_context(reader):
+        return "\n".join(
+            [
+                gettext("На сайте или в боте произошёл сбой."),
+                "",
+                summary,
+                "",
+                gettext(
+                    "Подробности в логах сервера. О таком же сбое напомню не раньше "
+                    "чем через час."
+                ),
+            ]
+        )
+
+
+def telegram_lost(reader):
+    """Бота заблокировали или удалили чат. Читают это уже в кабинете."""
+    with user_context(reader):
+        return gettext(
+            "Telegram отключился: бот больше не может вам писать. Уведомления "
+            "теперь только здесь. Чтобы вернуть их в чат, подключите Telegram "
+            "заново в профиле."
+        )
+
+
 def daily_digest(reader, lessons, debtors):
     """Сводка на день: уроки и кто не сдал домашку.
 

@@ -1,0 +1,10 @@
+{# Плашки: события, которые не ушли в Telegram (§10 ТЗ). Одни на оба кабинета. #}
+{% for notification in notifications %}
+  {% if notification.link %}
+    <a href="{{ notification.link }}" class="mb-3 block rounded-ctl border border-grid bg-surface px-4 py-3 text-small text-ink hover:border-ink">
+      <span class="whitespace-pre-line">{{ notification.text }}</span> →
+    </a>
+  {% else %}
+    <p class="mb-3 rounded-ctl border border-grid bg-surface px-4 py-3 text-small text-ink whitespace-pre-line">{{ notification.text }}</p>
+  {% endif %}
+{% endfor %}

@@ -6,13 +6,14 @@ from django.contrib.admin import helpers
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.contenttypes.admin import GenericTabularInline
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import UploadedFile
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
-from core import services
+from core import files, services
 from core.forms import (
     AdminEmailAuthenticationForm,
     AvailabilityAdminForm,
@@ -54,8 +55,30 @@ admin.site.index_title = _("Управление сайтом")
 admin.site.login_form = AdminEmailAuthenticationForm
 
 
+class CleanPhotosMixin:
+    """Стирает из новых фото лендинга место съёмки: их скачает кто угодно."""
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        form_class = super().get_form(request, obj, change=change, **kwargs)
+
+        class CleanForm(form_class):
+            def clean(self):
+                cleaned = super().clean() or self.cleaned_data
+                for name, value in list(cleaned.items()):
+                    # UploadedFile — только что выбранный файл. У нетронутого
+                    # поля здесь лежит старое фото, его не трогаем.
+                    if isinstance(value, UploadedFile):
+                        try:
+                            cleaned[name] = files.strip_photo(value)
+                        except ValidationError as error:
+                            self.add_error(name, error)
+                return cleaned
+
+        return CleanForm
+
+
 @admin.register(SiteSettings)
-class SiteSettingsAdmin(admin.ModelAdmin):
+class SiteSettingsAdmin(CleanPhotosMixin, admin.ModelAdmin):
     """Настройки в единственном экземпляре: добавлять и удалять нечего."""
 
     fieldsets = (
@@ -123,7 +146,7 @@ class FaqItemAdmin(SortableAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(GalleryPhoto)
-class GalleryPhotoAdmin(SortableAdminMixin, admin.ModelAdmin):
+class GalleryPhotoAdmin(CleanPhotosMixin, SortableAdminMixin, admin.ModelAdmin):
     list_display = ("__str__", "image")
 
 
@@ -242,7 +265,9 @@ class UserAdmin(DjangoUserAdmin):
         # Новому пользователю выдаём пароль и требуем сменить его при входе.
         # Открытым текстом он существует ровно здесь и ровно один раз:
         # в базе только хеш, посмотреть пароль ещё раз нельзя.
-        raw_password = services.issue_password(obj)
+        self._show_password(request, obj, services.issue_password(obj))
+
+    def _show_password(self, request, user, raw_password):
         self.message_user(
             request,
             _(
@@ -250,7 +275,7 @@ class UserAdmin(DjangoUserAdmin):
                 "ученику. Второй раз он не покажется. При первом входе ученик "
                 "обязан сменить его."
             )
-            % {"email": obj.email, "password": raw_password},
+            % {"email": user.email, "password": raw_password},
             level=messages.WARNING,
         )
 
@@ -287,7 +312,14 @@ class UserAdmin(DjangoUserAdmin):
             % {"count": done},
         )
 
-    actions = ["archive", "restore"]
+    @admin.action(description=_("Выдать новый пароль"))
+    def new_password(self, request, queryset):
+        # Только ученикам: себе репетитор меняет пароль в профиле, а случайно
+        # отмеченная собственная строка выкинула бы его из админки.
+        for user in queryset.filter(role=Role.STUDENT, is_archived=False):
+            self._show_password(request, user, services.issue_password(user))
+
+    actions = ["new_password", "archive", "restore"]
 
 
 @admin.register(LoginAttempt)
@@ -457,20 +489,38 @@ class LessonAdmin(admin.ModelAdmin):
     def mark_done(self, request, queryset):
         # Через сервис, а не queryset.update(): вместе со статусом растёт
         # счётчик занятий, а на пятом ученику предлагается оставить отзыв.
-        done = 0
-        for lesson in queryset.exclude(status=LessonStatus.DONE):
-            services.mark_lesson_done(lesson)
-            done += 1
+        done = self._apply(
+            request,
+            queryset.exclude(status=LessonStatus.DONE),
+            services.mark_lesson_done,
+        )
         self.message_user(request, _("Проведено: %(count)d") % {"count": done})
+
+    def _apply(self, request, queryset, change):
+        """Применить к каждому уроку. Отказ по одному не мешает остальным."""
+        changed = 0
+        for lesson in queryset.select_related("student"):
+            try:
+                change(lesson)
+            except ValidationError as error:
+                self.message_user(
+                    request,
+                    f"{lesson}: {' '.join(error.messages)}",
+                    level=messages.WARNING,
+                )
+            else:
+                changed += 1
+        return changed
 
     @admin.action(description=_("Отменить и предупредить учеников"))
     def cancel(self, request, queryset):
         # Отмена репетитора применяется сразу, а ученику уходит уведомление
         # из очереди — молча отменять урок нельзя (§5 и §10 ТЗ).
-        cancelled = 0
-        for lesson in queryset.exclude(status=LessonStatus.CANCELLED):
-            services.cancel_lesson(lesson, by=Role.TUTOR)
-            cancelled += 1
+        cancelled = self._apply(
+            request,
+            queryset.exclude(status=LessonStatus.CANCELLED),
+            lambda lesson: services.cancel_lesson(lesson, by=Role.TUTOR),
+        )
         self.message_user(request, _("Отменено: %(count)d") % {"count": cancelled})
 
     @admin.action(description=_("Отменить день выбранных уроков"))

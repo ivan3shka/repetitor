@@ -166,22 +166,26 @@ class QueueTests(TestCase):
         self.assertEqual(notification.attempts, 1)
         self.assertIn("Bad Gateway", notification.last_error)
 
-    def test_attempts_run_out_and_the_notification_gives_up(self):
-        broken = FakeTelegram(error="Forbidden: bot was blocked by the user")
+    def test_attempts_run_out_and_the_banner_takes_over(self):
+        """Сутки не получалось — событие не пропадает, а ждёт в кабинете."""
+        broken = FakeTelegram(error="Bad Gateway")
         services.enqueue(
             self.student, NotificationKind.THREAD_REPLY, "message:9", "Ответ"
         )
 
         for _ in range(services.MAX_ATTEMPTS + 2):
-            services.deliver_pending(broken)
+            services.deliver_pending(broken, now=timezone.now() + timedelta(hours=2))
 
         notification = Notification.objects.get()
-        self.assertEqual(notification.status, NotificationStatus.FAILED)
-        self.assertEqual(notification.attempts, services.MAX_ATTEMPTS)
+        self.assertEqual(notification.status, NotificationStatus.CABINET)
         self.assertEqual(
             len(broken.calls),
             services.MAX_ATTEMPTS,
             "после отказа очередь перестаёт долбиться в телеграм",
+        )
+        self.assertEqual(
+            [item.text for item in services.cabinet_notifications(self.student)],
+            ["Ответ"],
         )
 
     def test_future_notification_waits(self):
@@ -521,7 +525,9 @@ class EventTests(TestCase):
         )
 
     def test_marking_the_same_lesson_twice_counts_once(self):
-        lesson = make_lesson(self.student)
+        lesson = make_lesson(
+            self.student, starts_at_utc=timezone.now() - timedelta(hours=2)
+        )
         services.mark_lesson_done(lesson)
         services.mark_lesson_done(lesson)
 

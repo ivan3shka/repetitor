@@ -3,7 +3,12 @@
 Импортировать как обычно: ``from core import views`` и ``views.index``.
 """
 
-from core.views.auth import LoginView, LogoutView, PasswordChangeView
+from core.views.auth import (
+    LoginView,
+    LogoutView,
+    PasswordChangeView,
+    PasswordResetConfirmView,
+)
 from core.views.cabinet import (
     CabinetHomeView,
     FeedbackView,
@@ -21,6 +26,7 @@ from core.views.cabinet import (
     past_lessons_page,
     telegram_connect,
 )
+from core.views.health import health
 from core.views.language import set_language
 from core.views.landing import index, lead_create, privacy
 from core.views.tutor import (
@@ -42,6 +48,7 @@ from core.views.tutor import (
     TutorResolveView,
     TutorSeriesStopView,
     TutorSeriesView,
+    TutorStudentPasswordView,
     TutorStudentsView,
     TutorStudentView,
     TutorWindowDeleteView,
@@ -57,6 +64,7 @@ __all__ = [
     "LoginView",
     "LogoutView",
     "PasswordChangeView",
+    "PasswordResetConfirmView",
     "ProfileView",
     "RescheduleView",
     "ReviewView",
@@ -79,12 +87,14 @@ __all__ = [
     "TutorResolveView",
     "TutorSeriesStopView",
     "TutorSeriesView",
+    "TutorStudentPasswordView",
     "TutorStudentsView",
     "TutorStudentView",
     "TutorWindowDeleteView",
     "TutorWindowView",
     "attachment_download",
     "detect_timezone",
+    "health",
     "index",
     "lead_create",
     "lesson_cancel",

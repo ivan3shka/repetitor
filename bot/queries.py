@@ -23,6 +23,8 @@ from core import services
 SCHEDULE_LIMIT = 10
 
 link_telegram = sync_to_async(services.link_telegram)
+# Токен ссылки считается по свежему паролю из базы, поэтому тоже не в цикле.
+password_reset_url = sync_to_async(services.password_reset_url)
 
 
 @sync_to_async
@@ -57,27 +59,26 @@ class Posted:
 
 
 @sync_to_async
-def post_to_thread(student, text="", files=(), homework_id=None):
-    """Положить сообщение ученика в его ленту.
+def post_to_thread(student, text):
+    """Положить вопрос ученика в его ленту, без файлов и домашки."""
+    services.post_message(student=student, author=student, text=text)
 
-    Домашку ищем среди домашек этого ученика: id пришёл из кнопки, а кнопку
-    можно нажать и чужую — выборка всегда сужена по владельцу (§13 ТЗ).
-    """
-    homework = (
-        services.homework_for_student(student, homework_id) if homework_id else None
-    )
-    services.post_message(
-        student=student,
-        author=student,
-        text=text,
-        files=files,
-        homework=homework,
-        # То же правило, что и в кабинете: файл к домашке — это сдача работы.
-        is_submission=bool(homework and files),
-    )
+
+add_to_draft = sync_to_async(services.add_to_draft)
+students_with_drafts = sync_to_async(services.students_with_drafts)
+
+
+@sync_to_async
+def send_draft(student):
+    """Отправить накопленное. None — черновик уже ушёл."""
+    message = services.send_draft(student)
+    if message is None:
+        return None
     return Posted(
-        files=len(files),
-        homework_label=texts.homework_label(homework) if homework else "",
+        files=message.attachments.count(),
+        homework_label=(
+            texts.homework_label(message.homework) if message.homework else ""
+        ),
     )
 
 

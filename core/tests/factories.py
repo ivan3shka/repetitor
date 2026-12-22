@@ -7,6 +7,7 @@ from zlib import crc32
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from core.choices import (
     AvailabilityMode,
@@ -122,6 +123,24 @@ def make_image_bytes(image_format="JPEG", size=(200, 150), color=(200, 40, 40)):
     return buffer.getvalue()
 
 
+def make_photo_with_gps(image_format="JPEG", size=(300, 200), orientation=1):
+    """Снимок, как с телефона: место съёмки, поворот и текстовая приписка."""
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    exif[0x010E] = "secret-place"  # описание снимка
+    exif.get_ifd(0x8825).update({1: "S", 2: (34.0, 36.0, 12.0)})  # широта
+    extra = {"exif": exif}
+    if image_format == "PNG":
+        extra["pnginfo"] = PngInfo()
+        extra["pnginfo"].add_text("Comment", "secret-place")
+    elif image_format == "JPEG":
+        extra["comment"] = b"secret-place"
+        extra["xmp"] = b"<x>secret-place</x>"
+    buffer = BytesIO()
+    Image.new("RGB", size, "white").save(buffer, format=image_format, **extra)
+    return buffer.getvalue()
+
+
 def make_png_declaring_size(width, height):
     """Маленький png, который в заголовке объявляет картинку любого размера.
 
@@ -147,8 +166,7 @@ def make_truncated_upload(name="photo.jpg", size=(2400, 1800)):
 
     Так приезжает снимок с телефона на плохой связи. Проверка по заголовку
     такой файл пропускает — формат и размеры в нём на месте; ломается только
-    распаковка. Размер берём больше 2000px нарочно: файл поменьше мы отдаём
-    на диск как есть, не разворачивая, и обрыв в нём никак не проявляется.
+    распаковка.
     """
     content = make_image_bytes("JPEG", size)
     return SimpleUploadedFile(
