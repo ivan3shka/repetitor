@@ -154,7 +154,24 @@ CSRF_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
 
-# Включать вместе с nginx. Пока сайт слушает порт напрямую, X-Forwarded-For
+# Работа за nginx с HTTPS. Шифрование снимает nginx, а сюда запрос приходит
+# обычным HTTP, и о том, что снаружи был https, говорит заголовок. Без этой
+# строки Django видит http, браузер присылает «Origin: https://…», и защита от
+# CSRF отвечает 403 на каждую форму: и на вход, и на заявку.
+#
+# Доверять заголовку можно, только пока порт приложения закрыт от интернета:
+# docker-compose.yml открывает его лишь на 127.0.0.1.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    # Браузер запоминает «сюда только по https» на этот срок. Начинаем с часа:
+    # сломается сертификат — людей не отрежет надолго. Через неделю спокойной
+    # работы поднять до 31536000 (год).
+    SECURE_HSTS_SECONDS = 3600
+    # Поддомены и список preload — не для имени на duckdns.org: домен чужой.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
+# Включается вместе с nginx, в docker-compose.prod.yml. Пока сайт слушает порт напрямую, X-Forwarded-For
 # посетитель может подделать сам, и ограничение частоты входа обойдётся.
 # Подробности — в core/ip.py.
 TRUST_PROXY_IP = env("TRUST_PROXY_IP")
@@ -165,6 +182,10 @@ TRUST_PROXY_IP = env("TRUST_PROXY_IP")
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", default="")
 SITE_URL = env("SITE_URL", default="http://localhost:8000")
+
+# Куда контейнер backup складывает зашифрованные копии. Пусто — бэкапов на этой
+# машине нет (разработка), и отправлять нечего.
+BACKUP_DIR = env("BACKUP_DIR", default="")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

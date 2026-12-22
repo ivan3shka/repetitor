@@ -1,6 +1,8 @@
 .env
 pgdata/
 media/
+backups/
+letsencrypt/
 __pycache__/
 *.py[cod]
 staticfiles/

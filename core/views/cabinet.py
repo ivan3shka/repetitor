@@ -401,9 +401,9 @@ class ReviewView(LoginRequiredMixin, FormView):
 def attachment_download(request, pk):
     """Отдать файл, проверив права. Напрямую из media ничего не отдаётся (§13 ТЗ).
 
-    Файл течёт через Django. Когда перед сайтом встанет nginx, это место
-    заменяется на X-Accel-Redirect: проверка прав остаётся здесь, а байты
-    начинает отдавать nginx.
+    Файл течёт через Django и на сервере: nginx папку с работами учеников не
+    видит вовсе, ошибка в его настройке их не откроет. Медленного получателя
+    ждёт nginx, а не рабочий процесс сайта: ответ он забирает в свой буфер.
     """
     attachment = get_object_or_404(
         Attachment.objects.select_related("content_type"), pk=pk

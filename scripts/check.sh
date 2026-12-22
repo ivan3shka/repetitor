@@ -14,6 +14,12 @@ fi
 set -a; . ./.env; set +a
 PORT="${WEB_PORT:-8000}"
 
+if [ "${DEBUG:-0}" != "1" ]; then
+    echo "!! Это проверка для разработки, а в .env стоит DEBUG=0."
+    echo "   На сервере обновление и проверка — ./scripts/deploy.sh"
+    exit 1
+fi
+
 fail() {
     echo "!! ПРОВАЛ: $1"
     docker compose ps
@@ -35,6 +41,14 @@ done
 
 echo "==> Миграции"
 docker compose exec -T web python manage.py migrate --noinput || fail "миграции"
+
+echo "==> Настройки сервера (check --deploy)"
+# Секреты здесь одноразовые: проверяем не их, а настройки при DEBUG=0.
+docker compose exec -T -e DEBUG=0 -e ALLOWED_HOSTS=example.org \
+    -e SECRET_KEY="$(head -c 48 /dev/urandom | base64 -w0)" \
+    -e DATABASE_URL=postgres://check:only-for-this-check@db/none \
+    web python manage.py check --deploy --fail-level WARNING \
+    || fail "настройки для сервера с предупреждениями"
 
 echo "==> Тесты"
 docker compose exec -T web python manage.py test --noinput || fail "тесты"

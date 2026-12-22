@@ -14,13 +14,17 @@ import json
 import logging
 import urllib.error
 import urllib.request
+import uuid
 
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
 API_URL = "https://api.telegram.org/bot{token}/sendMessage"
+DOCUMENT_URL = "https://api.telegram.org/bot{token}/sendDocument"
 TIMEOUT = 10
+# Файл до 50 МБ с домашнего интернета уходит минутами.
+DOCUMENT_TIMEOUT = 300
 
 
 def send_message(chat_id, text, buttons=()):
@@ -52,8 +56,47 @@ def send_message(chat_id, text, buttons=()):
         data=payload,
         headers={"Content-Type": "application/json"},
     )
+    return _call(request, TIMEOUT)
+
+
+def send_document(chat_id, path, caption=""):
+    """Отправить файл с диска. Нужен бэкапам; предел Telegram — 50 МБ.
+
+    Ответ такой же, как у send_message: пустая строка или описание ошибки.
+    """
+    token = settings.TELEGRAM_BOT_TOKEN
+    if not token:
+        return "TELEGRAM_BOT_TOKEN пуст — отправлять некому"
+
+    # multipart/form-data руками: в стандартной библиотеке сборщика нет, а
+    # ради одного запроса подключать requests незачем.
+    boundary = uuid.uuid4().hex
+    fields = "".join(
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        for name, value in (("chat_id", chat_id), ("caption", caption))
+    )
+    head = (
+        f"{fields}--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="document"; filename="{path.name}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        content = path.read_bytes()
+    except OSError as error:
+        return str(error)
+    request = urllib.request.Request(
+        DOCUMENT_URL.format(token=token),
+        data=head.encode() + content + f"\r\n--{boundary}--\r\n".encode(),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    return _call(request, DOCUMENT_TIMEOUT)
+
+
+def _call(request, timeout):
+    """Выполнить запрос к Telegram. Пустая строка — успех, иначе ошибка."""
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             answer = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         # 403 — бота заблокировали, 400 — чат удалён. Тело ответа объясняет,

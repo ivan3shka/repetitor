@@ -1,3 +1,11 @@
+# Логи контейнеров без ограничения растут, пока не кончится диск, а вместе с
+# ним падает база. Храним по пять файлов на 10 МБ.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   db:
     image: postgres:16
@@ -12,16 +20,23 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    logging: *logging
     restart: unless-stopped
 
   web:
     build: .
-    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000
+    # Три процесса: пока один отдаёт файл, остальные отвечают другим.
+    command: >-
+      gunicorn config.wsgi:application --bind 0.0.0.0:8000
+      --workers 3 --timeout 60 --access-logfile -
+    logging: *logging
     env_file: .env
     volumes:
       - ./media:/app/media
     ports:
-      - "${WEB_PORT:-8000}:8000"
+      # Только этот компьютер. Без 127.0.0.1 докер открыл бы порт всему
+      # интернету, причём в обход ufw, и сайт был бы виден мимо nginx.
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -30,6 +45,7 @@ services:
   bot:
     build: .
     command: python manage.py run_bot
+    logging: *logging
     env_file: .env
     # Тот же том, что у web: бот сохраняет присланные файлы через общий
     # services.save_attachments, и лежать они должны там же, откуда их
@@ -49,6 +65,7 @@ services:
   cron:
     build: .
     command: /app/scripts/cron.sh
+    logging: *logging
     env_file: .env
     volumes:
       - ./media:/app/media
