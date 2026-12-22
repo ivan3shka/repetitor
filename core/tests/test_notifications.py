@@ -800,6 +800,7 @@ class TextTests(TestCase):
         self.assertNotIn(f"{starts_at:%H:%M}", text)
 
     def test_mark_survives_the_round_trip(self):
-        text = notifications.student_mark(self.student)
+        text = notifications.with_reply_mark("Аня", self.student)
         self.assertEqual(notifications.student_id_in(text), self.student.pk)
+        self.assertIsNone(notifications.homework_id_in(text))
         self.assertIsNone(notifications.student_id_in("без пометки"))

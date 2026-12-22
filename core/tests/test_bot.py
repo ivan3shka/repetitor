@@ -15,11 +15,17 @@ from asgiref.sync import async_to_sync
 from django.utils import timezone, translation
 from django.utils.formats import date_format
 
-from bot import albums, drafts, menu
+from bot import albums, drafts, menu, texts
 from bot.context import UserMiddleware
 from bot.handlers.feedback import SEND_NOW
-from core import files, services
-from core.choices import ActionKind, AuthorRole, Language, NotificationKind
+from core import files, notifications, services
+from core.choices import (
+    ActionKind,
+    AuthorRole,
+    Language,
+    NotificationKind,
+    RequestKind,
+)
 from core.models import (
     Attachment,
     Message,
@@ -638,7 +644,7 @@ class TutorReplyTests(BotTestCase):
 
     def test_reply_lands_in_the_student_thread(self):
         notice = make_message(
-            text=f"Сообщение в ленте · Аня · #{self.student.pk}", chat_id=TUTOR_CHAT
+            text=f"#{self.student.pk} · Сообщение в ленте · Аня", chat_id=TUTOR_CHAT
         )
         self.feed(
             message_update(
@@ -678,7 +684,7 @@ class TutorReplyTests(BotTestCase):
                 telegram_id=TUTOR_CHAT,
                 chat_id=TUTOR_CHAT,
                 reply_to_message=make_message(
-                    text=f"Сообщение в ленте · Аня · #{self.student.pk}",
+                    text=f"#{self.student.pk} · Сообщение в ленте · Аня",
                     chat_id=TUTOR_CHAT,
                 ),
             )
@@ -763,8 +769,8 @@ class TutorReplyTests(BotTestCase):
                 chat_id=TUTOR_CHAT,
                 reply_to_message=make_message(
                     text=(
-                        f"Сообщение в ленте · Аня · #{self.student.pk}\n"
-                        f"Домашка до 1 января · #дз{foreign.pk}"
+                        f"#{self.student.pk} #дз{foreign.pk} · "
+                        "Сообщение в ленте · Аня"
                     ),
                     chat_id=TUTOR_CHAT,
                 ),
@@ -774,6 +780,72 @@ class TutorReplyTests(BotTestCase):
         reply = Message.objects.get(author=self.tutor)
         self.assertEqual(reply.thread.student, self.student)
         self.assertIsNone(reply.homework, "чужая домашка не подцепится")
+
+    def reply_to(self, text):
+        self.feed(
+            message_update(
+                text="ответ",
+                telegram_id=TUTOR_CHAT,
+                chat_id=TUTOR_CHAT,
+                reply_to_message=make_message(text=text, chat_id=TUTOR_CHAT),
+            )
+        )
+
+    def test_a_number_in_the_name_does_not_steal_the_reply(self):
+        """Имя ученик пишет сам: «Аня #3» не должна увести ответ ученику №3."""
+        other = make_student(email="boris@test.local")
+        self.student.full_name = f"#{other.pk} · Аня #{other.pk}"
+        self.student.save(update_fields=["full_name"])
+        self.send_to_feed(text=f"#{other.pk} · вопрос")
+        notice = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE).text
+        # Карточку берём до ответа: после него лента уйдёт из непрочитанных.
+        card = texts.unread_card(services.unread_threads()[0])
+
+        for text in (notice, card):
+            with self.subTest(text=text):
+                Message.objects.filter(author=self.tutor).delete()
+                self.reply_to(text)
+                answer = Message.objects.get(author=self.tutor)
+                self.assertEqual(answer.thread.student, self.student)
+
+    def test_a_homework_number_in_the_question_does_not_check_it(self):
+        """«#дз5» в тексте вопроса — просто слова, домашка не проверена."""
+        homework = make_homework(self.student)
+        self.send_to_feed(text=f"#дз{homework.pk} не понимаю")
+        notice = Notification.objects.get(kind=NotificationKind.NEW_MESSAGE).text
+
+        self.reply_to(notice)
+
+        self.assertIsNone(Message.objects.get(author=self.tutor).homework)
+
+    def test_other_notices_never_address_a_student(self):
+        """Перенос и его сводка — с чужими словами, но без адресата.
+
+        Имя нарочно выглядит как настоящая пометка: если сообщение начнётся
+        с него, ответ уйдёт не тому.
+        """
+        other = make_student(email="boris@test.local")
+        self.student.full_name = f"#{other.pk} · Аня"
+        self.student.save(update_fields=["full_name"])
+        lesson = make_lesson(self.student)
+
+        for kind, wanted in (
+            (RequestKind.MOVE, lesson.starts_at_utc + timedelta(days=1)),
+            (RequestKind.CANCEL, None),
+        ):
+            request = RescheduleRequest(
+                lesson=lesson,
+                kind=kind,
+                requested_starts_at_utc=wanted,
+                student_comment=f"#{other.pk} · прошу",
+            )
+            for text in (
+                notifications.reschedule_request(self.tutor, request),
+                texts.reschedule_summary(request),
+            ):
+                with self.subTest(text=text):
+                    self.reply_to(text)
+                    self.assertEqual(Message.objects.count(), 0)
 
     def test_reply_without_a_mark_is_explained(self):
         self.feed(

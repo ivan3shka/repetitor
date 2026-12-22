@@ -19,7 +19,7 @@ from core.notifications import (
     homework_id_in,
     homework_line,
     student_id_in,
-    student_mark,
+    with_reply_mark,
 )
 
 
@@ -146,10 +146,11 @@ PREVIEW = 200
 
 def unread_card(item):
     """Одна лента, ждущая ответа. С пометкой «#42» — на неё и отвечают реплаем."""
-    lines = [f"{item.student.full_name} · {student_mark(item.student)}"]
-    # Пометка домашки — та же, что в уведомлении: ответить реплаем можно
-    # и сюда, и туда, и событие ученику должно получиться одно и то же.
-    homework_note = homework_line(item.last.homework if item.last else None)
+    homework = item.last.homework if item.last else None
+    # Пометка — та же, что в уведомлении: ответить реплаем можно и сюда,
+    # и туда, и событие ученику должно получиться одно и то же.
+    lines = [with_reply_mark(item.student.full_name, item.student, homework)]
+    homework_note = homework_line(homework)
     if homework_note:
         lines.append(homework_note)
     lines.append(
@@ -288,14 +289,18 @@ def bad_button():
 
 
 def reschedule_summary(reschedule):
-    """Короткая строка о запросе: кто, когда, куда просит."""
+    """Короткая строка о запросе: кто, когда, куда просит.
+
+    Начинаем со своего слова, а не с имени: его пишет сам ученик (почему это
+    важно — у REPLY_MARK в core/notifications.py).
+    """
     student = reschedule.lesson.student
     if reschedule.requested_starts_at_utc is None:
-        return gettext("%(name)s: отмена урока %(when)s") % {
+        return gettext("Запрос · %(name)s: отмена урока %(when)s") % {
             "name": student.full_name,
             "when": when(reschedule.lesson.starts_at_utc),
         }
-    return gettext("%(name)s: %(when)s → %(wanted)s") % {
+    return gettext("Запрос · %(name)s: %(when)s → %(wanted)s") % {
         "name": student.full_name,
         "when": when(reschedule.lesson.starts_at_utc),
         "wanted": when(reschedule.requested_starts_at_utc),

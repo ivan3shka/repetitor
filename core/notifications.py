@@ -17,56 +17,59 @@ from django.utils.translation import gettext
 from core.choices import RequestKind, RequestStatus
 from core.locale import day, user_context, when
 
-# Пометки в сообщении репетитору: по ним реплай в боте находит, чью ленту
-# продолжать и к какой домашке относится ответ. Ставим и читаем в одном месте,
-# чтобы формат не разъехался.
+# Пометка в сообщении репетитору: «#42 · …», а для работы по домашке —
+# «#42 #дз17 · …». По ней реплай в боте находит, чью ленту продолжать и к какой
+# домашке относится ответ. Ставим и читаем в одном месте, чтобы формат не
+# разъехался.
+#
+# Пометка всегда стоит в самом начале, и читаем мы её только там. Дальше идёт
+# текст, который пишут сами ученики: имя, вопрос, комментарий. Ищи мы пометку
+# по всему сообщению — ученик с именем «Вася #3» увёл бы ответ ученику №3.
+# Отсюда правило: сообщение репетитору не может начинаться с чужого текста.
+# Впереди — либо пометка, либо наши собственные слова.
 #
 # Пометки не переводятся нарочно. Переведи их — и регулярка перестанет
 # находить своё же: сообщение писалось на языке репетитора, а разбирается
 # потом, когда активен уже неизвестно какой.
-STUDENT_MARK = re.compile(r"#(\d+)")
-# «#дз17» под «#(\d+)» не подходит: после решётки идёт буква. Поэтому две
-# пометки в одном тексте не путаются между собой.
-HOMEWORK_MARK = re.compile(r"#дз(\d+)")
+REPLY_MARK = re.compile(r"#(\d+)(?: #дз(\d+))? · ")
 
 # Сколько букв сообщения показываем в уведомлении. Дальше — в ленте.
 PREVIEW = 200
 
 
-def student_mark(student):
-    """«#42» — метка ученика для ответа реплаем."""
-    return f"#{student.pk}"
+def with_reply_mark(text, student, homework=None):
+    """Поставить перед текстом пометку «#42 · » — на такое отвечают реплаем.
+
+    С домашкой получается «#42 #дз17 · »: ответ реплаем попадёт в неё же.
+    """
+    mark = f"#{student.pk}"
+    if homework is not None:
+        mark += f" #дз{homework.pk}"
+    return f"{mark} · {text}"
 
 
 def student_id_in(text):
-    """Чью ленту продолжает этот текст. None — пометки нет."""
-    found = STUDENT_MARK.search(text or "")
+    """Чью ленту продолжает этот текст. None — пометки в начале нет."""
+    # match, а не search: он смотрит только в начало строки.
+    found = REPLY_MARK.match(text or "")
     return int(found.group(1)) if found else None
-
-
-def homework_mark(homework):
-    """«#дз17» — метка домашки, чтобы ответ реплаем попал в неё же."""
-    return f"#дз{homework.pk}"
 
 
 def homework_id_in(text):
-    """К какой домашке относится этот текст. None — пометки нет."""
-    found = HOMEWORK_MARK.search(text or "")
-    return int(found.group(1)) if found else None
+    """К какой домашке относится этот текст. None — пометки в начале нет."""
+    found = REPLY_MARK.match(text or "")
+    return int(found.group(2)) if found and found.group(2) else None
 
 
 def homework_line(homework):
-    """Строка «к какой домашке» с пометкой для ответа. Пусто — домашки нет.
+    """Строка «к какой домашке» — для человека. Пусто — домашки нет.
 
-    Одна на уведомление репетитору и на карточку непрочитанного: ответить
-    реплаем можно и туда, и туда, и пометка должна быть в обеих.
+    Одна на уведомление репетитору и на карточку непрочитанного. Бот её не
+    читает: номер домашки для ответа стоит в пометке, в начале сообщения.
     """
     if homework is None:
         return ""
-    return gettext("Домашка до %(due)s · %(mark)s") % {
-        "due": day(homework.due_at_utc),
-        "mark": homework_mark(homework),
-    }
+    return gettext("Домашка до %(due)s") % {"due": day(homework.due_at_utc)}
 
 
 def _files(count):
@@ -245,8 +248,11 @@ def new_message(reader, student, message, files=0, homework=None):
     """
     with user_context(reader):
         lines = [
-            gettext("Сообщение в ленте · %(name)s · %(mark)s")
-            % {"name": student.full_name, "mark": student_mark(student)}
+            with_reply_mark(
+                gettext("Сообщение в ленте · %(name)s") % {"name": student.full_name},
+                student,
+                homework,
+            )
         ]
         homework_note = homework_line(homework)
         if homework_note:
@@ -276,17 +282,21 @@ def reschedule_request(reader, request):
 
     Отмена решения не требует и применяется сразу, поэтому про неё написано
     в прошедшем времени: подтверждать репетитору нечего, это уведомление.
+
+    Начинаем со своего слова, а не с имени: имя пишет сам ученик, и «#3 Вася»
+    в начале сошло бы за пометку. Самой пометки здесь нет нарочно: решение
+    принимают кнопками, а ответ реплаем ушёл бы в ленту, оставив запрос висеть.
     """
     with user_context(reader):
         student = request.lesson.student
         if request.kind == RequestKind.CANCEL:
-            head = gettext("%(name)s отменил(а) урок %(when)s.") % {
+            head = gettext("Отмена: %(name)s отменил(а) урок %(when)s.") % {
                 "name": student.full_name,
                 "when": when(request.lesson.starts_at_utc),
             }
         else:
             head = gettext(
-                "%(name)s просит перенести урок %(when)s на %(wanted)s."
+                "Запрос: %(name)s просит перенести урок %(when)s на %(wanted)s."
             ) % {
                 "name": student.full_name,
                 "when": when(request.lesson.starts_at_utc),
