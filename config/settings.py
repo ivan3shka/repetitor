@@ -2,12 +2,15 @@ from pathlib import Path
 
 import environ
 
+from config.guards import require_safe_settings
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(
     DEBUG=(bool, False),
     ALLOWED_HOSTS=(list, []),
     TRUST_PROXY_IP=(bool, False),
+    DJANGO_BUILD=(bool, False),
 )
 
 env_file = BASE_DIR / ".env"
@@ -78,6 +81,15 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {"default": env.db("DATABASE_URL")}
+
+# На сервере (DEBUG=0) с секретами из образца не запускаемся. DJANGO_BUILD
+# ставит только Dockerfile на время сборки: настоящих секретов там нет.
+if not DEBUG and not env("DJANGO_BUILD"):
+    require_safe_settings(
+        secret_key=SECRET_KEY,
+        allowed_hosts=ALLOWED_HOSTS,
+        db_password=DATABASES["default"]["PASSWORD"],
+    )
 
 # Свой User: логин по email, роль, язык и пояс. Менять этот параметр
 # можно только на пустой базе — Django привязывает к нему миграции.

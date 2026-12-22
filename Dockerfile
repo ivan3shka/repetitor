@@ -19,7 +19,7 @@ COPY . .
 
 # Переводы: из django.po собираем django.mo, который читает Django. В git
 # лежит только .po, поэтому собранный файл не может от него отстать.
-RUN SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
+RUN DJANGO_BUILD=1 SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
     python manage.py compilemessages
 
 # Собираем статику в образ. Отдаёт её whitenoise, а берёт из STATIC_ROOT, и
@@ -28,5 +28,5 @@ RUN SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
 #
 # Ключи здесь фальшивые и нужны только чтобы настройки прочитались: до базы
 # collectstatic не доходит, а настоящие секреты в образ попадать не должны.
-RUN SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
+RUN DJANGO_BUILD=1 SECRET_KEY=build-only DATABASE_URL=postgres://none@none/none \
     python manage.py collectstatic --noinput
