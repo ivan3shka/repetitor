@@ -1,0 +1,185 @@
+/* Дизайн-система сайта, §11 ТЗ. Общая для лендинга, входа и кабинетов.
+
+   Идея — «Начала» Евклида в издании Оливера Бирна (1847): теоремы там
+   доказаны цветными фигурами. Отсюда синий, жёлтый, красный и чернила,
+   плоские фигуры без теней и курсив математических букв.
+
+   Те же цвета продублированы в tailwind.config в base.html: меняешь здесь —
+   меняй и там. */
+
+@font-face {
+  font-family: "Geologica";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/geologica-cyrillic-wght-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Geologica";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/geologica-cyrillic-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "Geologica";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/geologica-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geologica";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/geologica-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Только для математических букв: a, b, c. */
+@font-face {
+  font-family: "STIX Two";
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/stix-two-text-latin-500-italic.woff2") format("woff2");
+}
+
+:root {
+  --paper: #F1F4FB;
+  --grid: #D3DAEB;
+  --ink: #12172B;
+  --ink-soft: #525B77;
+  --surface: #FFFFFF;
+  --blue: #1F3FC4;
+  --blue-deep: #18329E;
+  --sky: #DDE5FF;
+  --sun: #FFC52E;
+  --red: #E8452C;   /* заливка фигур */
+  --pen: #C4301A;   /* тот же красный потемнее: им можно писать мелкий текст */
+}
+
+html { scroll-behavior: smooth; scroll-padding-top: 63px; }
+body { background: var(--paper); font-optical-sizing: auto; }
+::selection { background: var(--sun); color: var(--ink); }
+
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.on-blue :focus-visible { outline-color: var(--sun); }
+
+.math { font-family: "STIX Two", "Times New Roman", serif; font-style: italic; font-weight: 500; }
+.math sup { font-size: .62em; line-height: 0; font-style: normal; }
+
+/* --- Кнопки ------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border-radius: 8px; padding: .8rem 1.4rem;
+  font-weight: 600; line-height: 1.3; text-align: center;
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .6; }
+.btn-blue { background: var(--blue); color: #fff; }
+.btn-blue:hover { background: var(--ink); }
+.btn-sun { background: var(--sun); color: var(--ink); }
+.btn-sun:hover { background: #fff; }
+.btn-line { border: 1.5px solid currentColor; }
+.btn-line:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+.on-blue .btn-line:hover { background: #fff; border-color: #fff; color: var(--ink); }
+
+.text-link {
+  text-decoration: underline; text-decoration-thickness: 2px;
+  text-decoration-color: var(--sun); text-underline-offset: .3em;
+}
+.text-link:hover { text-decoration-color: currentColor; }
+
+/* --- Меню кабинетов ----------------------------------------------------- */
+
+.nav-link {
+  position: relative; white-space: nowrap; padding: .35rem 0;
+  font-size: 14px; line-height: 1.5; color: var(--ink-soft);
+}
+.nav-link:hover { color: var(--ink); }
+.nav-link[aria-current] { color: var(--ink); font-weight: 600; }
+.nav-link[aria-current]::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--blue);
+}
+.nav-scroll { overflow-x: auto; scrollbar-width: none; }
+.nav-scroll::-webkit-scrollbar { display: none; }
+
+/* --- Лендинг: заголовки ------------------------------------------------- */
+
+.display {
+  font-weight: 700; letter-spacing: -.04em; line-height: 1.02;
+  text-wrap: balance; overflow-wrap: break-word;
+}
+.display-hero { font-size: clamp(2.6rem, 6.1vw, 5.6rem); }
+.display-section { font-size: clamp(2.1rem, 4.4vw, 3.9rem); }
+.display-price { font-size: clamp(4.5rem, 13vw, 11.5rem); line-height: .86; letter-spacing: -.06em; }
+
+/* Пока шрифт и GSAP не загрузились, заголовок спрятан, чтобы не мигнул перед
+   появлением. Класс motion ставит скрипт в <head>, без JS его нет. Анимация —
+   страховка: если скрипт не доехал, через 2 секунды заголовок покажется сам. */
+.motion [data-hero-title] { visibility: hidden; animation: show-anyway 0s 2s forwards; }
+@keyframes show-anyway { to { visibility: visible; } }
+
+/* --- Лендинг: теорема Пифагора ------------------------------------------ */
+
+.proof svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* Светлый шов: после сдвига видно, что прямоугольник сложен из двух треугольников. */
+.proof polygon { stroke: var(--paper); stroke-width: 2.5; stroke-linejoin: round; }
+.proof .dim { font-size: 25px; fill: var(--ink); }
+.proof .area { font-size: 42px; fill: var(--ink); }
+.proof .sup { font-size: .6em; font-style: normal; }
+.proof-handle { cursor: ew-resize; touch-action: none; outline: none; }
+.proof-handle .ring { fill: #fff; stroke: var(--ink); stroke-width: 3; transition: r .18s ease; }
+.proof-handle:hover .ring, .proof-handle.is-dragging .ring { r: 14px; }
+.proof-handle:focus-visible .ring { stroke: var(--blue); stroke-width: 6; }
+
+/* --- Лендинг: фигуры направлений ---------------------------------------- */
+
+.figure-stroke { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* --- Лендинг: ход занятий ----------------------------------------------- */
+
+.steps { position: relative; }
+.steps-line { position: absolute; pointer-events: none; }
+.step { position: relative; z-index: 1; }  /* точки поверх линии */
+.step-dot {
+  display: block; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--sun); border: 3px solid var(--ink);
+}
+@media (max-width: 1023px) {
+  .steps-line { left: 8.5px; top: 10px; bottom: 0; width: 3px; background: var(--blue); transform-origin: top; }
+  .steps-line svg { display: none; }
+  .step { padding: 0 0 2.5rem 2.75rem; }
+  .step:last-child { padding-bottom: 0; }
+  .step-dot { position: absolute; left: 0; top: 4px; }
+}
+@media (min-width: 1024px) {
+  /* Четыре точки стоят на кривой: каждая следующая на 64px выше. */
+  .steps-list { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 2rem; }
+  .steps-line { left: 0; right: 0; top: 0; height: 212px; }
+  .steps-line svg { width: 100%; height: 100%; overflow: visible; }
+  .step { padding-top: calc(var(--rise) * 64px); }
+  .step-dot { margin-bottom: 1.75rem; }
+}
+
+/* --- Лендинг: вопросы --------------------------------------------------- */
+
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+.faq-sign { transition: transform .25s ease; }
+details[open] .faq-sign { transform: rotate(45deg); }
+@supports (interpolate-size: allow-keywords) {
+  .faq { interpolate-size: allow-keywords; }
+  .faq details::details-content {
+    height: 0; overflow: clip;
+    transition: height .3s ease, content-visibility .3s allow-discrete;
+  }
+  .faq details[open]::details-content { height: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0s !important; }
+}
