@@ -676,9 +676,9 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
     Прошедшие уроки и всё, что не `planned` (проведённое, отменённое,
     перенесённое вручную), не трогаются ни при каких условиях: это история.
 
-    Дата осталась в новом расписании — урок правится на месте, чтобы
-    привязанная к нему домашка никуда не делась. Даты больше нет — сменился
-    день недели, серию выключили, день закрыли исключением — строка удаляется.
+    Дата осталась в новом расписании — урок правится на месте. Даты больше
+    нет — сменился день недели, серию выключили, день закрыли исключением —
+    урок уходит из расписания, а его домашка остаётся: см. _drop_series_lesson.
     """
     now = now or timezone.now()
     horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
@@ -693,8 +693,7 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
 
     updated = 0
     moved = []
-    gone = []
-    # list() до цикла: внутри мы удаляем строки, а менять то, по чему идёшь, — плохо.
+    dropped = []
     planned = list(
         series.lessons.filter(
             status=LessonStatus.PLANNED,
@@ -705,8 +704,7 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
     for lesson in planned:
         starts_at = schedule.get(lesson.series_date)
         if starts_at is None:
-            gone.append(lesson.starts_at_utc)
-            lesson.delete()
+            dropped.append(lesson)
             continue
         if (
             lesson.starts_at_utc != starts_at
@@ -725,6 +723,19 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
             updated += 1
 
     created = _create_missing_lessons(series, schedule)
+
+    # Убираем лишнее после того, как построили новое: домашке со старого урока
+    # нужно, куда переехать. Моменты запоминаем до удаления строк.
+    gone = [lesson.starts_at_utc for lesson in dropped]
+    replacements = {
+        _week_of(lesson.series_date): lesson
+        for lesson in series.lessons.filter(
+            status=LessonStatus.PLANNED, series_date__in=list(schedule)
+        )
+    }
+    for lesson in dropped:
+        _drop_series_lesson(lesson, replacements.get(_week_of(lesson.series_date)), now)
+
     change = SeriesChange(
         created=len(created),
         updated=updated,
@@ -735,6 +746,40 @@ def apply_series_change(series, from_date=None, now=None, weeks=None):
     )
     notify_about_series_change(series.student, change)
     return change
+
+
+def _week_of(day):
+    """Неделя даты: пара (год, номер недели), чтобы Новый год её не разорвал."""
+    return day.isocalendar()[:2]
+
+
+def _drop_series_lesson(lesson, replacement, now):
+    """Убрать из расписания урок, которого в серии больше нет.
+
+    Домашку вместе с уроком не удаляем: ученик её, возможно, уже сделал, а
+    каскад унёс бы и текст, и файлы с условием, молча. Поэтому:
+
+    - на той же неделе у серии есть другой урок (`replacement`) — домашка
+      переезжает на него, старый урок удаляется;
+    - переехать некуда — урок не удаляется, а отменяется, и домашка остаётся
+      при нём. Отдельное «урок отменён» не шлём: про всю правку ученику уходит
+      одно сообщение из notify_about_series_change.
+    """
+    if replacement is not None:
+        lesson.homeworks.update(lesson=replacement)
+    elif lesson.homeworks.exists():
+        lesson.status = LessonStatus.CANCELLED
+        lesson.cancelled_by = Role.TUTOR
+        # Дату серии освобождаем. Иначе генерация сочла бы день отработанным,
+        # и после возврата к прежнему дню недели урок на нём не появился бы.
+        lesson.series_date = None
+        lesson.save(update_fields=["status", "cancelled_by", "series_date"])
+        # Просьба перенести этот урок больше ни о чём, а слот она держит.
+        lesson.reschedule_requests.filter(status=RequestStatus.PENDING).update(
+            status=RequestStatus.REJECTED, resolved_at=now
+        )
+        return
+    lesson.delete()
 
 
 def notify_about_series_change(student, change):
@@ -915,7 +960,8 @@ def stop_series(series, now=None):
 
     Будущие уроки серии исчезают из расписания — договорённости больше нет,
     и держать по ней занятия не за что. Прошедшие, проведённые и отменённые
-    остаются: это история (§5 ТЗ).
+    остаются: это история (§5 ТЗ). Урок, к которому задана домашка, остаётся
+    отменённым — вместе с домашкой.
 
     Строку не удаляем, а выключаем: по ней видно, когда и как человек
     занимался, и на неё ссылаются прошедшие уроки.

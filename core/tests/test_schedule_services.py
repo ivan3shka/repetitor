@@ -24,11 +24,13 @@ from core.choices import (
     ExceptionType,
     LessonStatus,
     Mode,
+    NotificationKind,
     RequestStatus,
+    Role,
     Weekday,
 )
-from core.models import Homework, Lesson
-from core.tests.base import TestCase
+from core.models import Homework, Lesson, Notification
+from core.tests.base import MediaTestCase, TestCase
 from core.tests.factories import (
     make_availability,
     make_exception,
@@ -37,6 +39,7 @@ from core.tests.factories import (
     make_series,
     make_student,
     make_tutor,
+    make_upload,
 )
 
 UTC = ZoneInfo("UTC")
@@ -527,7 +530,7 @@ class FreeSlotsTests(TestCase):
         )
 
 
-class ApplySeriesChangeTests(TestCase):
+class ApplySeriesChangeTests(MediaTestCase):
     """apply_series_change: изменение серии с указанной даты вперёд."""
 
     def setUp(self):
@@ -570,6 +573,64 @@ class ApplySeriesChangeTests(TestCase):
 
         self.assertEqual(Homework.objects.count(), 1)
         self.assertEqual(Homework.objects.first().lesson_id, lesson.pk)
+
+    def homework_on(self, day):
+        homework = Homework.objects.create(
+            lesson=self.lesson_on(day), text="№ 1–5", due_at_utc=utc(2026, 9, 20, 12)
+        )
+        services.save_attachments(
+            homework, [make_upload()], uploaded_by=self.tutor
+        )
+        return homework
+
+    def test_homework_moves_with_the_weekday(self):
+        """Вторник стал четвергом — домашка переезжает на четверг той же недели."""
+        homework = self.homework_on(TUESDAYS[1])
+        self.series.weekday = Weekday.THURSDAY
+        self.series.save(update_fields=["weekday"])
+
+        services.apply_series_change(self.series, now=NOW)
+
+        homework.refresh_from_db()
+        self.assertEqual(homework.lesson.series_date, date(2026, 9, 17))
+        self.assertEqual(homework.lesson.status, LessonStatus.PLANNED)
+        self.assertEqual(homework.attachments.count(), 1, "файл с условием на месте")
+        self.assertEqual(Lesson.objects.count(), 4, "старый вторник удалён")
+
+    def test_homework_stays_on_a_cancelled_lesson_when_the_series_stops(self):
+        """Переехать некуда — урок отменяется, домашка остаётся при нём."""
+        homework = self.homework_on(TUESDAYS[1])
+        make_hold(homework.lesson, utc(2026, 9, 16, 7))
+        Notification.objects.all().delete()
+
+        change = services.stop_series(self.series, now=NOW)
+
+        homework.refresh_from_db()
+        self.assertEqual(homework.lesson.status, LessonStatus.CANCELLED)
+        self.assertEqual(homework.lesson.cancelled_by, Role.TUTOR)
+        self.assertEqual(homework.attachments.count(), 1)
+        self.assertEqual(Lesson.objects.count(), 1, "уроки без домашки удалены")
+        self.assertEqual(change.deleted, 4)
+        self.assertEqual(
+            homework.lesson.reschedule_requests.get().status, RequestStatus.REJECTED
+        )
+        self.assertEqual(
+            [item.kind for item in Notification.objects.filter(user=self.student)],
+            [NotificationKind.SCHEDULE_CHANGED],
+            "одно сообщение на всю правку",
+        )
+
+    def test_a_day_with_homework_can_come_back(self):
+        """Выходной отменили — урок на этот день строится снова."""
+        homework = self.homework_on(TUESDAYS[2])
+        closed = make_exception(TUESDAYS[2], type=ExceptionType.CLOSED)
+        services.apply_series_change(self.series, now=NOW)
+        closed.delete()
+
+        services.extend_schedule(now=NOW)
+
+        self.assertEqual(self.lesson_on(TUESDAYS[2]).status, LessonStatus.PLANNED)
+        self.assertTrue(Homework.objects.filter(pk=homework.pk).exists())
 
     def test_change_applies_only_from_the_given_date(self):
         """До указанной даты расписание остаётся прежним."""
