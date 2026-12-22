@@ -23,6 +23,7 @@ class HomeworkTests(TestCase):
 
 class ThreadTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student()
         self.tutor = make_tutor()
         self.thread = Thread.objects.create(student=self.student)
@@ -70,6 +71,7 @@ class ThreadTests(TestCase):
 
 class AttachmentTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student()
         self.tutor = make_tutor()
 

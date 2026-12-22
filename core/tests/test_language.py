@@ -64,6 +64,7 @@ class AuthenticatedSwitchTests(TestCase):
     """У авторизованного выбор языка — это настройка профиля."""
 
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local")
         self.client.force_login(self.student)
 

@@ -21,6 +21,7 @@ class AnonymousVisitorTests(TestCase):
 
 class CabinetFormTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor()
         self.student = make_student(email="anna@test.local", full_name="Анна Соколова")
         self.client.force_login(self.student)
@@ -99,6 +100,7 @@ class InviteTests(TestCase):
     """Предложение оставить отзыв после пятого урока — один раз (§7 и §10 ТЗ)."""
 
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor()
         self.student = make_student()
 
@@ -134,6 +136,7 @@ class InviteTests(TestCase):
 
 class AdminTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor(is_staff=True, is_superuser=True)
         self.student = make_student(full_name="Анна Соколова")
         self.client.force_login(self.tutor)
@@ -176,6 +179,7 @@ class LandingTests(TestCase):
     """Показываем опубликованные, без звёзд и независимо от языка (§6 и §12 ТЗ)."""
 
     def setUp(self):
+        super().setUp()
         make_tutor()
         self.student = make_student(full_name="Анна Соколова")
 
@@ -216,6 +220,7 @@ class ReviewThrottleTests(TestCase):
     """Порог на отзывы: каждый — уведомление репетитору (§10 и §13 ТЗ)."""
 
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor()
         self.student = make_student()
         self.limit, _window = services.ACTION_LIMITS[ActionKind.REVIEW]
@@ -276,6 +281,7 @@ class ReviewValidationTests(TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         make_tutor()
         self.student = make_student()
 

@@ -30,6 +30,7 @@ class AnonymousVisitorTests(TestCase):
 
 class CabinetPagesTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local", full_name="Анна Соколова")
         self.client.force_login(self.student)
 
@@ -101,6 +102,7 @@ class CabinetPagesTests(TestCase):
 
 class TimezoneDetectionTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student()
         self.client.force_login(self.student)
 
@@ -145,6 +147,7 @@ class ForeignObjectTests(TestCase):
     """Чужой объект отдаёт 404, а не 403: о его существовании не намекаем."""
 
     def setUp(self):
+        super().setUp()
         self.anna = make_student(email="anna@test.local")
         self.boris = make_student(email="boris@test.local")
         self.anna_lesson = make_lesson(self.anna)
@@ -169,6 +172,7 @@ class ForeignObjectTests(TestCase):
 
 class OwnObjectHelperTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.anna = make_student(email="anna@test.local")
         self.boris = make_student(email="boris@test.local")
 

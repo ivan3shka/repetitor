@@ -13,6 +13,7 @@ from core.tests.factories import make_lesson, make_series, make_student
 
 class LessonTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student()
         self.series = make_series(self.student)
 

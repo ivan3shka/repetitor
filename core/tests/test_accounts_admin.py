@@ -17,6 +17,7 @@ ADD_USER_URL = "admin:core_user_add"
 
 class StudentCreationTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor(is_staff=True, is_superuser=True)
         self.client.force_login(self.tutor)
 

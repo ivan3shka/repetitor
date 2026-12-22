@@ -35,6 +35,7 @@ UTC = ZoneInfo("UTC")
 
 class AdminPagesTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor(is_staff=True, is_superuser=True)
         self.client.force_login(self.tutor)
 
@@ -102,6 +103,7 @@ class StaffWithoutPermissionsTests(TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         self.tutor = make_tutor()
         self.student = make_student()
         self.thread = services.get_thread(self.student)

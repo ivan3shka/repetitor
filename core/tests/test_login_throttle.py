@@ -20,6 +20,7 @@ OTHER_IP = "203.0.113.99"
 
 class LoginThrottleTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local")
 
     def _try_login(self, password="не тот пароль", ip=MY_IP):
@@ -152,6 +153,7 @@ class ClientIpTests(TestCase):
 
 class PurgeCommandTests(TestCase):
     def setUp(self):
+        super().setUp()
         services.register_failed_login(MY_IP, "anna@test.local")
         self.fresh = LoginAttempt.objects.get()
         self.old = LoginAttempt.objects.create(ip=OTHER_IP, email="boris@test.local")
@@ -190,6 +192,7 @@ class ResetScopeTests(TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         self.victim = make_student(email="anna@test.local")
         self.attacker = make_student(email="petr@test.local")
 
@@ -243,6 +246,7 @@ class EmailThrottleTests(TestCase):
     """Счётчик по логину: перебор с меняющихся адресов в счётчик по IP не упирается."""
 
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local")
 
     def _guess(self, ip):

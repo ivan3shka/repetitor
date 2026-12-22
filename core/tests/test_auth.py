@@ -14,6 +14,7 @@ NEW_PASSWORD = "sovsem-drugoi-parol-42"
 
 class LoginTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local")
 
     def test_login_page_opens(self):
@@ -68,6 +69,7 @@ class LoginTests(TestCase):
 
 class PasswordChangeTests(TestCase):
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local")
         self.client.force_login(self.student)
 
@@ -99,6 +101,7 @@ class MustChangePasswordTests(TestCase):
     """Флаг стоит — кабинет закрыт, пока пароль не сменён."""
 
     def setUp(self):
+        super().setUp()
         self.student = make_student(email="anna@test.local")
         self.issued = services.issue_password(self.student)
         self.student.refresh_from_db()
