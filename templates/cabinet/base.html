@@ -3,30 +3,31 @@
 
 {# Кабинет: своя шапка с меню вместо якорей лендинга. #}
 {% block header %}
-<header class="sticky top-0 z-20 border-b border-grid bg-paper/95 backdrop-blur-sm">
-  <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6">
+<header class="sticky top-0 z-20 border-b border-grid bg-surface">
+  <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6">
 
-    <a href="{% url 'cabinet' %}" class="font-head text-lead font-semibold tracking-tight text-ink">
+    <a href="{% url 'cabinet' %}" class="mr-2 flex items-center gap-2.5 font-head text-lead font-semibold tracking-tight text-ink">
+      {% include "partials/mark.html" %}
       {% translate "Кабинет" %}
     </a>
 
-    <nav class="flex items-center gap-4" aria-label="{% translate 'Разделы кабинета' %}">
-      <a href="{% url 'cabinet' %}" class="text-small {% if request.resolver_match.url_name == 'cabinet' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+    <nav class="nav-scroll order-last flex w-full items-center gap-5 lg:order-none lg:w-auto" aria-label="{% translate 'Разделы кабинета' %}">
+      <a href="{% url 'cabinet' %}" class="nav-link" {% if request.resolver_match.url_name == 'cabinet' %}aria-current="page"{% endif %}>
         {% translate "Главная" %}
       </a>
-      <a href="{% url 'schedule' %}" class="text-small {% if request.resolver_match.url_name == 'schedule' or request.resolver_match.url_name == 'lesson' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+      <a href="{% url 'schedule' %}" class="nav-link" {% if request.resolver_match.url_name == 'schedule' or request.resolver_match.url_name == 'lesson' %}aria-current="page"{% endif %}>
         {% translate "Расписание" %}
       </a>
-      <a href="{% url 'homework_list' %}" class="text-small {% if request.resolver_match.url_name == 'homework_list' or request.resolver_match.url_name == 'homework' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+      <a href="{% url 'homework_list' %}" class="nav-link" {% if request.resolver_match.url_name == 'homework_list' or request.resolver_match.url_name == 'homework' %}aria-current="page"{% endif %}>
         {% translate "Домашка" %}
       </a>
-      <a href="{% url 'feedback' %}" class="text-small {% if request.resolver_match.url_name == 'feedback' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+      <a href="{% url 'feedback' %}" class="nav-link" {% if request.resolver_match.url_name == 'feedback' %}aria-current="page"{% endif %}>
         {% translate "Лента" %}
       </a>
-      <a href="{% url 'review' %}" class="text-small {% if request.resolver_match.url_name == 'review' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+      <a href="{% url 'review' %}" class="nav-link" {% if request.resolver_match.url_name == 'review' %}aria-current="page"{% endif %}>
         {% translate "Отзыв" %}
       </a>
-      <a href="{% url 'profile' %}" class="text-small {% if request.resolver_match.url_name == 'profile' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+      <a href="{% url 'profile' %}" class="nav-link" {% if request.resolver_match.url_name == 'profile' %}aria-current="page"{% endif %}>
         {% translate "Профиль" %}
       </a>
     </nav>
@@ -36,7 +37,7 @@
       <a href="{% url 'index' %}" class="text-small text-ink-soft hover:text-ink">{% translate "На сайт" %}</a>
       <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
-        <button type="submit" class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink">
+        <button type="submit" class="rounded-ctl border border-ink px-3 py-1.5 text-small text-ink hover:bg-ink hover:text-white">
           {% translate "Выйти" %}
         </button>
       </form>

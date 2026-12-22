@@ -5,7 +5,7 @@
 {% endcomment %}
 <a href="{% url 'lesson' lesson.pk %}"
    class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3 hover:border-ink">
-  <span class="font-head text-lead font-semibold text-ink">{{ lesson.starts_at_utc|date:"H:i" }}</span>
+  <span class="font-head text-lead font-semibold tabular-nums text-blue">{{ lesson.starts_at_utc|date:"H:i" }}</span>
   <span class="text-small text-ink-soft">{{ lesson.starts_at_utc|date:"l, j E" }}</span>
   <span class="ml-auto text-small text-ink-soft">
     {{ lesson.get_mode_display }} · {{ lesson.duration_minutes }}&nbsp;{% translate "мин" %}

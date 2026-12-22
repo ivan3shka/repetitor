@@ -4,7 +4,7 @@
 {% block title %}{% translate "Кабинет" %}{% endblock %}
 
 {% block content %}
-<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
 
   {# События из очереди уведомлений: их видят те, у кого нет Telegram (§10 ТЗ). #}
   {% for notification in notifications %}
@@ -19,7 +19,7 @@
 
   {# Непрочитанный ответ репетитора — плашкой сверху, до всего остального. #}
   {% if unread %}
-    <a href="{% url 'feedback' %}" class="mb-6 block rounded-ctl border border-pen px-4 py-3 text-small text-pen hover:opacity-80">
+    <a href="{% url 'feedback' %}" class="mb-6 block rounded-ctl bg-sun px-4 py-3 text-base font-medium text-ink hover:bg-ink hover:text-white">
       {% blocktranslate count counter=unread %}Репетитор ответил вам — посмотреть{% plural %}Репетитор оставил {{ counter }} новых сообщения — посмотреть{% endblocktranslate %} →
     </a>
   {% endif %}
@@ -30,18 +30,18 @@
 
   {# Ближайший урок — самое крупное на странице. Время в поясе пользователя. #}
   {% if next_lesson %}
-    <a href="{% url 'lesson' next_lesson.pk %}" class="mt-8 block rounded-card border border-grid bg-surface p-6 hover:border-ink">
-      <p class="text-small text-ink-soft">{% translate "Ближайший урок" %}</p>
-      <p class="mt-2 font-head text-d2 font-semibold tracking-tight text-ink md:text-d1">
+    <a href="{% url 'lesson' next_lesson.pk %}" class="on-blue mt-8 block rounded-card bg-blue p-6 text-white hover:bg-blue-deep md:p-8">
+      <p class="text-base text-white/90">{% translate "Ближайший урок" %}</p>
+      <p class="mt-2 font-head text-[56px] font-bold leading-none tracking-[-0.04em] md:text-[80px]">
         {{ next_lesson.starts_at_utc|date:"H:i" }}
       </p>
-      <p class="mt-1 text-lead text-ink">{{ next_lesson.starts_at_utc|date:"l, j E" }}</p>
-      <p class="mt-1 text-small text-ink-soft">
+      <p class="mt-3 text-lead font-medium">{{ next_lesson.starts_at_utc|date:"l, j E" }}</p>
+      <p class="mt-1 text-base text-white/90">
         {{ next_lesson.get_mode_display }} · {{ next_lesson.duration_minutes }}&nbsp;{% translate "мин" %}
       </p>
     </a>
     {% if next_lesson.mode == "online" and location %}
-      <a href="{{ location }}" class="mt-4 inline-block rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+      <a href="{{ location }}" class="btn mt-3 w-full bg-sun text-lead text-ink hover:bg-ink hover:text-white sm:w-auto">
         {% translate "Подключиться" %}
       </a>
     {% elif location %}

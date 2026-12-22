@@ -8,7 +8,7 @@
   в media напрямую (§13 ТЗ).
 {% endcomment %}
 <div class="flex {% if message.author_id == user.pk %}justify-end{% endif %}">
-  <div class="max-w-measure rounded-card border border-grid bg-surface p-4">
+  <div class="max-w-measure rounded-card {% if message.author_id == user.pk %}bg-sky{% else %}border border-grid bg-surface{% endif %} p-4">
     <p class="text-small text-ink-soft">
       {% if message.author_id == user.pk %}{% translate "Вы" %}{% else %}{{ message.author.get_short_name }}{% endif %}
       · {{ message.created_at|date:"j E, H:i" }}

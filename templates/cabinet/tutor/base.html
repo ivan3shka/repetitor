@@ -8,36 +8,37 @@
 {% endcomment %}
 
 {% block header %}
-<header class="sticky top-0 z-20 border-b border-grid bg-paper/95 backdrop-blur-sm">
+<header class="sticky top-0 z-20 border-b border-grid bg-surface">
   <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6">
 
-    <a href="{% url 'tutor_home' %}" class="font-head text-lead font-semibold tracking-tight text-ink">
+    <a href="{% url 'tutor_home' %}" class="mr-2 flex items-center gap-2.5 font-head text-lead font-semibold tracking-tight text-ink">
+      {% include "partials/mark.html" %}
       {% translate "Репетитор" %}
     </a>
 
-    <nav class="flex flex-wrap items-center gap-4" aria-label="{% translate 'Разделы кабинета репетитора' %}">
+    <nav class="nav-scroll order-last flex w-full items-center gap-5 lg:order-none lg:w-auto" aria-label="{% translate 'Разделы кабинета репетитора' %}">
       {% with here=request.resolver_match.url_name %}
-        <a href="{% url 'tutor_home' %}" class="text-small {% if here == 'tutor_home' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'tutor_home' %}" class="nav-link" {% if here == 'tutor_home' %}aria-current="page"{% endif %}>
           {% translate "Сегодня" %}
         </a>
         {# Карточка ученика живёт в том же разделе, поэтому подсвечивается им же. #}
-        <a href="{% url 'tutor_students' %}" class="text-small {% if here == 'tutor_students' or here == 'tutor_student' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'tutor_students' %}" class="nav-link" {% if here == 'tutor_students' or here == 'tutor_student' %}aria-current="page"{% endif %}>
           {% translate "Ученики" %}
         </a>
-        <a href="{% url 'tutor_calendar' %}" class="text-small {% if here == 'tutor_calendar' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'tutor_calendar' %}" class="nav-link" {% if here == 'tutor_calendar' %}aria-current="page"{% endif %}>
           {% translate "Календарь" %}
         </a>
         {# Переписка с одним учеником живёт в том же разделе — подсвечивается им же. #}
-        <a href="{% url 'tutor_chats' %}" class="text-small {% if here == 'tutor_chats' or here == 'tutor_chat' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'tutor_chats' %}" class="nav-link" {% if here == 'tutor_chats' or here == 'tutor_chat' %}aria-current="page"{% endif %}>
           {% translate "Чаты" %}
         </a>
-        <a href="{% url 'tutor_homework' %}" class="text-small {% if here == 'tutor_homework' or here == 'tutor_homework_card' or here == 'tutor_homework_new' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'tutor_homework' %}" class="nav-link" {% if here == 'tutor_homework' or here == 'tutor_homework_card' or here == 'tutor_homework_new' %}aria-current="page"{% endif %}>
           {% translate "Домашки" %}
         </a>
-        <a href="{% url 'tutor_availability' %}" class="text-small {% if here == 'tutor_availability' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'tutor_availability' %}" class="nav-link" {% if here == 'tutor_availability' %}aria-current="page"{% endif %}>
           {% translate "Расписание" %}
         </a>
-        <a href="{% url 'profile' %}" class="text-small {% if here == 'profile' %}font-medium text-ink{% else %}text-ink-soft hover:text-ink{% endif %}">
+        <a href="{% url 'profile' %}" class="nav-link" {% if here == 'profile' %}aria-current="page"{% endif %}>
           {% translate "Профиль" %}
         </a>
       {% endwith %}
@@ -48,7 +49,7 @@
       <a href="{% url 'admin:index' %}" class="text-small text-ink-soft hover:text-ink">{% translate "Админка" %}</a>
       <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
-        <button type="submit" class="rounded-ctl border border-grid px-3 py-1.5 text-small text-ink hover:border-ink">
+        <button type="submit" class="rounded-ctl border border-ink px-3 py-1.5 text-small text-ink hover:bg-ink hover:text-white">
           {% translate "Выйти" %}
         </button>
       </form>

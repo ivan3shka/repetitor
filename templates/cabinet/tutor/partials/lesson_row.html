@@ -15,7 +15,7 @@
 {% endcomment %}
 <a href="{% url 'tutor_lesson' lesson.pk %}"
    class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-ctl border border-grid bg-surface px-4 py-3 hover:border-ink">
-  <span class="font-head text-lead font-semibold text-ink">
+  <span class="font-head text-lead font-semibold tabular-nums text-blue">
     {% if with_date %}{{ lesson.starts_at_utc|date:"j E, H:i" }}{% else %}{{ lesson.starts_at_utc|date:"H:i" }}{% endif %}
   </span>
   {% if not hide_student %}<span class="text-ink">{{ lesson.student.full_name }}</span>{% endif %}

@@ -36,7 +36,7 @@
     </button>
     {% if student %}
       <a href="{% url 'tutor_homework_new' student.pk %}"
-         class="ml-auto rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+         class="ml-auto rounded-ctl bg-blue px-5 py-2.5 text-base text-white font-semibold hover:bg-ink">
         {% translate "Задать домашку" %}
       </a>
     {% endif %}

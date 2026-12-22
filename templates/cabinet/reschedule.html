@@ -4,7 +4,7 @@
 {% block title %}{% translate "Перенос урока" %}{% endblock %}
 
 {% block content %}
-<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
 
   <a href="{% url 'lesson' lesson.pk %}" class="text-small text-ink-soft hover:text-ink">← {% translate "К уроку" %}</a>
 
@@ -41,7 +41,7 @@
         <div class="mt-3 flex flex-wrap gap-2">
           {% for slot in slots %}
             {# Радиокнопка спрятана, а видна её подпись: так слот кликается целиком. #}
-            <label class="cursor-pointer rounded-ctl border border-grid bg-surface px-4 py-2 text-base text-ink hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white">
+            <label class="cursor-pointer rounded-ctl border border-grid bg-surface px-4 py-2 text-base text-ink hover:border-ink has-[:checked]:border-blue has-[:checked]:bg-blue has-[:checked]:text-white">
               <input type="radio" name="slot" value="{{ slot.value }}" class="sr-only"
                      data-when="{{ day|date:'l, j E' }}, {{ slot.starts_at|date:'H:i' }}">
               {{ slot.starts_at|date:"H:i" }}
@@ -63,7 +63,7 @@
           её CSS по :has(:checked) — без JS она работает ровно так же.
         {% endcomment %}
         <div id="confirm" class="fixed inset-x-0 bottom-0 z-10 border-t border-grid bg-paper/95 backdrop-blur-sm">
-          <div class="mx-auto max-w-4xl px-4 py-4 md:px-6">
+          <div class="mx-auto max-w-5xl px-4 py-4 md:px-6">
             <p class="text-small text-ink-soft">
               {% translate "Новое время" %}: <span id="confirm-when" class="font-medium text-ink"></span>
             </p>
@@ -72,7 +72,7 @@
                 <label for="{{ form.comment.id_for_label }}" class="text-small text-ink-soft">{{ form.comment.label }}</label>
                 {{ form.comment }}
               </div>
-              <button type="submit" class="rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+              <button type="submit" class="rounded-ctl bg-blue px-5 py-2.5 text-base text-white font-semibold hover:bg-ink">
                 {% translate "Отправить запрос" %}
               </button>
             </div>

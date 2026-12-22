@@ -4,7 +4,7 @@
 {% block title %}{% translate "Домашнее задание" %}{% endblock %}
 
 {% block content %}
-<section class="mx-auto max-w-4xl px-4 py-10 md:px-6">
+<section class="mx-auto max-w-5xl px-4 py-10 md:px-6">
 
   <a href="{% url 'homework_list' %}" class="text-small text-ink-soft hover:text-ink">← {% translate "Ко всем заданиям" %}</a>
 
@@ -36,7 +36,7 @@
     {% endfor %}
   </div>
 
-  <a href="{% url 'feedback' %}" class="mt-6 inline-block rounded-ctl bg-ink px-5 py-2.5 text-base text-white hover:opacity-90">
+  <a href="{% url 'feedback' %}" class="mt-6 inline-block rounded-ctl bg-blue px-5 py-2.5 text-base text-white font-semibold hover:bg-ink">
     {% translate "Отправить работу или вопрос" %}
   </a>
 

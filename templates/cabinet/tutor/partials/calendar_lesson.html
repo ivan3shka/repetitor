@@ -7,7 +7,7 @@
 {% endcomment %}
 <a href="{% url 'tutor_lesson' item.lesson.pk %}"
    class="absolute left-1 right-1 z-10 overflow-hidden rounded-ctl px-2 py-1 text-small leading-tight
-          {% if item.lesson.status == 'planned' %}bg-ink text-white hover:opacity-90
+          {% if item.lesson.status == 'planned' %}bg-blue text-white hover:bg-ink
           {% elif item.lesson.status == 'done' %}border border-grid bg-surface text-ink-soft hover:border-ink
           {% else %}border border-pen bg-surface text-pen hover:opacity-90{% endif %}"
    style="top: {{ item.box.top }}%; height: {{ item.box.height }}%;">

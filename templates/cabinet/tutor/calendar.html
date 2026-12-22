@@ -28,11 +28,11 @@
     {# Переключатель вида. Ссылки, а не кнопки: это два разных адреса. #}
     <div class="ml-auto flex items-center gap-1 rounded-ctl border border-grid p-1">
       <a href="{% url 'tutor_calendar' %}{% if not is_month %}?date={{ week.monday|date:'Y-m-d' }}{% endif %}"
-         class="rounded-ctl px-3 py-1 text-small {% if not is_month %}bg-ink text-white{% else %}text-ink-soft hover:text-ink{% endif %}">
+         class="rounded-ctl px-3 py-1 text-small {% if not is_month %}bg-blue text-white{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Неделя" %}
       </a>
       <a href="{% url 'tutor_calendar' %}?view=month&amp;date={% if is_month %}{{ month.first|date:'Y-m-d' }}{% else %}{{ week.monday|date:'Y-m-d' }}{% endif %}"
-         class="rounded-ctl px-3 py-1 text-small {% if is_month %}bg-ink text-white{% else %}text-ink-soft hover:text-ink{% endif %}">
+         class="rounded-ctl px-3 py-1 text-small {% if is_month %}bg-blue text-white{% else %}text-ink-soft hover:text-ink{% endif %}">
         {% translate "Месяц" %}
       </a>
     </div>
@@ -78,7 +78,7 @@
 
   <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-small text-ink-soft">
     <span class="flex items-center gap-2">
-      <span class="inline-block h-3 w-3 rounded-[3px] bg-ink"></span>{% translate "запланирован" %}
+      <span class="inline-block h-3 w-3 rounded-[3px] bg-blue"></span>{% translate "запланирован" %}
     </span>
     <span class="flex items-center gap-2">
       <span class="inline-block h-3 w-3 rounded-[3px] border border-grid bg-surface"></span>{% translate "проведён" %}
@@ -88,7 +88,7 @@
     </span>
     {% if not is_month %}
       <span class="flex items-center gap-2">
-        <span class="inline-block h-3 w-3 rounded-[3px] bg-ink/5"></span>{% translate "моё окно" %}
+        <span class="inline-block h-3 w-3 rounded-[3px] bg-sky"></span>{% translate "моё окно" %}
       </span>
       <span class="flex items-center gap-2">
         <span class="inline-block h-3 w-3 rounded-[3px] bg-pen/10"></span>{% translate "дополнительное окно" %}

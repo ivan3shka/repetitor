@@ -3,50 +3,66 @@
 
 {% block title %}{% translate "Вход" %}{% endblock %}
 
-{# На странице входа шапка лендинга не нужна: только логотип и языки. #}
-{% block header %}
-<header class="border-b border-grid">
-  <div class="mx-auto flex max-w-2xl items-center gap-4 px-4 py-3 md:px-6">
-    <a href="{% url 'index' %}" class="font-head text-lead font-semibold tracking-tight text-ink">
-      {% translate "На сайт" %}
-    </a>
-    <div class="ml-auto">{% include "partials/language_switcher.html" %}</div>
-  </div>
-</header>
-{% endblock %}
-
+{# На странице входа шапка лендинга не нужна: только ссылка на сайт и языки. #}
+{% block header %}{% endblock %}
 {% block footer %}{% endblock %}
+{% block messages %}{% endblock %}
 
 {% block content %}
-<section class="mx-auto max-w-md px-4 py-12 md:px-6">
+<div class="grid min-h-screen lg:grid-cols-2">
 
-  <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Вход в кабинет" %}</h1>
+  <div class="flex flex-col px-4 md:px-8">
+    <div class="flex h-16 items-center gap-4">
+      <a href="{% url 'index' %}" class="flex items-center gap-2.5 font-semibold tracking-tight text-ink">
+        {% include "partials/mark.html" %}
+        {% translate "На сайт" %}
+      </a>
+      <div class="ml-auto">{% include "partials/language_switcher.html" %}</div>
+    </div>
 
-  <form method="post" class="mt-6 rounded-card border border-grid bg-surface p-6">
-    {% csrf_token %}
-
-    {% if form.non_field_errors %}
-      {% for error in form.non_field_errors %}
-        <p class="mb-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">{{ error }}</p>
+    <section class="mx-auto w-full max-w-md py-12 lg:my-auto">
+      {% for message in messages %}
+        <p class="mb-6 rounded-ctl px-4 py-3 text-base {% if message.tags == 'error' %}border border-pen text-pen{% else %}bg-sky text-ink{% endif %}">{{ message }}</p>
       {% endfor %}
-    {% endif %}
 
-    {% for field in form %}
-      <div class="mb-4">
-        <label for="{{ field.id_for_label }}" class="mb-1 block text-small text-ink-soft">{{ field.label }}</label>
-        {{ field }}
-        {% for error in field.errors %}<p class="mt-1 text-small text-pen">{{ error }}</p>{% endfor %}
-      </div>
-    {% endfor %}
+      <h1 class="display text-[40px] text-ink md:text-d1">{% translate "Вход в кабинет" %}</h1>
 
-    <button type="submit" class="w-full rounded-ctl bg-ink px-4 py-2 text-base font-medium text-white">
-      {% translate "Войти" %}
-    </button>
-  </form>
+      <form method="post" class="mt-8">
+        {% csrf_token %}
 
-  <p class="mt-4 max-w-measure text-small text-ink-soft">
-    {% translate "Пароль выдаёт репетитор. Забыли — напишите ему, и он выдаст новый." %}
-  </p>
+        {% for error in form.non_field_errors %}
+          <p class="mb-4 rounded-ctl border border-pen bg-surface px-3 py-2 text-base text-pen">{{ error }}</p>
+        {% endfor %}
 
-</section>
+        {% for field in form %}
+          <div class="mb-5">
+            <label for="{{ field.id_for_label }}" class="mb-1.5 block text-small font-medium text-ink">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<p class="mt-1 text-small text-pen">{{ error }}</p>{% endfor %}
+          </div>
+        {% endfor %}
+
+        <button type="submit" class="btn btn-blue mt-2 w-full text-lead">{% translate "Войти" %}</button>
+      </form>
+
+      <p class="mt-6 max-w-measure text-small text-ink-soft">
+        {% translate "Пароль выдаёт репетитор. Забыли — напишите ему, и он выдаст новый." %}
+      </p>
+    </section>
+  </div>
+
+  {# Тот же чертёж, что на обложке, уже после сдвига: a² + b². #}
+  <div class="hidden items-center justify-center overflow-hidden bg-blue p-16 lg:flex" aria-hidden="true">
+    <svg viewBox="0 0 320 320" class="w-full max-w-[520px]">
+      <path fill="#FFC52E" d="M0 0h320v320H0z"/>
+      <path fill="#FFFFFF" d="M0 0h120L0 200zM120 200H0L120 0z"/>
+      <path fill="#E8452C" d="M320 200v120L120 200zM120 320V200l200 120z"/>
+      <path d="M120 0 0 200M120 200l200 120" stroke="#1F3FC4" stroke-width="2.5"/>
+      <g class="math" text-anchor="middle" fill="#12172B" font-size="42">
+        <text x="60" y="274">a<tspan font-size="25" font-style="normal" dy="-15">2</tspan></text>
+        <text x="220" y="114">b<tspan font-size="25" font-style="normal" dy="-15">2</tspan></text>
+      </g>
+    </svg>
+  </div>
+</div>
 {% endblock %}

@@ -17,7 +17,7 @@
     <div class="grid border-b border-grid" style="grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr));">
       <div></div>
       {% for day in week.days %}
-        <div class="border-l border-grid px-1 py-2 text-center {% if day.is_today %}bg-ink/5{% endif %}">
+        <div class="border-l border-grid px-1 py-2 text-center {% if day.is_today %}bg-sun{% endif %}">
           <div class="text-small text-ink-soft">{{ day.date|date:"D" }}</div>
           <div class="font-head text-lead font-semibold text-ink">{{ day.date|date:"j" }}</div>
           {% if day.is_closed %}
@@ -48,7 +48,7 @@
 
           {# Окна доступности. Кликам не мешают — pointer-events-none. #}
           {% for window in day.windows %}
-            <div class="pointer-events-none absolute inset-x-0 {% if window.is_extra %}bg-pen/10{% else %}bg-ink/5{% endif %}"
+            <div class="pointer-events-none absolute inset-x-0 {% if window.is_extra %}bg-pen/10{% else %}bg-sky{% endif %}"
                  style="top: {{ window.box.top }}%; height: {{ window.box.height }}%;"
                  title="{% if window.is_extra %}{% translate 'Дополнительное окно' %}{% else %}{% translate 'Моё окно' %}{% endif %}{% if window.location %} · {{ window.location }}{% endif %}"></div>
           {% endfor %}
