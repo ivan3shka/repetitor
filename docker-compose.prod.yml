@@ -1,0 +1,92 @@
+# Добавка для сервера: nginx с HTTPS, продление сертификата и бэкапы.
+# Накладывается поверх docker-compose.yml. Чтобы не перечислять оба файла в
+# каждой команде, в .env на сервере стоит строка COMPOSE_FILE — образец
+# в .env.production.example, порядок действий в docs/server.md.
+
+# Собирается из DOMAIN и пароля, чтобы не писать одно и то же в .env трижды.
+x-site: &site
+  DEBUG: "0"
+  ALLOWED_HOSTS: ${DOMAIN:?в .env не заполнен DOMAIN}
+  SITE_URL: https://${DOMAIN}
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD:?в .env не заполнен POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  # Адрес посетителя берём из заголовка nginx: без этого все для сайта на одно
+  # лицо, и пять чужих неудачных входов заперли бы вход всем (core/ip.py).
+  TRUST_PROXY_IP: "1"
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  web:
+    environment: *site
+
+  bot:
+    environment: *site
+
+  cron:
+    environment:
+      <<: *site
+      BACKUP_DIR: /app/backups
+    volumes:
+      - ./backups:/app/backups
+
+  nginx:
+    image: nginx:1.30-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+      # Подставляем в шаблон только DOMAIN: $host и прочее — переменные nginx.
+      NGINX_ENVSUBST_FILTER: "^DOMAIN$$"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/nginx/entrypoint/50-certificate.sh:/docker-entrypoint.d/50-certificate.sh:ro
+      - ./letsencrypt/conf:/etc/letsencrypt:ro
+      - ./letsencrypt/www:/var/www/certbot:ro
+      # Только публичные картинки. media/attachments — работы учеников — сюда
+      # не подключаем: чего в контейнере нет, то nginx не отдаст и по ошибке.
+      - ./media/site:/srv/media/site:ro
+      - ./media/gallery:/srv/media/gallery:ro
+    depends_on:
+      - web
+    logging: *logging
+    restart: unless-stopped
+
+  # Дважды в сутки проверяет сертификат и продлевает за месяц до конца.
+  # Первый раз сертификат получает scripts/https.sh.
+  certbot:
+    image: certbot/certbot
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - "trap 'exit 0' TERM; while :; do certbot renew --quiet; sleep 12h & wait $$!; done"
+    volumes:
+      - ./letsencrypt/conf:/etc/letsencrypt
+      - ./letsencrypt/www:/var/www/certbot
+    logging: *logging
+    restart: unless-stopped
+
+  # Тот же образ, что у базы: pg_dump обязан быть её версии.
+  backup:
+    image: postgres:16
+    entrypoint: ["bash", "/backup.sh"]
+    command: loop
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:?в .env не заполнен BACKUP_PASSWORD}
+    volumes:
+      - ./deploy/backup/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - ./media:/media:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped

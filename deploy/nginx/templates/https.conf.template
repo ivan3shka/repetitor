@@ -1,0 +1,58 @@
+# Сам сайт. Пока сертификата нет, этот файл убирает entrypoint/50-certificate.sh.
+
+# resolve: после обновления у контейнера web новый адрес, и nginx узнаёт его
+# сам. Без этого сайт отвечал бы 502 до перезапуска nginx.
+resolver 127.0.0.11 valid=10s;
+upstream app {
+    zone app 64k;
+    server web:8000 resolve;
+}
+
+# К серверу пришли по IP или с чужим именем — не отвечаем.
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+    server_tokens off;
+
+    ssl_certificate /etc/letsencrypt/live/site/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/site/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:ssl:10m;
+    ssl_session_timeout 1d;
+
+    # Десять файлов по 10 МБ (§13 ТЗ) и запас на саму форму.
+    client_max_body_size 110m;
+
+    # Публичные картинки лендинга. Работы учеников отдаёт только Django,
+    # с проверкой прав.
+    location /media/site/ {
+        alias /srv/media/site/;
+        expires 7d;
+        add_header X-Content-Type-Options nosniff;
+    }
+    location /media/gallery/ {
+        alias /srv/media/gallery/;
+        expires 7d;
+        add_header X-Content-Type-Options nosniff;
+    }
+    location /media/ {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://app;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 65s;
+    }
+}
