@@ -4,6 +4,7 @@
 {% block title %}{% translate "Политика конфиденциальности" %}{% endblock %}
 
 {% block content %}
+{% get_current_language as current %}
 <section class="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
   <article class="max-w-measure">
 
@@ -12,49 +13,26 @@
     </h1>
 
     {% comment %}
-      Текст-рыба. Настоящую политику пишем перед публикацией сайта: по §13
-      обрабатываем данные несовершеннолетних, здесь нужен выверенный текст.
+      Плашка пропадает сама, когда в .env заполнены PRIVACY_ADDRESS и
+      PRIVACY_SERVER_RU / _ES: без адреса и места хранения текст неполный.
+      Меняется то, что сайт собирает или кому передаёт, — правьте оба текста.
     {% endcomment %}
-    <p class="mt-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">
-      {% translate "Черновик. Текст будет заменён настоящей политикой до запуска сайта." %}
-    </p>
-
-    {% get_current_language as current %}
-    {% if current == "es" %}
-      <div class="mt-8 space-y-4 text-base text-ink-soft">
-        <h2 class="font-head text-d3 font-semibold text-ink">1. Qué datos recogemos</h2>
-        <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Recogemos el nombre, el contacto elegido y el objetivo de estudio que se indican en el formulario de contacto. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">2. Para qué los usamos</h2>
-        <p>Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. Los datos se usan únicamente para responder a la solicitud y organizar las clases. No se comparten con terceros.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">3. Menores de edad</h2>
-        <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum. Si el alumno es menor de edad, la solicitud la envía su madre, padre o tutor legal.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">4. Cuánto tiempo se guardan</h2>
-        <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">5. Cómo pedir su eliminación</h2>
-        <p>Sed ut perspiciatis unde omnis iste natus error sit voluptatem. Escriba por WhatsApp o Telegram y los datos se eliminarán.</p>
-      </div>
-    {% else %}
-      <div class="mt-8 space-y-4 text-base text-ink-soft">
-        <h2 class="font-head text-d3 font-semibold text-ink">1. Какие данные собираем</h2>
-        <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Собираем имя, выбранный способ связи и цель занятий — то, что вы указываете в форме заявки. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">2. Зачем они нужны</h2>
-        <p>Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. Данные нужны только чтобы ответить на заявку и организовать занятия. Третьим лицам они не передаются.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">3. Несовершеннолетние</h2>
-        <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum. Если ученик несовершеннолетний, заявку отправляет родитель или законный представитель.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">4. Сколько храним</h2>
-        <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
-
-        <h2 class="font-head text-d3 font-semibold text-ink">5. Как попросить удалить данные</h2>
-        <p>Sed ut perspiciatis unde omnis iste natus error sit voluptatem. Напишите в WhatsApp или Telegram — данные удалим.</p>
-      </div>
+    {% if not privacy.is_ready %}
+      <p class="mt-4 rounded-ctl border border-pen px-3 py-2 text-small text-pen">
+        {% translate "Черновик: не все сведения заполнены." %}
+      </p>
     {% endif %}
+
+    <div class="mt-6 space-y-4 text-base text-ink
+                [&_h2]:pt-6 [&_h2]:font-head [&_h2]:text-d3 [&_h2]:font-semibold
+                [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5
+                [&_a]:underline [&_a]:underline-offset-2">
+      {% if current == "es" %}
+        {% include "landing/privacy/es.html" %}
+      {% else %}
+        {% include "landing/privacy/ru.html" %}
+      {% endif %}
+    </div>
 
     <a href="{% url 'index' %}" class="mt-10 inline-block rounded-ctl border border-grid px-4 py-2 text-base text-ink hover:border-ink">
       {% translate "На главную" %}

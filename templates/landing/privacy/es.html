@@ -1,0 +1,74 @@
+<p>Acá explico qué datos recopila este sitio, para qué se usan, quién los ve y cómo pedir que se borren. Actualizado el 22 de diciembre de 2026.</p>
+
+<h2>Quién es responsable de los datos</h2>
+<p>El responsable soy yo, {{ settings.owner_name|default:"[nombre]" }}, profesor particular de matemática.</p>
+<ul>
+  <li>Domicilio: {{ privacy.address|default:"[completar domicilio]" }}.</li>
+  <li>Contacto para cualquier consulta sobre los datos: {% include "landing/privacy/contacts.html" %}.</li>
+</ul>
+
+<h2>Qué datos se recopilan</h2>
+<p><strong>Cuando enviás una solicitud:</strong> nombre, contacto y medio de contacto, año escolar, objetivo de las clases, modalidad preferida e idioma de la página. El nombre y el contacto son obligatorios: sin ellos no puedo responderte. El año y el objetivo son opcionales.</p>
+<p><strong>Cuando empiezan las clases:</strong></p>
+<ul>
+  <li>nombre, correo electrónico, idioma y zona horaria del alumno. La contraseña se guarda cifrada y ni siquiera yo puedo leerla;</li>
+  <li>año escolar, programa de estudio, objetivo y modalidad de las clases;</li>
+  <li>horarios, cambios y cancelaciones, con sus comentarios;</li>
+  <li>tareas, mensajes y archivos enviados, incluidas las fotos de los trabajos;</li>
+  <li>mis notas de trabajo sobre las clases y el estudio. El alumno no las ve en su cuenta, pero si preguntás te cuento qué dicen;</li>
+  <li>la reseña, si dejaste una;</li>
+  <li>el número y el nombre de la cuenta de Telegram, si conectaste el bot.</li>
+</ul>
+<p>Las fotos del celular pueden incluir el lugar donde se tomaron. Si no querés compartirlo, desactivá la ubicación en la cámara o mandá una captura de pantalla.</p>
+<p><strong>De forma automática:</strong> la dirección IP, la hora y la página visitada, en el registro del servidor. También la dirección IP al enviar una solicitud y, si falla un inicio de sesión, junto con el correo ingresado: así el sitio se protege del spam y de quienes intentan adivinar contraseñas.</p>
+<p>El sitio no pide documentos, datos de salud ni datos de tarjetas. Por favor, no los envíes.</p>
+
+<h2>Para qué se usan</h2>
+<ul>
+  <li>responder la solicitud y acordar las clases;</li>
+  <li>dar las clases, llevar los horarios y corregir las tareas;</li>
+  <li>enviar recordatorios y respuestas;</li>
+  <li>proteger el sitio y recuperarlo después de una falla.</li>
+</ul>
+<p>Trato los datos con tu consentimiento y porque sin ellos no es posible dar las clases. El sitio no tiene publicidad, envíos masivos ni estadísticas de visitas. No vendo los datos.</p>
+
+<h2>Si el alumno es menor de 18 años</h2>
+<p>La solicitud la envía y el consentimiento lo da la madre, el padre u otro representante legal. También puede, en cualquier momento, saber qué datos del menor se guardan, corregirlos o pedir que se borren.</p>
+<p>Si resulta que recibí datos de un menor sin ese consentimiento, los borro.</p>
+
+<h2>Quién más recibe los datos</h2>
+<ul>
+  <li><strong>Telegram.</strong> Por ahí me llegan las solicitudes, los mensajes nuevos y los pedidos de cambio de horario, y al alumno que conectó el bot, los avisos. Ahí también se guardan las copias de seguridad del sitio, cifradas con contraseña.</li>
+  <li><strong>WhatsApp o Telegram</strong>, si me escribís por ahí.</li>
+  <li><strong>El servicio de videollamadas</strong>, si la clase es en línea.</li>
+  <li><strong>Tailwind y Cloudflare.</strong> Parte del diseño de las páginas se carga desde sus servidores, por eso ven la dirección IP y datos del navegador. No reciben nombres, mensajes ni archivos.</li>
+</ul>
+<p>El sitio y la base de datos están acá: {{ privacy.server|default:"[completar país y proveedor]" }}. Los servidores de los servicios mencionados pueden estar en otros países, con otras reglas de protección de datos. Al enviar la solicitud o conectar el bot, aceptás esa transferencia.</p>
+
+<h2>Reseñas</h2>
+<p>Una reseña aparece en el sitio solo si la publico. Lleva el nombre sin apellido o una firma como «Mamá de Ana, 3.º año». Si es anónima, no lleva nombre. Podés pedir que la quite en cualquier momento.</p>
+
+<h2>Cuánto tiempo se guardan</h2>
+<ul>
+  <li>La solicitud: mientras acordamos las clases o hasta que pidas que la borre.</li>
+  <li>Los datos del alumno: mientras duran las clases. Después la cuenta se cierra y el historial queda archivado por si el alumno vuelve. Si lo pedís, también lo borro.</li>
+  <li>Los intentos fallidos de inicio de sesión y la frecuencia de solicitudes: hasta dos días.</li>
+  <li>El registro del servidor: hasta que lo reemplazan registros nuevos.</li>
+  <li>Las copias de seguridad en el servidor: por lo general, hasta dos meses.</li>
+</ul>
+<p>Después de borrarlos, los datos siguen un tiempo en las copias de seguridad cifradas, que solo se usan si hay una falla. Si hay que recuperar el sitio desde una copia, vuelvo a borrar esos datos.</p>
+
+<h2>Cookies</h2>
+<p>El sitio usa solo las cookies necesarias: para mantener la sesión abierta, para proteger los formularios contra falsificaciones y para recordar el idioma. No hay cookies de publicidad ni de análisis.</p>
+
+<h2>Tus derechos</h2>
+<p>Podés saber qué datos tuyos se guardan, corregirlos, pedir que se borren o retirar tu consentimiento. Escribime: {% include "landing/privacy/contacts.html" %}. Es gratis. Puedo pedirte que confirmes que los datos son tuyos o de tu hijo o hija.</p>
+<ul>
+  <li>Si preguntás qué datos se guardan, respondo dentro de los 10 días corridos.</li>
+  <li>Si pedís corregirlos o borrarlos, lo hago dentro de los 5 días hábiles.</li>
+</ul>
+<p>Sin algunos datos no es posible dar las clases: por ejemplo, sin correo no se puede entrar a la cuenta.</p>
+<p>El sitio se rige por la Ley 25.326 de Protección de los Datos Personales de la Argentina. LA AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales. Los reclamos se presentan <a href="https://www.argentina.gob.ar/aaip/datospersonales" rel="noopener">en el sitio de la agencia</a>. Si vivís en otro país, también podés acudir a su autoridad de protección de datos.</p>
+
+<h2>Cambios</h2>
+<p>Si el sitio empieza a recopilar otros datos o a compartirlos con alguien más, actualizo esta página y la fecha de arriba. Los cambios importantes se los aviso a los alumnos y a sus familias.</p>

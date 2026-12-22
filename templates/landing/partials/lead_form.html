@@ -37,9 +37,8 @@
       {{ form.consent }}
       <span>
         {{ form.consent.label }} —
-        <a href="{% url 'privacy' %}" class="text-ink underline decoration-grid underline-offset-2 hover:decoration-ink">
-          {% translate "политика конфиденциальности" %}
-        </a>
+        <a href="{% url 'privacy' %}" class="text-ink underline decoration-grid underline-offset-2 hover:decoration-ink">{% translate "политика конфиденциальности" %}</a>.
+        {{ form.consent.help_text }}
       </span>
     </label>
     {% if form.consent.errors %}

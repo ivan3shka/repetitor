@@ -158,9 +158,6 @@ msgstr "Solicitud enviada"
 msgid "Спасибо! Напишу вам в ближайшее время, обычно в течение дня. Первое занятие — бесплатная диагностика."
 msgstr "¡Gracias! Te escribo pronto, por lo general en el día. La primera clase es un diagnóstico gratuito."
 
-msgid "Черновик. Текст будет заменён настоящей политикой до запуска сайта."
-msgstr "Borrador. El texto se reemplazará por la política definitiva antes de publicar el sitio."
-
 msgid "На главную"
 msgstr "Ir al inicio"
 
@@ -187,6 +184,12 @@ msgstr "Modalidad"
 
 msgid "Согласен на обработку персональных данных"
 msgstr "Acepto el tratamiento de mis datos personales"
+
+msgid "Если ученику нет 18 лет, заявку отправляет родитель."
+msgstr "Si el alumno es menor de 18 años, la solicitud la envía su madre o padre."
+
+msgid "Черновик: не все сведения заполнены."
+msgstr "Borrador: faltan completar algunos datos."
 
 msgid "Без согласия на обработку данных заявку принять не можем"
 msgstr "Sin tu consentimiento no podemos recibir la solicitud"

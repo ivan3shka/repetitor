@@ -185,6 +185,15 @@ TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", default="")
 SITE_URL = env("SITE_URL", default="http://localhost:8000")
 
+# Что знает только владелец сайта, для политики конфиденциальности. Адрес
+# оператора требует закон 25.326 (ст. 6). Пока хоть что-то пусто, на странице
+# политики висит плашка «Черновик».
+PRIVACY_ADDRESS = env("PRIVACY_ADDRESS", default="")
+PRIVACY_SERVER = {
+    "ru": env("PRIVACY_SERVER_RU", default=""),
+    "es": env("PRIVACY_SERVER_ES", default=""),
+}
+
 # Куда контейнер backup складывает зашифрованные копии. Пусто — бэкапов на этой
 # машине нет (разработка), и отправлять нечего.
 BACKUP_DIR = env("BACKUP_DIR", default="")

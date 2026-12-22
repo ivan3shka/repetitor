@@ -1,5 +1,6 @@
 import re
 
+from django.test import override_settings
 from django.urls import reverse
 
 from core import services
@@ -101,8 +102,38 @@ class PrivacyPageTests(TestCase):
 
     def test_spanish_version_has_spanish_text(self):
         response = self.client.get("/es/privacy/")
-        self.assertContains(response, "Qué datos recogemos")
-        self.assertNotContains(response, "Какие данные собираем")
+        self.assertContains(response, "Qué datos se recopilan")
+        self.assertNotContains(response, "Какие данные собираются")
+
+    def test_draft_mark_stays_until_the_owner_fills_everything(self):
+        full = {"ru": "Аргентина", "es": "Argentina"}
+        for address, server, is_draft in (
+            ("", {"ru": "", "es": ""}, True),
+            ("Calle 1", {"ru": "Аргентина", "es": ""}, True),
+            ("", full, True),
+            ("Calle 1", full, False),
+        ):
+            with (
+                self.subTest(address=address, server=server),
+                override_settings(PRIVACY_ADDRESS=address, PRIVACY_SERVER=server),
+            ):
+                pages = [
+                    self.client.get(url).content.decode()
+                    for url in ("/ru/privacy/", "/es/privacy/")
+                ]
+                self.assertEqual("Черновик" in pages[0], is_draft)
+                self.assertEqual("Borrador" in pages[1], is_draft)
+                # Пустое место видно хотя бы на том языке, который не заполнен.
+                gaps = "[указать" in pages[0] or "[completar" in pages[1]
+                self.assertEqual(gaps, is_draft)
+
+    def test_both_versions_have_the_same_sections(self):
+        """Правят обычно один язык и забывают второй."""
+        counts = [
+            [response.content.decode().count(tag) for tag in ("<h2", "<li", "<p>")]
+            for response in map(self.client.get, ["/ru/privacy/", "/es/privacy/"])
+        ]
+        self.assertEqual(*counts)
 
 
 class LeadFormTests(TestCase):

@@ -1,0 +1,1 @@
+{% if settings.whatsapp_number %}<a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" rel="noopener">WhatsApp</a>{% endif %}{% if settings.whatsapp_number and settings.telegram_username %}, {% endif %}{% if settings.telegram_username %}<a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" rel="noopener">Telegram</a>{% endif %}

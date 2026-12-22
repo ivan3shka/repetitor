@@ -1,5 +1,6 @@
 """Публичные страницы: лендинг, приём заявки, политика конфиденциальности."""
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.shortcuts import render
 from django.utils.translation import get_language
@@ -59,4 +60,14 @@ def lead_create(request):
 
 
 def privacy(request):
-    return render(request, "landing/privacy.html", {"settings": SiteSettings.load()})
+    servers = settings.PRIVACY_SERVER
+    details = {
+        "address": settings.PRIVACY_ADDRESS,
+        "server": servers.get(get_language(), ""),
+        "is_ready": bool(settings.PRIVACY_ADDRESS and all(servers.values())),
+    }
+    return render(
+        request,
+        "landing/privacy.html",
+        {"settings": SiteSettings.load(), "privacy": details},
+    )
