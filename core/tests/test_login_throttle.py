@@ -12,7 +12,7 @@ from core import services
 from core.ip import client_ip
 from core.models import LoginAttempt
 from core.tests.base import TestCase
-from core.tests.factories import PASSWORD, make_student
+from core.tests.factories import PASSWORD, make_student, make_tutor
 
 MY_IP = "203.0.113.10"
 OTHER_IP = "203.0.113.99"
@@ -103,6 +103,50 @@ class LoginThrottleTests(TestCase):
         self.student.save()
         self._fail_n_times(1, ip=OTHER_IP)
         self.assertEqual(LoginAttempt.objects.filter(ip=OTHER_IP).count(), 1)
+
+
+class AdminThrottleTests(TestCase):
+    """У админки та же дверь с тем же счётчиком, а не своя без замка."""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor(email="tutor@test.local", is_staff=True)
+        self.tutor.set_password(PASSWORD)
+        self.tutor.save()
+
+    def _try(self, url="admin:login", email="tutor@test.local", password="не тот"):
+        return self.client.post(
+            reverse(url), {"username": email, "password": password}, REMOTE_ADDR=MY_IP
+        )
+
+    def test_right_password_opens_the_admin_and_clears_failures(self):
+        self._try()
+        self.assertEqual(LoginAttempt.objects.count(), 1)
+        self.assertEqual(self._try(password=PASSWORD).status_code, 302)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+        self.assertEqual(LoginAttempt.objects.count(), 0)
+
+    def test_guessing_through_the_admin_is_blocked(self):
+        for _ in range(5):
+            self._try()
+        self.assertContains(
+            self._try(password=PASSWORD), "Слишком много неудачных попыток"
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_both_doors_share_one_counter(self):
+        for _ in range(3):
+            self._try()
+        for _ in range(2):
+            self._try(url="login")
+        self._try(password=PASSWORD)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_student_does_not_get_in(self):
+        make_student(email="anna@test.local")
+        response = self._try(email="anna@test.local", password=PASSWORD)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
 
 
 class BlockCountdownTests(TestCase):

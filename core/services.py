@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 # monotonic, а не time.now(): считаем длительность захода, и переводу часов
 # на неё влиять не должно. Имя time в этом модуле уже занято datetime.time.
+from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
 from zoneinfo import ZoneInfo, available_timezones
@@ -267,6 +268,55 @@ def user_by_telegram_id(telegram_id):
     Архивных не пускаем: у них кабинет закрыт, и бот тоже.
     """
     return User.objects.filter(telegram_id=telegram_id, is_archived=False).first()
+
+
+# --- Архив вместо удаления. §13 ТЗ -------------------------------------------
+
+
+@transaction.atomic
+def archive_student(student, now=None):
+    """Закончили заниматься: закрыть кабинет и бота, освободить расписание.
+
+    История остаётся: прошедшие уроки, домашки, лента, отзывы. Возвращает
+    False, если архивировать нечего: это не ученик или он уже в архиве.
+    Репетитора в архив нельзя: он остался бы без входа в собственный сайт.
+    """
+    if student.role != Role.STUDENT or student.is_archived:
+        return False
+    now = now or timezone.now()
+
+    # Сначала Telegram: про всё, что ниже, писать человеку в чат уже незачем.
+    unlink_telegram(student)
+    TelegramLinkCode.objects.filter(user=student, used_at__isnull=True).delete()
+
+    for series in student_series(student):
+        stop_series(series, now=now)
+    # Разовые и перенесённые уроки в сериях не числятся, их отменяем сами.
+    for lesson in upcoming_lessons(student, now=now):
+        cancel_lesson(lesson, by=Role.TUTOR)
+    # Без этого слот, который он просил, держался бы ещё двое суток.
+    RescheduleRequest.objects.filter(
+        lesson__student=student, status=RequestStatus.PENDING
+    ).update(status=RequestStatus.REJECTED, resolved_at=now)
+    # Вернётся через год — старые «расписание изменилось» его встречать не должны.
+    Notification.objects.filter(user=student, seen_at__isnull=True).update(seen_at=now)
+
+    student.is_archived = True
+    student.save(update_fields=["is_archived"])
+    return True
+
+
+def restore_student(student):
+    """Вернуть из архива: снова открыть кабинет и вход по прежнему паролю.
+
+    Серии и уроки не возвращаются: время могли занять другие, договариваться
+    надо заново. Telegram ученик тоже привязывает снова.
+    """
+    if not student.is_archived:
+        return False
+    student.is_archived = False
+    student.save(update_fields=["is_archived"])
+    return True
 
 
 # --- Ограничение частоты входа. §13 ТЗ --------------------------------------
@@ -641,7 +691,9 @@ def extend_schedule(weeks=None, now=None):
     now = now or timezone.now()
     horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
     created = 0
-    for series in LessonSeries.objects.filter(is_active=True).select_related("student"):
+    for series in LessonSeries.objects.filter(
+        is_active=True, student__is_archived=False
+    ).select_related("student"):
         created += len(
             _create_missing_lessons(series, _series_schedule(series, now, horizon))
         )
@@ -1505,6 +1557,30 @@ def can_read_attachment(user, attachment):
     return False
 
 
+# Файл пишется на диск раньше, чем строка в базу. Моложе суток не трогаем:
+# вдруг его загружают прямо сейчас.
+ORPHAN_AGE = timedelta(days=1)
+
+
+def orphan_files(now=None):
+    """Вложения на диске, про которые база не знает. Список путей.
+
+    Берутся от прерванных загрузок и от удалений до того, как файлы начали
+    уходить вместе со строкой. Смотрим только в attachments: картинки
+    лендинга лежат рядом, но к вложениям не относятся.
+    """
+    now = now or timezone.now()
+    root = Path(settings.MEDIA_ROOT)
+    known = set(Attachment.objects.values_list("file", flat=True))
+    return sorted(
+        path
+        for path in (root / "attachments").rglob("*")
+        if path.is_file()
+        and str(path.relative_to(root)) not in known
+        and path.stat().st_mtime < (now - ORPHAN_AGE).timestamp()
+    )
+
+
 # --- Лента обратной связи. §7 ТЗ --------------------------------------------
 
 
@@ -1830,7 +1906,12 @@ def overdue_homework(now=None, depth=DEBT_DEPTH):
     """
     now = now or timezone.now()
     homeworks = (
-        Homework.objects.filter(due_at_utc__lt=now, due_at_utc__gte=now - depth)
+        Homework.objects.filter(
+            due_at_utc__lt=now,
+            due_at_utc__gte=now - depth,
+            # С архивных уже не спрашиваем: сдать работу они не могут.
+            lesson__student__is_archived=False,
+        )
         .select_related("lesson", "lesson__student")
         .prefetch_related("messages__author")
         .order_by("-due_at_utc")
@@ -1944,7 +2025,9 @@ def homework_queue(student=None):
         .prefetch_related("attachments", "messages__author")
         .order_by("-due_at_utc")
     )
-    if student is not None:
+    if student is None:
+        homeworks = homeworks.filter(lesson__student__is_archived=False)
+    else:
         homeworks = homeworks.filter(lesson__student=student)
 
     now = timezone.now()
@@ -3435,7 +3518,9 @@ def _enqueue_homework_reminders(now):
     """За сутки до срока — тем, кто ещё не сдал работу (§10 ТЗ)."""
     homeworks = (
         Homework.objects.filter(
-            due_at_utc__gt=now, due_at_utc__lte=now + NOTIFY_AHEAD
+            due_at_utc__gt=now,
+            due_at_utc__lte=now + NOTIFY_AHEAD,
+            lesson__student__is_archived=False,
         )
         .select_related("lesson", "lesson__student")
         .prefetch_related("messages__author")

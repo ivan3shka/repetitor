@@ -3,6 +3,7 @@
 import logging
 from zoneinfo import ZoneInfoNotFoundError
 
+from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.utils import timezone
 
@@ -16,6 +17,23 @@ PASSWORD_CHANGE_EXEMPT = {
     "logout",
     "set_language",  # переключатель языка, иначе не сменить язык формы
 }
+
+
+class ArchivedUserMiddleware:
+    """Отправили в архив — открытый кабинет закрывается на следующем запросе.
+
+    Форма входа архивных не пускает, но у вошедшего раньше сессия живёт ещё
+    две недели. Дальше запрос идёт как от гостя: кабинет сам уведёт на вход,
+    а публичные страницы откроются.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.user.is_authenticated and request.user.is_archived:
+            logout(request)
+        return self.get_response(request)
 
 
 class PasswordChangeRequiredMiddleware:

@@ -52,6 +52,8 @@ MIDDLEWARE = [
     # Без неё X_FRAME_OPTIONS ниже — мёртвая настройка: заголовок ставит
     # именно эта мидлварь, а не сам параметр.
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Сразу после auth: дальше архивный пользователь — обычный гость.
+    "core.middleware.ArchivedUserMiddleware",
     # После auth: смотрит на request.user. После locale: сравнивает имена
     # маршрутов, а они появляются только после разбора языкового префикса.
     "core.middleware.PasswordChangeRequiredMiddleware",

@@ -4,7 +4,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from core.models import Attachment, Homework, Message, Thread
-from core.tests.base import TestCase
+from core.tests.base import MediaTestCase, TestCase
 from core.tests.factories import make_lesson, make_student, make_tutor
 
 
@@ -69,7 +69,7 @@ class ThreadTests(TestCase):
         self.assertIsNone(message.homework)
 
 
-class AttachmentTests(TestCase):
+class AttachmentTests(MediaTestCase):
     def setUp(self):
         super().setUp()
         self.student = make_student()

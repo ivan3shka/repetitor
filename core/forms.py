@@ -5,6 +5,7 @@ from math import ceil
 from zoneinfo import available_timezones
 
 from django import forms
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
 from django.utils import timezone
@@ -165,6 +166,25 @@ class EmailAuthenticationForm(AuthenticationForm):
         except forms.ValidationError:
             services.register_failed_login(ip, self.data.get("username", ""))
             raise
+
+
+class AdminEmailAuthenticationForm(EmailAuthenticationForm):
+    """Тот же вход для /admin/, чтобы счётчик неудач был один на обе двери.
+
+    У админки своя форма, без ограничения частоты, и пароль репетитора можно
+    было перебирать через неё сколько угодно (§13 ТЗ).
+    """
+
+    error_messages = {
+        **EmailAuthenticationForm.error_messages,
+        "invalid_login": AdminAuthenticationForm.error_messages["invalid_login"],
+    }
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        # Стандартная форма админки проверяет это же: ученику сюда нельзя.
+        if not user.is_staff:
+            raise self.get_invalid_login_error()
 
 
 class StyledPasswordChangeForm(PasswordChangeForm):

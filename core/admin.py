@@ -14,6 +14,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core import services
 from core.forms import (
+    AdminEmailAuthenticationForm,
     AvailabilityAdminForm,
     AvailabilityExceptionAdminForm,
     CancelDaysForm,
@@ -49,6 +50,8 @@ from core.models import (
 admin.site.site_header = _("Панель репетитора")
 admin.site.site_title = _("Панель репетитора")
 admin.site.index_title = _("Управление сайтом")
+# Наша форма входа вместо стандартной: в ней ограничение частоты (§13 ТЗ).
+admin.site.login_form = AdminEmailAuthenticationForm
 
 
 @admin.register(SiteSettings)
@@ -186,7 +189,9 @@ class UserAdmin(DjangoUserAdmin):
     search_fields = ("full_name", "email", "telegram_username")
     ordering = ("full_name",)
     filter_horizontal = ("groups", "user_permissions")
-    readonly_fields = ("created_at", "last_login")
+    # Архив — не галочка: вместе с ней надо остановить серии и отвязать Telegram.
+    # Этим занимаются действия в списке пользователей.
+    readonly_fields = ("is_archived", "created_at", "last_login")
 
     fieldsets = (
         (None, {"fields": ("email", "password", "full_name", "role")}),
@@ -252,10 +257,37 @@ class UserAdmin(DjangoUserAdmin):
     @admin.action(description=_("Отправить в архив"))
     def archive(self, request, queryset):
         # Данные несовершеннолетних не удаляем, а архивируем (§13 ТЗ).
-        updated = queryset.update(is_archived=True)
-        self.message_user(request, _("В архиве: %(count)d") % {"count": updated})
+        users = list(queryset)
+        done = sum(services.archive_student(user) for user in users)
+        self.message_user(
+            request,
+            _(
+                "Отправлено в архив: %(count)d. Кабинет и бот закрыты, серии "
+                "остановлены, будущие уроки сняты."
+            )
+            % {"count": done},
+        )
+        if done < len(users):
+            self.message_user(
+                request,
+                _("Пропущено: %(count)d — это репетитор или уже в архиве.")
+                % {"count": len(users) - done},
+                level=messages.WARNING,
+            )
 
-    actions = ["archive"]
+    @admin.action(description=_("Вернуть из архива"))
+    def restore(self, request, queryset):
+        done = sum(services.restore_student(user) for user in queryset)
+        self.message_user(
+            request,
+            _(
+                "Возвращено из архива: %(count)d. Серии занятий заведите заново, "
+                "Telegram ученик привяжет сам."
+            )
+            % {"count": done},
+        )
+
+    actions = ["archive", "restore"]
 
 
 @admin.register(LoginAttempt)
