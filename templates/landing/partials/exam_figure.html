@@ -1,0 +1,73 @@
+{% load i18n %}
+{% comment %}
+  Чертежи к примерам заданий (core/exam_tasks.py). Имя приходит в name.
+  Размеры настоящие: стороны и углы на чертеже такие же, как в условии.
+{% endcomment %}
+{% if name == "plan" %}
+<svg class="exam-figure" viewBox="-2 -2 284 232" style="max-width: 22rem" aria-hidden="true">
+  <path class="cells" d="M28 0v224M56 0v224M84 0v224M112 0v224M140 0v224M168 0v224M196 0v224M224 0v224M252 0v224M0 28h280M0 56h280M0 84h280M0 112h280M0 140h280M0 168h280M0 196h280"/>
+  <path class="line" d="M84 224H0V0h280v224H140"/>
+  <path class="line" fill="#DDE5FF" d="M28 28h84v28H28z"/>
+  <path class="line" fill="#FFC52E" d="M196 0h84v56h-84z"/>
+  <path class="line" fill="#DDE5FF" d="M28 140h56v84H28z"/>
+  <path class="line" fill="#FFC52E" d="M140 112h112v84H140z"/>
+  <g class="number" text-anchor="middle"><text x="70" y="49">1</text><text x="238" y="35">2</text><text x="56" y="189">3</text><text x="196" y="161">4</text></g>
+</svg>
+{% elif name == "line" %}
+<svg class="exam-figure" viewBox="0 0 360 74" aria-hidden="true">
+  <path class="line" d="M6 40h344M340 33l10 7-10 7M30 33v14M130 33v14M230 33v14M330 33v14"/>
+  <circle cx="187" cy="40" r="7" fill="#E8452C"/>
+  <g class="number" text-anchor="middle"><text x="30" y="70">4</text><text x="130" y="70">5</text><text x="230" y="70">6</text><text x="326" y="70">7</text></g>
+  <text class="math" x="187" y="24" text-anchor="middle">A</text>
+</svg>
+{% elif name == "graphs" %}
+{% get_current_language as LANGUAGE_CODE %}
+<svg class="exam-figure" viewBox="0 0 320 124" aria-hidden="true">
+  <path class="thin" d="M8 50h88M52 96V6M116 50h88M160 96V6M224 50h88M268 96V6"/>
+  <path class="graph" d="M17 10.5 92 63M120 63l75-52.5M238 89l75-60"/>
+  {% if LANGUAGE_CODE == "ru" %}<g class="number" text-anchor="middle"><text x="52" y="120">А</text><text x="160" y="120">Б</text><text x="268" y="120">В</text></g>{% endif %}
+</svg>
+{% elif name == "right-triangle" %}
+<svg class="exam-figure" viewBox="0 0 272 136" aria-hidden="true">
+  <path class="line" fill="#FFC52E" d="M20 114h220V18z"/>
+  <path class="line" d="M226 114v-14h14"/>
+  <g class="math" text-anchor="middle"><text x="10" y="132">A</text><text x="256" y="20">B</text><text x="256" y="132">C</text></g>
+</svg>
+{% elif name == "circle" %}
+<svg class="exam-figure" viewBox="0 0 204 176" style="max-width: 15rem" aria-hidden="true">
+  <circle class="line" cx="100" cy="90" r="75" fill="#DDE5FF"/>
+  <path class="line" fill="#FFC52E" d="M25 90h150L128.1 20.5z"/>
+  <circle cx="100" cy="90" r="4.5" fill="#12172B"/>
+  <g class="math" text-anchor="middle"><text x="12" y="96">A</text><text x="189" y="96">B</text><text x="136" y="15">C</text></g>
+</svg>
+{% elif name == "rhombus" %}
+<svg class="exam-figure" viewBox="16 11 168 128" style="max-width: 15rem" aria-hidden="true">
+  <path class="line" fill="#FFC52E" d="M20 75l80-60 80 60-80 60z"/>
+  <path class="line" d="M20 75h160M100 15v120"/>
+</svg>
+{% elif name == "grid" %}
+<svg class="exam-figure" viewBox="-2 -2 238 160" style="max-width: 18rem" aria-hidden="true">
+  <path class="line" fill="#FFC52E" d="M26 130h182L156 26H78z"/>
+  <path class="cells" d="M0 0h234v156H0zM26 0v156M52 0v156M78 0v156M104 0v156M130 0v156M156 0v156M182 0v156M208 0v156M0 26h234M0 52h234M0 78h234M0 104h234M0 130h234"/>
+</svg>
+{% elif name == "similar" %}
+<svg class="exam-figure" viewBox="0 0 264 164" style="max-width: 20rem" aria-hidden="true">
+  <path class="line" fill="#DDE5FF" d="M20 144h220L90 14z"/>
+  <path class="line" fill="#FFC52E" d="M48 92h132L90 14z"/>
+  <g class="math" text-anchor="middle"><text x="9" y="160">A</text><text x="74" y="16">B</text><text x="254" y="160">C</text><text x="33" y="94">M</text><text x="196" y="94">N</text></g>
+</svg>
+{% elif name == "parallelogram" %}
+<svg class="exam-figure" viewBox="0 0 290 160" style="max-width: 20rem" aria-hidden="true">
+  <path class="line" fill="#FFC52E" d="M20 130h200l45.4-89.1h-200z"/>
+  <path class="line" d="M20 130 165.4 40.9 220 130"/>
+  <circle cx="165.4" cy="40.9" r="4.5" fill="#12172B"/>
+  <g class="math" text-anchor="middle"><text x="12" y="152">A</text><text x="226" y="152">B</text><text x="276" y="34">C</text><text x="58" y="31">D</text><text x="165" y="28">K</text></g>
+</svg>
+{% elif name == "circles" %}
+<svg class="exam-figure" viewBox="6 14 248 170" style="max-width: 20rem" aria-hidden="true">
+  <circle class="line" cx="56" cy="144" r="36" fill="#DDE5FF"/>
+  <circle class="line" cx="164" cy="99" r="81" fill="#FFC52E"/>
+  <circle class="line" cx="99.2" cy="167.04" r="12.96" fill="#E8452C"/>
+  <path class="line" d="M8 180h244"/>
+</svg>
+{% endif %}

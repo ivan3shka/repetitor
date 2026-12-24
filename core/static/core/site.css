@@ -140,24 +140,58 @@ body { background: var(--paper); font-optical-sizing: auto; }
 
 .figure-stroke { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
-/* --- Страницы направлений: карта ОГЭ и курсы США ------------------------ */
+/* --- Страницы направлений: карта ОГЭ и темы школы ----------------------- */
 
-.exam-map { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.exam-summary {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem;
+  padding: 1.5rem; border-radius: 14px; background: var(--sun); color: var(--ink);
+  transition: background-color .18s ease;
+}
+.exam-summary:hover { background: #fff; }
+.exam-body { display: grid; gap: 1.5rem; padding-top: 2rem; }
+@media (min-width: 1024px) {
+  /* Слева номера и шкала, справа задача: не надо листать туда и обратно. */
+  .exam-body { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; column-gap: 5rem; }
+  .exam-tasks { grid-column: 2; grid-row: 1 / span 2; }
+}
+/* Семь в ряд на телефоне: в номер должен попадать палец. */
+.exam-map { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+@media (min-width: 640px) { .exam-map { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
 .exam-map-big { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .exam-cell {
   display: flex; align-items: center; justify-content: center; aspect-ratio: 1;
   background: var(--sun); color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums;
+  transition: background-color .18s ease;
 }
 .exam-cell-geo { background: var(--red); }
+.exam-cell:hover, .exam-cell[aria-current] { background: #fff; }
+.exam-cell[aria-current] { box-shadow: inset 0 0 0 3px var(--ink); }
 .exam-map-big .exam-cell { font-size: 1.5rem; aspect-ratio: 1.3; }
+
+/* Видна одна задача. .is-live ставит landing.js: дальше выбирает он, а не адрес. */
+.exam-task {
+  display: none; padding: 1.5rem; border-radius: 14px;
+  background: var(--surface); color: var(--ink); scroll-margin: 80px 0 24px;
+}
+.exam:not(.is-live) .exam-task:target, .exam-task.is-open { display: block; }
+.exam-task:focus { outline: none; }
+.exam-task .btn-blue:focus-visible { outline-color: var(--blue); }
+.exam-figure { display: block; width: 100%; max-width: 24rem; height: auto; margin-top: 1.25rem; }
+.exam-figure .line { stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.exam-figure .line:not([fill]) { fill: none; }
+.exam-figure .thin { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.exam-figure .graph { fill: none; stroke: var(--red); stroke-width: 3; stroke-linecap: round; }
+.exam-figure .cells { fill: none; stroke: var(--ink-soft); stroke-width: 1; opacity: .45; }
+.exam-figure text { font-size: 20px; fill: var(--ink); }
+.exam-figure .number { font-weight: 600; }
+
 .exam-scale { display: flex; gap: 3px; }
 .exam-scale li { min-width: 0; padding: .6rem .7rem; }
 .exam-scale b { display: block; font-size: 1.75rem; line-height: 1.1; }
 .exam-scale span { font-size: 14px; white-space: nowrap; }
-.us-course { display: grid; gap: .25rem 1.5rem; padding: 1.1rem 0; border-bottom: 1px solid rgb(255 255 255 / .3); }
-.us-course dt b { display: block; font-size: 1.125rem; font-weight: 600; }
-.us-course dt span { font-size: 14px; color: var(--sun); }
-@media (min-width: 640px) { .us-course { grid-template-columns: 12rem 1fr; } }
+.topic { display: grid; gap: .25rem 1.5rem; padding: 1.1rem 0; border-bottom: 1px solid rgb(255 255 255 / .3); }
+.topic dt { font-size: 1.125rem; font-weight: 600; }
+@media (min-width: 640px) { .topic { grid-template-columns: 12rem 1fr; } }
 
 /* --- Лендинг: ход занятий ----------------------------------------------- */
 

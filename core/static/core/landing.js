@@ -154,6 +154,58 @@
 
   document.querySelectorAll("[data-proof]").forEach(setUpProof);
 
+  // --- Карта экзамена: задача по номеру --------------------------------------
+
+  document.querySelectorAll("[data-exam]").forEach(function (exam) {
+    var links = exam.querySelectorAll("[data-task-link]");
+    exam.classList.add("is-live");
+
+    function select(link) {
+      links.forEach(function (other) {
+        var chosen = other === link;
+        if (chosen) { other.setAttribute("aria-current", "true"); } else { other.removeAttribute("aria-current"); }
+        document.querySelector(other.hash).classList.toggle("is-open", chosen);
+      });
+    }
+
+    function show(link) {
+      exam.open = true;
+      select(link);
+      var task = document.querySelector(link.hash);
+      task.focus({ preventScroll: true });
+      task.scrollIntoView({ block: "nearest" });
+    }
+
+    // На широком экране место справа не пустует: сразу видна первая задача.
+    exam.addEventListener("toggle", function () {
+      if (exam.open && !exam.querySelector(".exam-task.is-open") && window.matchMedia("(min-width: 1024px)").matches) {
+        select(links[0]);
+      }
+    });
+
+    links.forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        event.preventDefault();
+        show(link);
+      });
+      // Ссылкой на задачу можно поделиться: /ru/oge/#task-15.
+      if (link.hash === window.location.hash) { show(link); }
+    });
+  });
+
+  // «Хочу понять эту задачу»: ссылка сама ведёт к форме, здесь дописываем в неё,
+  // о какой задаче речь. Набранное человеком не стираем.
+  var asked = "";
+  document.querySelectorAll("[data-ask]").forEach(function (link) {
+    link.addEventListener("click", function () {
+      var goal = document.querySelector("#lead-form [name=goal]");
+      if (!goal) { return; }
+      var own = asked ? goal.value.replace(asked, "").trim() : goal.value.trim();
+      asked = link.dataset.ask;
+      goal.value = own ? own + "\n" + asked : asked;
+    });
+  });
+
   // --- Мобильное меню ------------------------------------------------------
 
   document.querySelectorAll("[data-menu]").forEach(function (menu) {

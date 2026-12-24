@@ -3,8 +3,8 @@
     "owner_name": "Алексей Демидов",
     "hero_title_ru": "Математику можно понять",
     "hero_title_es": "La matemática se puede entender",
-    "hero_subtitle_ru": "Готовлю к ОГЭ и помогаю русскоязычным детям в школах США. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
-    "hero_subtitle_es": "Preparo para el OGE, el examen ruso de 9.º grado, y ayudo a chicos rusohablantes en escuelas de Estados Unidos. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
+    "hero_subtitle_ru": "Готовлю к ОГЭ и помогаю разобраться со школьной математикой. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
+    "hero_subtitle_es": "Preparo para el OGE, el examen ruso de 9.º grado, y ayudo con la matemática de la escuela. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
     "hero_cta_text_ru": "Попробовать бесплатно",
     "hero_cta_text_es": "Probar gratis",
     "about_title_ru": "Обо мне",
@@ -69,18 +69,18 @@
     },
     {
       "order": 1,
-      "slug": "usa",
+      "slug": "school",
       "icon": "",
-      "title_ru": "Математика для школьников в США",
-      "title_es": "Matemática para chicos en escuelas de EE. UU.",
-      "text_ru": "Для русскоязычных детей в американской школе. Объясняю по-русски темы, которые проходят на уроках.",
-      "text_es": "Para chicos rusohablantes en escuelas estadounidenses. Explico en ruso los temas que ven en clase.",
-      "page_title_ru": "Школа в США, математика по-русски",
-      "page_title_es": "Escuela en EE. UU., matemática en ruso",
-      "page_subtitle_ru": "Для русскоязычных детей в американских школах. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
-      "page_subtitle_es": "Para chicos rusohablantes en escuelas estadounidenses. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
-      "page_text_ru": "Помогаю в двух случаях: когда пробел в самой математике и когда ребёнок её знает, но теряется в английских условиях.\n- Разбираем темы и задания из школы ребёнка\n- Объясняю по-русски и сразу называю термины по-английски, чтобы ребёнок узнал их на уроке\n- Учимся понимать текстовые задачи на английском\n- Закрываем пробелы, которые остались после переезда или смены школы",
-      "page_text_es": "Ayudo en dos casos: cuando el hueco está en la matemática misma y cuando el chico la sabe, pero se pierde en los enunciados en inglés.\n- Vemos los temas y ejercicios de la escuela del chico\n- Explico en ruso y digo enseguida el término en inglés, para que lo reconozca en clase\n- Aprendemos a entender los problemas escritos en inglés\n- Cerramos huecos que quedaron después de una mudanza o un cambio de escuela",
+      "title_ru": "Математика для школьников",
+      "title_es": "Matemática para la escuela",
+      "text_ru": "Объясняю по-русски темы, которые ребёнок проходит в школе, в какой бы стране он ни учился.",
+      "text_es": "Explico en ruso los temas que el chico ve en la escuela, en cualquier país.",
+      "page_title_ru": "Школьная математика понятным языком",
+      "page_title_es": "La matemática de la escuela, explicada simple",
+      "page_subtitle_ru": "По-русски, онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
+      "page_subtitle_es": "En ruso, online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
+      "page_text_ru": "Помогаю и когда пробел в самой математике, и когда ребёнок её знает, но теряется в условиях на другом языке.\n- Разбираем темы и задания из школы ребёнка\n- Закрываем пробелы за прошлые классы\n- Готовимся к контрольным\n- Если школа на английском, сразу называю термины по-английски, чтобы ребёнок узнал их на уроке",
+      "page_text_es": "Ayudo cuando el hueco está en la matemática misma y también cuando el chico la sabe, pero se pierde en los enunciados en otro idioma.\n- Vemos los temas y ejercicios de la escuela del chico\n- Cerramos huecos de años anteriores\n- Nos preparamos para las pruebas\n- Si la escuela es en inglés, digo enseguida el término en inglés, para que lo reconozca en clase",
       "price_hour": "25.00",
       "price_currency": "USD",
       "price_note_ru": "60 минут онлайн, один на один",
@@ -115,18 +115,18 @@
     {
       "order": 3,
       "question_ru": "На каком языке проходят занятия?",
-      "answer_ru": "Объясняю по-русски, а задания и термины берём на английском, как в школе ребёнка.",
+      "answer_ru": "Объясняю по-русски. Если школа на английском, задания и термины берём на английском.",
       "question_es": "¿En qué idioma son las clases?",
-      "answer_es": "Explico en ruso, y los ejercicios y términos los tomamos en inglés, como en la escuela del chico.",
-      "direction": "usa"
+      "answer_es": "Explico en ruso. Si la escuela es en inglés, los ejercicios y términos los tomamos en inglés.",
+      "direction": "school"
     },
     {
       "order": 4,
       "question_ru": "С какими классами вы занимаетесь?",
-      "answer_ru": "С 3 по 10 класс: от дробей до курсов Algebra 1 и Geometry. Нужна другая тема — напишите, скажу честно, возьмусь ли.",
+      "answer_ru": "С 3 по 10 класс: от дробей до алгебры и геометрии. Нужна другая тема — напишите, скажу честно, возьмусь ли.",
       "question_es": "¿Con qué grados trabajás?",
-      "answer_es": "De 3.º a 10.º grado: desde fracciones hasta los cursos Algebra 1 y Geometry. Si necesitás otro tema, escribime y te digo con sinceridad si puedo ayudar.",
-      "direction": "usa"
+      "answer_es": "De 3.º a 10.º grado: desde fracciones hasta álgebra y geometría. Si necesitás otro tema, escribime y te digo con sinceridad si puedo ayudar.",
+      "direction": "school"
     },
     {
       "order": 5,
@@ -134,7 +134,7 @@
       "answer_ru": "После школы, по вашему часовому поясу. Кабинет показывает время урока тоже по нему и сам учитывает перевод часов.",
       "question_es": "¿A qué hora son las clases?",
       "answer_es": "Después de la escuela, en tu zona horaria. La cuenta muestra la hora de la clase en esa zona y tiene en cuenta el cambio de hora.",
-      "direction": "usa"
+      "direction": "school"
     },
     {
       "order": 6,
@@ -142,7 +142,7 @@
       "answer_ru": "Родитель. Кабинет открываю на вашу почту, расписание, задания и сообщения ведёте вы. Ребёнку нужен только видеозвонок.",
       "question_es": "El chico tiene menos de 13 años. ¿Quién usa la cuenta?",
       "answer_es": "La madre o el padre. Abro la cuenta con tu correo, y los horarios, las tareas y los mensajes los manejás vos. El chico solo necesita la videollamada.",
-      "direction": "usa"
+      "direction": "school"
     },
     {
       "order": 7,

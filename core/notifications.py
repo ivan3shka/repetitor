@@ -231,8 +231,6 @@ def new_lead(reader, lead):
         ]
         if lead.direction:
             lines.append(loc(lead.direction, "title"))
-        if lead.grade:
-            lines.append(gettext("Класс: %(grade)s") % {"grade": lead.grade})
         if lead.goal:
             lines.append(_preview(lead.goal))
         return "\n".join(lines)

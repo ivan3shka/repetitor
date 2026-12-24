@@ -84,7 +84,6 @@ class LeadForm(forms.ModelForm):
         fields = [
             "direction",
             "name",
-            "grade",
             "contact_type",
             "contact",
             "goal",
@@ -94,7 +93,6 @@ class LeadForm(forms.ModelForm):
             "name": forms.TextInput(attrs={"class": INPUT_CLASSES}),
             "contact_type": forms.Select(attrs={"class": INPUT_CLASSES}),
             "contact": forms.TextInput(attrs={"class": INPUT_CLASSES}),
-            "grade": forms.TextInput(attrs={"class": INPUT_CLASSES}),
             "goal": forms.Textarea(attrs={"class": INPUT_CLASSES, "rows": 3}),
             "consent": forms.CheckboxInput(
                 attrs={"class": "mt-0.5 h-5 w-5 shrink-0 accent-blue"}
@@ -104,8 +102,7 @@ class LeadForm(forms.ModelForm):
             "name": _("Как вас зовут"),
             "contact_type": _("Где удобнее связаться"),
             "contact": _("Контакт"),
-            "grade": _("Класс"),
-            "goal": _("Что хочется подтянуть"),
+            "goal": _("Что хочется подтянуть (необязательно)"),
             "consent": _("Согласен на обработку персональных данных"),
         }
 
@@ -119,7 +116,6 @@ class LeadForm(forms.ModelForm):
             "Если ученику нет 18 лет, заявку отправляет родитель."
         )
         self.fields["goal"].required = False
-        self.fields["grade"].required = False
 
     def clean_consent(self):
         consent = self.cleaned_data.get("consent")

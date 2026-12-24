@@ -157,7 +157,6 @@ class LeadFormTests(TestCase):
             "name": "Мария",
             "contact_type": ContactType.TELEGRAM,
             "contact": "@maria",
-            "grade": "9 класс",
             "goal": "Подтянуть геометрию",
             "consent": "on",
         }
@@ -193,6 +192,13 @@ class LeadFormTests(TestCase):
 
         self.assertEqual(Lead.objects.count(), 0)
         self.assertContains(response, "id=\"lead-form\"")
+
+    def test_grade_is_not_asked_and_goal_is_optional(self):
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'name="grade"')
+        self.assertContains(response, "Что хочется подтянуть (необязательно)")
+        self.client.post(self.url, dict(self.payload, goal=""))
+        self.assertEqual(Lead.objects.count(), 1)
 
     def test_lead_without_name_is_rejected(self):
         payload = dict(self.payload, name="")

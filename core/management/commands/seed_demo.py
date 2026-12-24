@@ -334,7 +334,6 @@ class Command(BaseCommand):
             defaults={
                 "contact": "@demo_parent",
                 "contact_type": ContactType.TELEGRAM,
-                "grade": "9 класс",
                 "goal": "Подтянуть геометрию до конца четверти",
                 "preferred_mode": PreferredMode.ONLINE,
                 "language": Language.RU,

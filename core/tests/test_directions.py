@@ -6,9 +6,11 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.core.management import CommandError, call_command
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from core.choices import ContactType
+from core.exam_tasks import EXAM_TASKS
 from core.management.commands.landing_content import load_landing, save_landing
 from core.models import (
     Direction,
@@ -42,12 +44,12 @@ class DirectionPageTests(TestCase):
         # Общий вопрос есть на обеих страницах.
         self.assertContains(oge, "Как проходит первое занятие?")
 
-        usa = self.client.get("/ru/usa/")
-        self.assertContains(usa, "Школа в США, математика по-русски")
-        self.assertContains(usa, "USD / час")
-        self.assertContains(usa, "Ребёнку нет 13 лет")
-        self.assertContains(usa, "Как проходит первое занятие?")
-        self.assertNotContains(usa, "Когда экзамен?")
+        school = self.client.get("/ru/school/")
+        self.assertContains(school, "Школьная математика понятным языком")
+        self.assertContains(school, "USD / час")
+        self.assertContains(school, "Ребёнку нет 13 лет")
+        self.assertContains(school, "Как проходит первое занятие?")
+        self.assertNotContains(school, "Когда экзамен?")
 
     def test_own_questions_go_before_the_common_ones(self):
         questions = list(self.client.get("/ru/oge/").context["faq_items"])
@@ -57,7 +59,7 @@ class DirectionPageTests(TestCase):
     def test_home_links_to_pages_and_hides_their_questions(self):
         home = self.client.get("/ru/")
         self.assertContains(home, 'href="/ru/oge/"')
-        self.assertContains(home, 'href="/ru/usa/"')
+        self.assertContains(home, 'href="/ru/school/"')
         self.assertNotContains(home, "Когда экзамен?")
 
     def test_without_own_price_the_common_one_is_shown(self):
@@ -86,9 +88,46 @@ class DirectionPageTests(TestCase):
         from core.tests.test_landing import SpanishInterfaceTests
 
         SiteSettings.objects.update(owner_name="Alexey")
-        for url in ("/es/", "/es/oge/", "/es/usa/"):
+        for url in ("/es/", "/es/oge/", "/es/school/"):
             with self.subTest(url=url):
                 SpanishInterfaceTests.assert_no_cyrillic(self, url)
+
+
+class ExamMapTests(TestCase):
+    def setUp(self):
+        super().setUp()
+        load_landing(demo_content())
+
+    def test_map_is_closed_until_it_is_clicked(self):
+        self.assertContains(self.client.get("/ru/oge/"), '<details class="exam" data-exam>')
+
+    def test_every_number_opens_its_own_task(self):
+        page = self.client.get("/ru/oge/").content.decode()
+        self.assertEqual([task.number for task in EXAM_TASKS], list(range(1, 26)))
+        for number in range(1, 26):
+            with self.subTest(number=number):
+                self.assertEqual(page.count(f'href="#task-{number}"'), 1)
+                self.assertEqual(page.count(f'id="task-{number}"'), 1)
+        self.assertEqual(page.count("data-ask="), 25)
+        self.assertIn("Хочу разобрать задание 16 из ОГЭ: Окружность", page)
+
+    def test_every_figure_is_drawn(self):
+        for name in {task.figure for task in EXAM_TASKS} - {""}:
+            with self.subTest(name=name):
+                figure = render_to_string("landing/partials/exam_figure.html", {"name": name})
+                self.assertIn("<svg", figure)
+
+    def test_other_pages_have_no_exam(self):
+        for url in ("/ru/", "/ru/school/"):
+            with self.subTest(url=url):
+                self.assertNotContains(self.client.get(url), "data-exam")
+
+    def test_site_does_not_name_a_region(self):
+        for url in ("/ru/", "/ru/school/", "/es/", "/es/school/"):
+            page = self.client.get(url).content.decode()
+            for word in ("США", "американ", "EE. UU.", "Estados Unidos"):
+                with self.subTest(url=url, word=word):
+                    self.assertNotIn(word, page)
 
 
 class DirectionLeadTests(TestCase):
@@ -137,7 +176,7 @@ class SearchEngineTests(TestCase):
 
     def test_sitemap_lists_pages_that_open(self):
         body = self.client.get("/sitemap.xml").content.decode()
-        for path in ("/ru/", "/es/", "/ru/oge/", "/es/usa/", "/ru/privacy/"):
+        for path in ("/ru/", "/es/", "/ru/oge/", "/es/school/", "/ru/privacy/"):
             with self.subTest(path=path):
                 self.assertIn(f"<loc>http://testserver{path}</loc>", body)
                 self.assertEqual(self.client.get(path).status_code, 200)

@@ -4,11 +4,12 @@
 
     <h2 class="display display-section">{% translate "Что делаем на занятиях" %}</h2>
 
-    <div class="mt-10 grid gap-14 lg:mt-14 lg:grid-cols-2 lg:gap-20">
+    {# Карте экзамена нужна вся ширина, поэтому у ОГЭ она под списком, а не рядом. #}
+    <div class="mt-10 grid gap-14 lg:mt-14 {% if page.slug != 'oge' %}lg:grid-cols-2 lg:gap-20{% endif %}">
       <div>
         {% for block in page|loc:"page_text"|text_blocks %}
           {% if block.points %}
-            <ul class="mt-8 space-y-4 first:mt-0">
+            <ul class="mt-8 grid gap-x-20 gap-y-4 first:mt-0 {% if page.slug == 'oge' %}lg:grid-cols-2 lg:gap-y-6{% endif %}">
               {% for item in block.points %}
                 <li class="flex gap-4 text-lead">
                   <span class="mt-2 h-3 w-3 shrink-0 bg-sun" aria-hidden="true"></span>
@@ -26,8 +27,8 @@
       <div>
         {% if page.slug == "oge" %}
           {% include "landing/partials/exam_map.html" %}
-        {% elif page.slug == "usa" %}
-          {% include "landing/partials/us_courses.html" %}
+        {% elif page.slug == "school" %}
+          {% include "landing/partials/school_topics.html" %}
         {% endif %}
       </div>
     </div>

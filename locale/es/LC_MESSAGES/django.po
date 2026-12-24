@@ -170,8 +170,8 @@ msgstr "Usuario, número o email"
 msgid "Класс или год обучения"
 msgstr "Grado o año"
 
-msgid "Что хочется подтянуть"
-msgstr "Qué querés mejorar"
+msgid "Что хочется подтянуть (необязательно)"
+msgstr "Qué querés mejorar (opcional)"
 
 msgid "Согласен на обработку персональных данных"
 msgstr "Acepto el tratamiento de mis datos personales"
@@ -269,9 +269,6 @@ msgstr "En qué ayudo"
 msgid "Другое"
 msgstr "Otro tema"
 
-msgid "Класс"
-msgstr "Grado"
-
 msgid "Как устроен экзамен"
 msgstr "Cómo es el examen"
 
@@ -293,23 +290,57 @@ msgstr "Cuántos puntos hacen falta"
 msgid "Минимум два балла должны быть за геометрию, иначе будет «2» при любой сумме. Шкала 2026 года: на 2027 год её объявят ближе к экзамену."
 msgstr "Al menos dos puntos tienen que ser de geometría; si no, la nota es «2» con cualquier total. Escala de 2026: la de 2027 se anuncia más cerca del examen."
 
-msgid "Как идёт математика в школе США"
-msgstr "Cómo es la matemática en la escuela de EE. UU."
-
-msgid "Алгебру и геометрию там проходят по очереди, а не вместе, как в России."
-msgstr "Allá álgebra y geometría se ven una después de la otra, no juntas como en Rusia."
-
-msgid "Умножение и деление, дроби, текстовые задачи"
-msgstr "Multiplicación y división, fracciones, problemas con enunciado"
-
-msgid "Проценты и пропорции, отрицательные числа, первые уравнения"
-msgstr "Porcentajes y proporciones, números negativos, primeras ecuaciones"
-
 msgid "Уравнения и системы, графики, квадратные трёхчлены"
 msgstr "Ecuaciones y sistemas, gráficos, trinomios cuadrados"
 
 msgid "Треугольники, окружность, доказательства"
 msgstr "Triángulos, circunferencia, demostraciones"
 
-msgid "Годы примерные: в каждом штате и округе порядок немного свой."
-msgstr "Los años son aproximados: cada estado y distrito tiene su propio orden."
+msgid "25 заданий с примерами и сколько баллов нужно на каждую оценку"
+msgstr "Los 25 ejercicios con ejemplos y cuántos puntos hacen falta para cada nota"
+
+msgid "Нажмите на номер — покажу, какая там бывает задача"
+msgstr "Tocá un número y te muestro qué ejercicio puede tocar"
+
+msgid "Задание"
+msgstr "Ejercicio"
+
+msgid "1 балл"
+msgstr "1 punto"
+
+msgid "2 балла"
+msgstr "2 puntos"
+
+msgid "Хочу понять эту задачу"
+msgstr "Quiero entender este ejercicio"
+
+msgid "Какие темы разбираем"
+msgstr "Qué temas vemos"
+
+msgid "Арифметика"
+msgstr "Aritmética"
+
+msgid "Алгебра"
+msgstr "Álgebra"
+
+msgid "Геометрия"
+msgstr "Geometría"
+
+msgid "Текстовые задачи"
+msgstr "Problemas con enunciado"
+
+msgid "Умножение и деление, дроби, проценты и пропорции"
+msgstr "Multiplicación y división, fracciones, porcentajes y proporciones"
+
+msgid "Как понять условие и перевести его в уравнение"
+msgstr "Cómo entender el enunciado y pasarlo a una ecuación"
+
+msgid "Начинаем с того, что ребёнок проходит в школе сейчас."
+msgstr "Empezamos por lo que el chico ve ahora en la escuela."
+
+#, python-format
+msgid "Хочу разобрать задание %(number)s из ОГЭ: %(title)s"
+msgstr "Quiero ver el ejercicio %(number)s del OGE: %(title)s"
+
+msgid "Класс"
+msgstr "Grado"
