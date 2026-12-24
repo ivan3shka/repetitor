@@ -7,6 +7,7 @@
 роутеров, и сборку альбома, и включение пояса.
 """
 
+import atexit
 from datetime import datetime, timezone as dt_timezone
 from io import BytesIO
 from itertools import count
@@ -47,6 +48,10 @@ def shared_dispatcher():
     global _dispatcher
     if _dispatcher is None:
         _dispatcher = build_dispatcher()
+        # aiogram держит в кеше последние 128 апдейтов. Дожив до выхода из
+        # Python, их даты иногда роняют pydantic_core (Segmentation fault):
+        # тесты зелёные, а код возврата — ошибка. Поэтому чистим перед выходом.
+        atexit.register(Update.event_type.fget.cache_clear)
     _dispatcher.fsm.storage = MemoryStorage()
     return _dispatcher
 
