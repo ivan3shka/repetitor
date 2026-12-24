@@ -74,8 +74,9 @@ echo "==> curl / (редирект на язык)"
 curl -fsSL "http://localhost:$PORT/" -o /dev/null || fail "с / не получилось попасть на лендинг"
 
 echo "==> Проверяю разделы лендинга"
+# Отзывов в списке нет намеренно: без опубликованных отзывов раздел скрыт.
 body="$(curl -fsS "http://localhost:$PORT/ru/")" || fail "curl вернул ошибку"
-for anchor in about directions price reviews faq lead; do
+for anchor in about directions price faq lead; do
     case "$body" in
         *"id=\"$anchor\""*) ;;
         *) fail "на лендинге нет секции #$anchor" ;;
