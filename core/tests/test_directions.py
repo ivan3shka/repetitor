@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from core.choices import ContactType
-from core.exam_tasks import EXAM_TASKS
+from core.exam_tasks import EXAM_TASKS, SOURCE_URL
 from core.management.commands.landing_content import load_landing, save_landing
 from core.models import (
     Direction,
@@ -109,13 +109,22 @@ class ExamMapTests(TestCase):
                 self.assertEqual(page.count(f'href="#task-{number}"'), 1)
                 self.assertEqual(page.count(f'id="task-{number}"'), 1)
         self.assertEqual(page.count("data-ask="), 25)
-        self.assertIn("Хочу разобрать задание 16 из ОГЭ: Окружность", page)
+        self.assertIn("Хочу разобрать задание 16 из демоверсии ОГЭ 2024: Хорда окружности", page)
+
+    def test_every_task_names_its_year_and_source(self):
+        page = self.client.get("/ru/oge/").content.decode()
+        self.assertEqual(page.count(f'href="{SOURCE_URL}"'), 25)
+        for task in EXAM_TASKS:
+            with self.subTest(number=task.number):
+                self.assertIn(
+                    f"Демоверсия ОГЭ {task.year} года, задание {task.number}</a>", page
+                )
 
     def test_every_figure_is_drawn(self):
         for name in {task.figure for task in EXAM_TASKS} - {""}:
             with self.subTest(name=name):
                 figure = render_to_string("landing/partials/exam_figure.html", {"name": name})
-                self.assertIn("<svg", figure)
+                self.assertRegex(figure, "<(svg|table)")
 
     def test_other_pages_have_no_exam(self):
         for url in ("/ru/", "/ru/school/"):

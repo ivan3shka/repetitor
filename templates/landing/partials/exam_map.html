@@ -21,7 +21,7 @@
   <div class="exam-body">
     <div>
       <p class="text-base text-white/90">{% translate "25 заданий, 235 минут, максимум 31 балл" %}</p>
-      <p class="mt-2 text-lead font-semibold">{% translate "Нажмите на номер — покажу, какая там бывает задача" %}</p>
+      <p class="mt-2 text-lead font-semibold">{% translate "Нажмите на номер — покажу задание из официальной демоверсии" %}</p>
 
       <div class="mt-5">
         <div class="exam-map">
@@ -51,8 +51,12 @@
           {# Условия лежат в коде, а не приходят от людей, поэтому safe. #}
           <p class="mt-3 text-lead">{{ task|loc:"text"|safe }}</p>
           {% if task.figure %}{% include "landing/partials/exam_figure.html" with name=task.figure only %}{% endif %}
-          <a href="#lead" class="btn btn-blue mt-6"
-             data-ask="{% blocktranslate with number=task.number title=task|loc:'title' %}Хочу разобрать задание {{ number }} из ОГЭ: {{ title }}{% endblocktranslate %}">{% translate "Хочу понять эту задачу" %}</a>
+          <p class="mt-5 text-small text-ink-soft">
+            <a href="{{ exam_source }}" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-ink">{% blocktranslate with number=task.number year=task.year %}Демоверсия ОГЭ {{ year }} года, задание {{ number }}{% endblocktranslate %}</a>.
+            {% translate "Условие пересказано" %}
+          </p>
+          <a href="#lead" class="btn btn-blue mt-4"
+             data-ask="{% blocktranslate with number=task.number year=task.year title=task|loc:'title' %}Хочу разобрать задание {{ number }} из демоверсии ОГЭ {{ year }}: {{ title }}{% endblocktranslate %}">{% translate "Хочу понять эту задачу" %}</a>
         </article>
       {% endfor %}
     </div>

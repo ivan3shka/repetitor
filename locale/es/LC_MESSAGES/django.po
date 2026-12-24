@@ -299,8 +299,8 @@ msgstr "Triángulos, circunferencia, demostraciones"
 msgid "25 заданий с примерами и сколько баллов нужно на каждую оценку"
 msgstr "Los 25 ejercicios con ejemplos y cuántos puntos hacen falta para cada nota"
 
-msgid "Нажмите на номер — покажу, какая там бывает задача"
-msgstr "Tocá un número y te muestro qué ejercicio puede tocar"
+msgid "Нажмите на номер — покажу задание из официальной демоверсии"
+msgstr "Tocá un número y te muestro un ejercicio del modelo oficial"
 
 msgid "Задание"
 msgstr "Ejercicio"
@@ -339,8 +339,21 @@ msgid "Начинаем с того, что ребёнок проходит в �
 msgstr "Empezamos por lo que el chico ve ahora en la escuela."
 
 #, python-format
-msgid "Хочу разобрать задание %(number)s из ОГЭ: %(title)s"
-msgstr "Quiero ver el ejercicio %(number)s del OGE: %(title)s"
+msgid "Хочу разобрать задание %(number)s из демоверсии ОГЭ %(year)s: %(title)s"
+msgstr "Quiero ver el ejercicio %(number)s del modelo del OGE %(year)s: %(title)s"
+
+#, python-format
+msgid "Демоверсия ОГЭ %(year)s года, задание %(number)s"
+msgstr "Modelo oficial del OGE %(year)s, ejercicio %(number)s"
+
+msgid "Условие пересказано"
+msgstr "Enunciado adaptado"
+
+msgid "Разрешённые шины"
+msgstr "Neumáticos permitidos"
+
+msgid "Ширина, мм"
+msgstr "Ancho, mm"
 
 msgid "Класс"
 msgstr "Grado"

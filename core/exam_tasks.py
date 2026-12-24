@@ -1,27 +1,47 @@
 """Примеры заданий ОГЭ для карты экзамена: по одному на каждый номер.
 
-Условия составлены для сайта по образцу демоверсии, а не взяты из вариантов:
-выдавать их за задачи прошлых лет нельзя. Лежат в коде, а не в базе, потому
-что почти к каждой нужен свой чертёж (templates/landing/partials/exam_figure.html).
+Взяты из официальных демоверсий ФИПИ, год указан у каждого и виден на сайте.
+Числа и ответы — как в оригинале, сверены с ключами. Условия пересказаны, а
+чертежи нарисованы заново: на материалах ФИПИ стоит «Все права защищены».
+Варианты с самого экзамена не берём: официально их не публикуют.
 
-Каждый год сверять темы номеров с новой демоверсией: она выходит в августе.
-Тексты — свои, поэтому в шаблоне выводятся как HTML: «меньше» пишется &lt;.
+Лежат в коде, а не в базе, потому что многим нужен свой чертёж
+(templates/landing/partials/exam_figure.html). Новая демоверсия выходит осенью:
+сверить темы номеров и заменить самые старые задания.
+
+В условиях *x* — математическая буква, «меньше» пишется &lt;: шаблон выводит HTML.
 """
 
+import re
 from dataclasses import dataclass
 
+SOURCE_URL = "https://fipi.ru/oge/demoversii-specifikacii-kodifikatory"
 GEOMETRY = {15, 16, 17, 18, 19, 23, 24, 25}
 FIRST_PART = 19  # дальше задания с полным решением, по два балла
+
+
+def _math(text):
+    """*AB* → курсив для математических букв."""
+    return re.sub(r"\*([^*]+)\*", r'<i class="math">\1</i>', text)
 
 
 @dataclass(frozen=True)
 class ExamTask:
     number: int
+    year: int  # год демоверсии
     title_ru: str
     title_es: str
-    text_ru: str
-    text_es: str
+    condition_ru: str
+    condition_es: str
     figure: str = ""
+
+    @property
+    def text_ru(self):
+        return _math(self.condition_ru)
+
+    @property
+    def text_es(self):
+        return _math(self.condition_es)
 
     @property
     def is_geometry(self):
@@ -33,258 +53,309 @@ class ExamTask:
 
 
 # Первые пять заданий на экзамене всегда про один общий сюжет.
-PLAN_RU = "На плане дачный участок, сторона клетки равна 2 м. "
-PLAN_ES = "En el plano hay un terreno; el lado de cada cuadrado mide 2 m. "
+TYRE_RU = (
+    "Шина 205/55 R16 — это ширина 205 мм, высота боковины *H* 55 % от ширины и диск"
+    " диаметром *d* 16 дюймов. В дюйме 25,4 мм. "
+)
+TYRE_ES = (
+    "Neumático 205/55 R16: 205 mm de ancho, flanco *H* igual al 55 % del ancho y "
+    "llanta de diámetro *d* de 16 pulgadas. Una pulgada son 25,4 mm. "
+)
 
 EXAM_TASKS = [
-    # Ответ: 3214
+    # Ответ: 195
     ExamTask(
-        1, "План участка", "Plano de un terreno",
-        PLAN_RU + "Слева от ворот стоит гараж, справа — жилой дом. В дальнем правом "
-        "углу баня, в дальнем левом — теплица. Какими цифрами обозначены гараж, баня, "
-        "теплица и дом? Запишите четыре цифры в этом порядке.",
-        PLAN_ES + "A la izquierda del portón está el garaje y a la derecha, la casa. En "
-        "la esquina derecha del fondo está el sauna y en la izquierda, el invernadero. "
-        "¿Con qué números están marcados el garaje, el sauna, el invernadero y la casa? "
-        "Escribí las cuatro cifras en ese orden.",
-        "plan",
+        1,
+        2027,
+        "Размеры шин",
+        "Medidas de neumáticos",
+        "В таблице шины, которые завод разрешает ставить на машину. Какая наибольшая "
+        "ширина подойдёт к диску на 13 дюймов? Ответ дайте в миллиметрах.",
+        "La tabla muestra los neumáticos que la fábrica permite. ¿Cuál es el mayor "
+        "ancho posible para una llanta de 13 pulgadas? Respondé en milímetros.",
+        "tyre-table",
     ),
-    # Ответ: 24 плитки, 3 упаковки
+    # Ответ: 107,25
     ExamTask(
-        2, "Сколько упаковок купить", "Cuántos paquetes comprar",
-        PLAN_RU + "Площадку 4 × 6 м между гаражом и домом выложат плиткой 1 × 1 м. "
-        "Плитку продают упаковками по 10 штук. Сколько упаковок нужно купить?",
-        PLAN_ES + "El patio de 4 × 6 m entre el garaje y la casa se cubre con baldosas de "
-        "1 × 1 m. Se venden en paquetes de 10. ¿Cuántos paquetes hay que comprar?",
-        "plan",
+        2,
+        2027,
+        "Высота боковины",
+        "Altura del flanco",
+        TYRE_RU
+        + "Найдите высоту боковины шины 165/65 R14 в миллиметрах.",
+        TYRE_ES
+        + "Hallá la altura del flanco del neumático 165/65 R14 en milímetros.",
+        "tyre",
     ),
-    # Ответ: 48
+    # Ответ: 549,8
     ExamTask(
-        3, "Площадь на плане", "Área en el plano",
-        PLAN_RU + "Жилой дом обозначен цифрой 4. Какую площадь он занимает? "
-        "Ответ дайте в квадратных метрах.",
-        PLAN_ES + "La casa está marcada con el número 4. ¿Qué superficie ocupa? "
-        "Respondé en metros cuadrados.",
-        "plan",
+        3,
+        2027,
+        "Диаметр колеса",
+        "Diámetro de la rueda",
+        TYRE_RU
+        + "Машина выходит с завода на шинах 175/70 R12. Найдите диаметр её колеса в "
+        "миллиметрах.",
+        TYRE_ES
+        + "Un auto sale de fábrica con neumáticos 175/70 R12. Hallá el diámetro de la "
+        "rueda en milímetros.",
+        "tyre",
     ),
-    # Ответ: 10 (катеты 3 и 4 клетки, гипотенуза 5 клеток)
+    # Ответ: 2,75
     ExamTask(
-        4, "Расстояние на плане", "Distancia en el plano",
-        PLAN_RU + "Гараж обозначен цифрой 3, баня — цифрой 2. Найдите расстояние между "
-        "их ближайшими точками по прямой. Ответ дайте в метрах.",
-        PLAN_ES + "El garaje está marcado con el número 3 y el sauna, con el 2. Hallá la "
-        "distancia en línea recta entre sus puntos más cercanos. Respondé en metros.",
-        "plan",
+        4,
+        2027,
+        "Сравнить два колеса",
+        "Comparar dos ruedas",
+        TYRE_RU
+        + "Есть два колеса: с шиной 185/60 R13 и с шиной 175/65 R13. На сколько "
+        "миллиметров радиус первого меньше?",
+        TYRE_ES
+        + "Hay dos ruedas: una con neumático 185/60 R13 y otra con 175/65 R13. ¿Cuántos "
+        "milímetros menos mide el radio de la primera?",
+        "tyre",
     ),
-    # Ответ: 20 400 (в первом магазине 24 · 750 + 2500 = 20 500)
+    # Ответ: 1,4
     ExamTask(
-        5, "Где выгоднее", "Dónde conviene comprar",
-        "Для участка нужно 24 м² плитки. В первом магазине она стоит 750 ₽ за м², "
-        "доставка — 2500 ₽. Во втором — 850 ₽ за м², доставка бесплатная. Сколько "
-        "рублей стоит самый дешёвый вариант вместе с доставкой?",
-        "Hacen falta 24 m² de baldosas. En la primera tienda cuestan 750 ₽ por m² y el "
-        "envío, 2500 ₽. En la segunda, 850 ₽ por m² con envío gratis. ¿Cuántos rublos "
-        "cuesta la opción más barata con el envío incluido?",
+        5,
+        2027,
+        "Проценты",
+        "Porcentajes",
+        TYRE_RU
+        + "Машину с шинами 175/70 R12 переобули в 175/65 R13. На сколько процентов больше"
+        " она проедет за один оборот колеса? Округлите до десятых.",
+        TYRE_ES
+        + "A un auto con neumáticos 175/70 R12 le pusieron 175/65 R13. ¿Qué porcentaje "
+        "más avanza en cada vuelta de rueda? Redondeá a décimas.",
+        "tyre",
     ),
-    # Ответ: 3,85
+    # Ответ: 17,5
     ExamTask(
-        6, "Дроби", "Fracciones",
-        "Найдите значение выражения 9/4 + 8/5. Ответ запишите десятичной дробью.",
-        "Calculá 9/4 + 8/5. Escribí el resultado como número decimal.",
+        6,
+        2026,
+        "Дроби",
+        "Fracciones",
+        "Вычислите: 1 / (1/30 + 1/42).",
+        "Calculá: 1 / (1/30 + 1/42).",
     ),
-    # Ответ: 3 (√31 ≈ 5,57)
+    # Ответ: 4
     ExamTask(
-        7, "Числа на прямой", "Números en la recta",
-        "Одно из четырёх чисел отмечено на прямой точкой <i class=\"math\">A</i>. Какое? "
-        "<br>1) √19 &emsp; 2) √23 &emsp; 3) √31 &emsp; 4) √38",
-        "Uno de estos cuatro números está marcado en la recta con el punto "
-        "<i class=\"math\">A</i>. ¿Cuál? "
-        "<br>1) √19 &emsp; 2) √23 &emsp; 3) √31 &emsp; 4) √38",
+        7,
+        2027,
+        "Числа на прямой",
+        "Números en la recta",
+        "Какая из четырёх точек на прямой соответствует числу √77?<br>1) *A* &emsp; 2) "
+        "*B* &emsp; 3) *C* &emsp; 4) *D*",
+        "¿Cuál de los cuatro puntos de la recta corresponde al número √77?<br>1) *A* "
+        "&emsp; 2) *B* &emsp; 3) *C* &emsp; 4) *D*",
         "line",
     ),
-    # Ответ: 30
+    # Ответ: 49
     ExamTask(
-        8, "Корни и степени", "Raíces y potencias",
-        "Найдите значение выражения √12 · √75.",
-        "Calculá √12 · √75.",
+        8,
+        2027,
+        "Степени",
+        "Potencias",
+        "Вычислите: (7<sup>8</sup> · 10<sup>6</sup>) / 70<sup>6</sup>.",
+        "Calculá: (7<sup>8</sup> · 10<sup>6</sup>) / 70<sup>6</sup>.",
     ),
-    # Ответ: 8 (второй корень −3)
+    # Ответ: 0,5
     ExamTask(
-        9, "Уравнение", "Ecuación",
-        "Решите уравнение <i class=\"math\">x</i>² − 5<i class=\"math\">x</i> − 24 = 0. "
-        "Если корней несколько, запишите больший.",
-        "Resolvé la ecuación <i class=\"math\">x</i>² − 5<i class=\"math\">x</i> − 24 = 0. "
-        "Si hay varias raíces, escribí la mayor.",
+        9,
+        2026,
+        "Квадратное уравнение",
+        "Ecuación cuadrática",
+        "Найдите меньший корень уравнения 2*x*² − 3*x* + 1 = 0.",
+        "Hallá la menor raíz de la ecuación 2*x*² − 3*x* + 1 = 0.",
     ),
-    # Ответ: 0,85
+    # Ответ: 0,25
     ExamTask(
-        10, "Вероятность", "Probabilidad",
-        "На зачёте 40 билетов, Оля не выучила 6 из них. Найдите вероятность того, что "
-        "ей попадётся выученный билет.",
-        "En una prueba hay 40 temas y Olga no estudió 6 de ellos. Hallá la probabilidad "
-        "de que le toque un tema estudiado.",
+        10,
+        2026,
+        "Вероятность",
+        "Probabilidad",
+        "Обычный игральный кубик бросили дважды. С какой вероятностью в сумме получится"
+        " 3, 4 или 5?",
+        "Se tira dos veces un dado común. ¿Cuál es la probabilidad de que la suma sea "
+        "3, 4 o 5?",
     ),
-    # Ответ: 231
+    # Ответ: 132
     ExamTask(
-        11, "Графики", "Gráficos",
-        "На рисунках графики функций <i class=\"math\">y = kx + b</i>. Для каждого "
-        "графика А, Б, В выберите знаки коэффициентов. "
-        "<br>1) <i class=\"math\">k</i> &gt; 0, <i class=\"math\">b</i> &lt; 0 "
-        "<br>2) <i class=\"math\">k</i> &lt; 0, <i class=\"math\">b</i> &gt; 0 "
-        "<br>3) <i class=\"math\">k</i> &gt; 0, <i class=\"math\">b</i> &gt; 0",
-        "En los dibujos hay gráficos de funciones <i class=\"math\">y = kx + b</i>. Para "
-        "cada uno, de izquierda a derecha, elegí los signos de los coeficientes. "
-        "<br>1) <i class=\"math\">k</i> &gt; 0, <i class=\"math\">b</i> &lt; 0 "
-        "<br>2) <i class=\"math\">k</i> &lt; 0, <i class=\"math\">b</i> &gt; 0 "
-        "<br>3) <i class=\"math\">k</i> &gt; 0, <i class=\"math\">b</i> &gt; 0",
+        11,
+        2027,
+        "Графики и формулы",
+        "Gráficos y fórmulas",
+        "Подберите к каждому графику А, Б, В его формулу.<br>1) *y* = 1/*x* &emsp; 2) "
+        "*y* = −*x*² − 2 &emsp; 3) *y* = ½*x*",
+        "Elegí la fórmula de cada gráfico, de izquierda a derecha.<br>1) *y* = 1/*x* "
+        "&emsp; 2) *y* = −*x*² − 2 &emsp; 3) *y* = ½*x*",
         "graphs",
     ),
-    # Ответ: −13
+    # Ответ: 20
     ExamTask(
-        12, "Расчёт по формуле", "Cálculo con una fórmula",
-        "Градусы Цельсия переводят в градусы Фаренгейта по формуле "
-        "<i class=\"math\">F</i> = 1,8<i class=\"math\">C</i> + 32. Сколько градусов по "
-        "Фаренгейту в −25 градусах по Цельсию?",
-        "Los grados Celsius se pasan a Fahrenheit con la fórmula "
-        "<i class=\"math\">F</i> = 1,8<i class=\"math\">C</i> + 32. ¿A cuántos grados "
-        "Fahrenheit equivalen −25 grados Celsius?",
+        12,
+        2026,
+        "Расчёт по формуле",
+        "Cálculo con una fórmula",
+        "Энергию движения считают по формуле *E* = *mv*² / 2, где *m* — масса в "
+        "килограммах, *v* — скорость в метрах в секунду. У автомобиля массой 1200 кг "
+        "она равна 240 000 Дж. С какой скоростью он едет?",
+        "La energía de movimiento es *E* = *mv*² / 2, con *m* en kilogramos y *v* en "
+        "metros por segundo. Un auto de 1200 kg tiene 240 000 J. ¿A qué velocidad va?",
+    ),
+    # Ответ: 4
+    ExamTask(
+        13,
+        2025,
+        "Система неравенств",
+        "Sistema de inecuaciones",
+        "Решите систему из двух неравенств: −8 + 4*x* &gt; 0 и 4 − 3*x* &gt; −8. Какой "
+        "ответ верный?<br>1) решений нет<br>2) *x* &lt; 4<br>3) *x* &gt; 2<br>4) 2 &lt;"
+        " *x* &lt; 4",
+        "Resolvé el sistema de dos inecuaciones: −8 + 4*x* &gt; 0 y 4 − 3*x* &gt; −8. "
+        "¿Qué respuesta es correcta?<br>1) no tiene solución<br>2) *x* &lt; 4<br>3) *x*"
+        " &gt; 2<br>4) 2 &lt; *x* &lt; 4",
+    ),
+    # Ответ: 130
+    ExamTask(
+        14,
+        2025,
+        "Прогрессия",
+        "Progresión",
+        "В ущелье бросили камень. За первую секунду он пролетел 6 м, а дальше каждую "
+        "секунду пролетал на 10 м больше, чем за предыдущую. Сколько метров он пролетел"
+        " за 5 секунд?",
+        "Se tira una piedra a un cañón. En el primer segundo cae 6 m y en cada segundo "
+        "siguiente, 10 m más que en el anterior. ¿Cuántos metros cae en 5 segundos?",
+    ),
+    # Ответ: 9
+    ExamTask(
+        15,
+        2026,
+        "Прямоугольный треугольник",
+        "Triángulo rectángulo",
+        "Угол *C* треугольника *ABC* прямой, *AB* = 21, sin *B* = 3/7. Чему равна "
+        "сторона *AC*?",
+        "El ángulo *C* del triángulo *ABC* es recto, *AB* = 21 y sen *B* = 3/7. ¿Cuánto"
+        " mide el lado *AC*?",
+        "right-triangle",
+    ),
+    # Ответ: 24
+    ExamTask(
+        16,
+        2024,
+        "Хорда окружности",
+        "Cuerda de una circunferencia",
+        "В окружности радиуса 13 провели хорду на расстоянии 5 от центра. Чему равна "
+        "длина хорды?",
+        "En una circunferencia de radio 13 se traza una cuerda a distancia 5 del "
+        "centro. ¿Cuánto mide la cuerda?",
+        "circle",
+    ),
+    # Ответ: 15
+    ExamTask(
+        17,
+        2025,
+        "Площадь трапеции",
+        "Área de un trapecio",
+        "Основания равнобедренной трапеции 2 и 8, угол при большем основании 45°. Чему "
+        "равна её площадь?",
+        "Las bases de un trapecio isósceles miden 2 y 8, y el ángulo de la base mayor, "
+        "45°. ¿Cuál es su área?",
+        "trapezoid",
+    ),
+    # Ответ: 5
+    ExamTask(
+        18,
+        2027,
+        "Расстояние на клетках",
+        "Distancia en la cuadrícula",
+        "Сторона клетки равна 1. На каком расстоянии друг от друга отмеченные точки?",
+        "El lado de cada cuadrado mide 1. ¿A qué distancia están los puntos marcados?",
+        "grid",
     ),
     # Ответ: 1
     ExamTask(
-        13, "Неравенство", "Inecuación",
-        "Решите неравенство 4<i class=\"math\">x</i> − 3 ≤ 9<i class=\"math\">x</i> + 12 "
-        "и выберите верный ответ. "
-        "<br>1) <i class=\"math\">x</i> ≥ −3 &emsp; 2) <i class=\"math\">x</i> ≤ −3 "
-        "<br>3) <i class=\"math\">x</i> ≥ 3 &emsp; 4) <i class=\"math\">x</i> ≤ 3",
-        "Resolvé la inecuación 4<i class=\"math\">x</i> − 3 ≤ 9<i class=\"math\">x</i> + 12 "
-        "y elegí la respuesta correcta. "
-        "<br>1) <i class=\"math\">x</i> ≥ −3 &emsp; 2) <i class=\"math\">x</i> ≤ −3 "
-        "<br>3) <i class=\"math\">x</i> ≥ 3 &emsp; 4) <i class=\"math\">x</i> ≤ 3",
+        19,
+        2027,
+        "Верное утверждение",
+        "Afirmación verdadera",
+        "Два утверждения ложные, одно верное. Какое?<br>1) Треугольники с одинаковыми "
+        "наборами углов подобны.<br>2) У ромба диагонали равны.<br>3) Тангенс острого "
+        "угла всегда меньше 1.",
+        "Dos afirmaciones son falsas y una es verdadera. ¿Cuál?<br>1) Los triángulos "
+        "con los mismos tres ángulos son semejantes.<br>2) Las diagonales de un rombo "
+        "son iguales.<br>3) La tangente de un ángulo agudo siempre es menor que 1.",
     ),
-    # Ответ: 348
+    # Ответ: x ≤ −3 или 0 < x ≤ 3
     ExamTask(
-        14, "Прогрессия", "Progresión",
-        "В кинозале 12 рядов. В первом 18 мест, а в каждом следующем на 2 места больше, "
-        "чем в предыдущем. Сколько всего мест в зале?",
-        "Una sala de cine tiene 12 filas. En la primera hay 18 asientos y en cada "
-        "siguiente, 2 más que en la anterior. ¿Cuántos asientos hay en total?",
+        20,
+        2027,
+        "Неравенство с решением",
+        "Inecuación con desarrollo",
+        "Решите неравенство *x* ≤ 9/*x*.",
+        "Resolvé la inecuación *x* ≤ 9/*x*.",
     ),
-    # Ответ: 20
+    # Ответ: 87 %
     ExamTask(
-        15, "Прямоугольный треугольник", "Triángulo rectángulo",
-        "В треугольнике <i class=\"math\">ABC</i> угол <i class=\"math\">C</i> равен 90°, "
-        "<i class=\"math\">BC</i> = 8, sin <i class=\"math\">A</i> = 0,4. "
-        "Найдите <i class=\"math\">AB</i>.",
-        "En el triángulo <i class=\"math\">ABC</i> el ángulo <i class=\"math\">C</i> mide "
-        "90°, <i class=\"math\">BC</i> = 8 y sen <i class=\"math\">A</i> = 0,4. "
-        "Hallá <i class=\"math\">AB</i>.",
-        "right-triangle",
+        21,
+        2026,
+        "Задача на растворы",
+        "Problema de mezclas",
+        "В первом сосуде 10 кг раствора кислоты, во втором 16 кг, крепость у них "
+        "разная. Если слить всё вместе, кислоты будет 55 %. Если взять растворы "
+        "поровну, её будет 61 %. Сколько процентов кислоты в первом сосуде?",
+        "Un recipiente tiene 10 kg de solución ácida y otro, 16 kg, con distinta "
+        "concentración. Si se junta todo, queda al 55 %. Si se toman partes iguales, "
+        "queda al 61 %. ¿Qué porcentaje de ácido hay en el primero?",
     ),
-    # Ответ: 56
+    # Ответ: m = −9
     ExamTask(
-        16, "Окружность", "Circunferencia",
-        "Центр окружности, описанной около треугольника <i class=\"math\">ABC</i>, лежит "
-        "на стороне <i class=\"math\">AB</i>. Угол <i class=\"math\">BAC</i> равен 34°. "
-        "Найдите угол <i class=\"math\">ABC</i>. Ответ дайте в градусах.",
-        "El centro de la circunferencia circunscrita al triángulo "
-        "<i class=\"math\">ABC</i> está sobre el lado <i class=\"math\">AB</i>. El ángulo "
-        "<i class=\"math\">BAC</i> mide 34°. Hallá el ángulo <i class=\"math\">ABC</i> "
-        "en grados.",
-        "circle",
+        22,
+        2026,
+        "График с модулем",
+        "Gráfico con módulo",
+        "Постройте график функции *y* = (*x*² + 3*x*) · |*x*| / (*x* + 3). При каких "
+        "*m* прямая *y = m* его не пересекает?",
+        "Graficá la función *y* = (*x*² + 3*x*) · |*x*| / (*x* + 3). ¿Para qué valores "
+        "de *m* la recta *y = m* no corta el gráfico?",
     ),
-    # Ответ: 10
+    # Ответ: 13
     ExamTask(
-        17, "Ромб", "Rombo",
-        "Диагонали ромба равны 12 и 16. Найдите сторону ромба.",
-        "Las diagonales de un rombo miden 12 y 16. Hallá el lado.",
-        "rhombus",
+        23,
+        2027,
+        "Биссектрисы в трапеции",
+        "Bisectrices en un trapecio",
+        "*AB* — боковая сторона трапеции *ABCD*. Биссектрисы углов *A* и *B* "
+        "встречаются в точке *F*, при этом *AF* = 12, *BF* = 5. Чему равна *AB*?",
+        "*AB* es un lado no paralelo del trapecio *ABCD*. Las bisectrices de los "
+        "ángulos *A* y *B* se cortan en *F*, con *AF* = 12 y *BF* = 5. ¿Cuánto mide "
+        "*AB*?",
+        "bisectors",
     ),
-    # Ответ: 20
+    # Ответ: треугольники AED и BEC равны по трём сторонам, значит ∠A = ∠B = 90°
     ExamTask(
-        18, "Фигура на клетках", "Figura en la cuadrícula",
-        "На клетчатой бумаге с размером клетки 1 × 1 изображена трапеция. "
-        "Найдите её площадь.",
-        "En una cuadrícula de 1 × 1 está dibujado un trapecio. Hallá su área.",
-        "grid",
+        24,
+        2024,
+        "Доказательство",
+        "Demostración",
+        "*E* — середина стороны *AB* параллелограмма *ABCD*, и до вершин *C* и *D* от "
+        "неё одинаковое расстояние. Докажите, что параллелограмм — прямоугольник.",
+        "*E* es el punto medio del lado *AB* del paralelogramo *ABCD* y está a la misma"
+        " distancia de los vértices *C* y *D*. Demostrá que el paralelogramo es un "
+        "rectángulo.",
     ),
-    # Ответ: 3
+    # Ответ: 168
     ExamTask(
-        19, "Верное утверждение", "Afirmación verdadera",
-        "Какое из утверждений верно? "
-        "<br>1) Все равнобедренные треугольники подобны. "
-        "<br>2) В любой прямоугольник можно вписать окружность. "
-        "<br>3) Диагонали прямоугольника равны.",
-        "¿Cuál de estas afirmaciones es verdadera? "
-        "<br>1) Todos los triángulos isósceles son semejantes. "
-        "<br>2) En cualquier rectángulo se puede inscribir una circunferencia. "
-        "<br>3) Las diagonales de un rectángulo son iguales.",
-    ),
-    # Ответ: −3; −2; 2
-    ExamTask(
-        20, "Уравнение с решением", "Ecuación con desarrollo",
-        "Решите уравнение <i class=\"math\">x</i>³ + 3<i class=\"math\">x</i>² − "
-        "4<i class=\"math\">x</i> − 12 = 0.",
-        "Resolvé la ecuación <i class=\"math\">x</i>³ + 3<i class=\"math\">x</i>² − "
-        "4<i class=\"math\">x</i> − 12 = 0.",
-    ),
-    # Ответ: 16 км/ч (60 / 20 + 60 / 12 = 8)
-    ExamTask(
-        21, "Задача на движение", "Problema de movimiento",
-        "Катер прошёл 60 км по течению реки и вернулся обратно, потратив на весь путь "
-        "8 часов. Скорость течения 4 км/ч. Найдите скорость катера в неподвижной воде.",
-        "Una lancha recorrió 60 km río abajo y volvió; todo el viaje duró 8 horas. La "
-        "corriente va a 4 km/h. Hallá la velocidad de la lancha en aguas quietas.",
-    ),
-    # Ответ: m = 1
-    ExamTask(
-        22, "График с модулем", "Gráfico con módulo",
-        "Постройте график функции <i class=\"math\">y</i> = |<i class=\"math\">x</i>² − "
-        "4<i class=\"math\">x</i> + 3|. При каких <i class=\"math\">m</i> прямая "
-        "<i class=\"math\">y = m</i> имеет с графиком ровно три общие точки?",
-        "Graficá la función <i class=\"math\">y</i> = |<i class=\"math\">x</i>² − "
-        "4<i class=\"math\">x</i> + 3|. ¿Para qué valores de <i class=\"math\">m</i> la "
-        "recta <i class=\"math\">y = m</i> tiene exactamente tres puntos en común con "
-        "el gráfico?",
-    ),
-    # Ответ: 10 (MB = 25 · 12 / 20 = 15)
-    ExamTask(
-        23, "Подобные треугольники", "Triángulos semejantes",
-        "Прямая, параллельная стороне <i class=\"math\">AC</i> треугольника "
-        "<i class=\"math\">ABC</i>, пересекает стороны <i class=\"math\">AB</i> и "
-        "<i class=\"math\">BC</i> в точках <i class=\"math\">M</i> и "
-        "<i class=\"math\">N</i>. Найдите <i class=\"math\">AM</i>, если "
-        "<i class=\"math\">MN</i> = 12, <i class=\"math\">AC</i> = 20, "
-        "<i class=\"math\">AB</i> = 25.",
-        "Una recta paralela al lado <i class=\"math\">AC</i> del triángulo "
-        "<i class=\"math\">ABC</i> corta los lados <i class=\"math\">AB</i> y "
-        "<i class=\"math\">BC</i> en los puntos <i class=\"math\">M</i> y "
-        "<i class=\"math\">N</i>. Hallá <i class=\"math\">AM</i> si "
-        "<i class=\"math\">MN</i> = 12, <i class=\"math\">AC</i> = 20 y "
-        "<i class=\"math\">AB</i> = 25.",
-        "similar",
-    ),
-    # Решение: ∠DAK = ∠KAB = ∠DKA, поэтому DK = AD. Так же CK = BC = AD.
-    ExamTask(
-        24, "Доказательство", "Demostración",
-        "Биссектрисы углов <i class=\"math\">A</i> и <i class=\"math\">B</i> "
-        "параллелограмма <i class=\"math\">ABCD</i> пересекаются в точке "
-        "<i class=\"math\">K</i>, которая лежит на стороне <i class=\"math\">CD</i>. "
-        "Докажите, что <i class=\"math\">K</i> — середина <i class=\"math\">CD</i>.",
-        "Las bisectrices de los ángulos <i class=\"math\">A</i> y <i class=\"math\">B</i> "
-        "del paralelogramo <i class=\"math\">ABCD</i> se cortan en un punto "
-        "<i class=\"math\">K</i> del lado <i class=\"math\">CD</i>. Demostrá que "
-        "<i class=\"math\">K</i> es el punto medio de <i class=\"math\">CD</i>.",
-        "parallelogram",
-    ),
-    # Ответ: 1,44 (1/√r = 1/√4 + 1/√9)
-    ExamTask(
-        25, "Три окружности", "Tres circunferencias",
-        "Окружности радиусов 4 и 9 касаются друг друга внешним образом и касаются одной "
-        "прямой. Между ними и прямой вписана третья окружность, которая касается обеих "
-        "окружностей и прямой. Найдите её радиус.",
-        "Dos circunferencias de radios 4 y 9 son tangentes exteriormente y ambas son "
-        "tangentes a una misma recta. Entre ellas y la recta hay una tercera, tangente a "
-        "las dos y a la recta. Hallá su radio.",
-        "circles",
+        25,
+        2026,
+        "Площадь параллелограмма",
+        "Área de un paralelogramo",
+        "В параллелограмме *ABCD* провели диагональ *AC* и в треугольник *ABC* вписали "
+        "окружность с центром *O*. От *O* до точки *A* расстояние 5, до прямой *AD* — "
+        "4, до прямой *AC* — 3. Чему равна площадь параллелограмма?",
+        "En el paralelogramo *ABCD* se traza la diagonal *AC* y en el triángulo *ABC* "
+        "se inscribe una circunferencia de centro *O*. De *O* al punto *A* hay 5; a la "
+        "recta *AD*, 4; a la recta *AC*, 3. ¿Cuál es el área del paralelogramo?",
     ),
 ]

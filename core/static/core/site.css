@@ -185,6 +185,11 @@ body { background: var(--paper); font-optical-sizing: auto; }
 .exam-figure text { font-size: 20px; fill: var(--ink); }
 .exam-figure .number { font-weight: 600; }
 
+.exam-table { margin-top: 1.25rem; font-size: 15px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.exam-table caption { padding-bottom: .5rem; text-align: left; font-weight: 600; }
+.exam-table th, .exam-table td { padding: .45rem clamp(.3rem, 1.6vw, .7rem); border: 1px solid var(--grid); text-align: center; font-weight: 400; }
+.exam-table th { background: var(--sky); font-weight: 600; }
+
 .exam-scale { display: flex; gap: 3px; }
 .exam-scale li { min-width: 0; padding: .6rem .7rem; }
 .exam-scale b { display: block; font-size: 1.75rem; line-height: 1.1; }
