@@ -176,4 +176,7 @@ urlpatterns = [
         views.TutorResolveView.as_view(),
         name="tutor_resolve",
     ),
+    # Страницы направлений: /ru/oge/. Последней строкой, чтобы адрес из админки
+    # не мог перекрыть вход или кабинет.
+    path("<slug:slug>/", views.direction_page, name="direction"),
 ]

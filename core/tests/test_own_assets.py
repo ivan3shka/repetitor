@@ -5,6 +5,7 @@ import re
 from django.urls import reverse
 
 from core import services
+from core.models import Direction
 from core.tests.base import TestCase
 from core.tests.factories import (
     make_availability,
@@ -14,8 +15,12 @@ from core.tests.factories import (
     make_tutor,
 )
 
-# Чем страница может что-то загрузить. Обычные ссылки <a> сюда не входят.
-LOADED = re.compile(r"<(?:script|img|iframe|link|source)\b[^>]*?\s(?:src|href)=\"([^\"]*)\"")
+# Чем страница может что-то загрузить. Обычные ссылки <a> сюда не входят, как и
+# canonical с alternate: это подсказки поисковикам, браузер по ним не ходит.
+LOADED = re.compile(
+    r"<(?:script|img|iframe|link(?! rel=\"(?:canonical|alternate)\")|source)\b"
+    r"[^>]*?\s(?:src|href)=\"([^\"]*)\""
+)
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\ssrc=)[^>]*>")
 INLINE_HANDLER = re.compile(r"<[^>]+\son[a-z]+=\"")
 
@@ -24,6 +29,8 @@ class OwnAssetsTests(TestCase):
     def setUp(self):
         super().setUp()
         self.tutor = make_tutor(is_staff=True, is_superuser=True)
+        for slug in ("oge", "usa"):
+            Direction.objects.create(title_ru=slug, slug=slug)
         self.student = make_student()
         make_availability()
         self.homework = make_homework(self.student)
@@ -34,6 +41,7 @@ class OwnAssetsTests(TestCase):
         """Пары «кто смотрит, адрес»: все виды страниц сайта."""
         student, tutor, lesson = self.student, self.tutor, self.lesson.pk
         yield from ((None, url) for url in ("/ru/", "/es/", "/ru/privacy/", "/ru/login/"))
+        yield from ((None, f"/ru/{slug}/") for slug in ("oge", "usa"))
         for name in (
             "cabinet",
             "schedule",

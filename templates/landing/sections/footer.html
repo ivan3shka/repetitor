@@ -14,6 +14,12 @@
       {% if settings.telegram_username %}
         <a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" target="_blank" rel="noopener" class="hover:text-white">Telegram</a>
       {% endif %}
+      {% if settings.vk_url %}
+        <a href="{{ settings.vk_url }}" target="_blank" rel="noopener" class="hover:text-white">{% translate "ВКонтакте" %}</a>
+      {% endif %}
+      {% if settings.contact_email %}
+        <a href="mailto:{{ settings.contact_email }}" class="hover:text-white">{{ settings.contact_email }}</a>
+      {% endif %}
       {% if settings.instagram_url %}
         <a href="{{ settings.instagram_url }}" target="_blank" rel="noopener" class="hover:text-white">Instagram</a>
       {% endif %}

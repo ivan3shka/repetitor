@@ -18,7 +18,7 @@ Landing page, student area, tutor area and a Telegram bot sharing one set of rul
 
 ![Landing page](docs/images/landing.png)
 
-The tutor teaches students in Russia and Argentina: two languages, different time
+The tutor teaches students in Russia and the USA: two languages, different time
 zones, rescheduling, homework and chat. This project keeps it all in one place.
 Students use the browser or Telegram and see the same data.
 

@@ -8,3 +8,6 @@ __pycache__/
 staticfiles/
 *.mo
 core/static/core/tailwind.css
+
+# Тексты лендинга с именем и контактами владельца (manage.py landing_content)
+/landing-content*.json

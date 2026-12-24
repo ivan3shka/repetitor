@@ -1,9 +1,13 @@
 {% load i18n %}
-{# Якоря с полным адресом: шапка есть и на странице политики, где секций нет. #}
+{% comment %}
+  Якоря с полным адресом: шапка есть и на странице политики, где секций нет.
+  На странице направления секции свои, поэтому и якоря ведут на неё же.
+{% endcomment %}
 {% url 'index' as home %}
-<a href="{{ home }}#about" class="{{ link_class }}">{% translate "Обо мне" %}</a>
+{% if page %}{% url 'direction' page.slug as here %}{% else %}{% url 'index' as here %}{% endif %}
 <a href="{{ home }}#directions" class="{{ link_class }}">{% translate "Направления" %}</a>
-<a href="{{ home }}#process" class="{{ link_class }}">{% translate "Занятия" %}</a>
-<a href="{{ home }}#price" class="{{ link_class }}">{% translate "Цены" %}</a>
-<a href="{{ home }}#reviews" class="{{ link_class }}">{% translate "Отзывы" %}</a>
-<a href="{{ home }}#faq" class="{{ link_class }}">{% translate "Вопросы" %}</a>
+<a href="{{ here }}#about" class="{{ link_class }}">{% translate "Обо мне" %}</a>
+<a href="{{ here }}#process" class="{{ link_class }}">{% translate "Занятия" %}</a>
+<a href="{{ here }}#price" class="{{ link_class }}">{% translate "Цены" %}</a>
+{% if reviews %}<a href="{{ here }}#reviews" class="{{ link_class }}">{% translate "Отзывы" %}</a>{% endif %}
+<a href="{{ here }}#faq" class="{{ link_class }}">{% translate "Вопросы" %}</a>

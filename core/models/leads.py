@@ -21,6 +21,14 @@ class Lead(models.Model):
     )
     grade = models.CharField(_("Класс или год обучения"), max_length=50, blank=True)
     goal = models.TextField(_("Цель"), blank=True)
+    direction = models.ForeignKey(
+        "core.Direction",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="leads",
+        verbose_name=_("Направление"),
+    )
     preferred_mode = models.CharField(
         _("Желаемый формат"),
         max_length=10,

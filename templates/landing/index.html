@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load i18n landing static %}
+
+{% block title %}{% if page %}{{ page|loc:"title" }}{% else %}{% translate "Репетитор по математике онлайн" %}{% endif %}{% if settings.owner_name %} — {{ settings.owner_name }}{% endif %}{% endblock %}
+{% block description %}{{ hero_subtitle|tidy }}{% endblock %}
 
 {% block extra_head %}
+{% include "landing/partials/seo.html" %}
 {# Без defer: класс нужен до первой отрисовки, иначе заголовок мигнёт. #}
 <script src="{% static 'core/motion.js' %}"></script>
 <script src="{% static 'core/vendor/gsap.min.js' %}" defer></script>
@@ -10,13 +14,21 @@
 <script src="{% static 'core/landing.js' %}" defer></script>
 {% endblock %}
 
+{% comment %}
+  Одна страница на два случая: главная и страница направления (page).
+  Отличается только вторая секция: список направлений или программа занятий.
+{% endcomment %}
 {% block content %}
   {% include "landing/sections/hero.html" %}
+  {% if page %}
+    {% include "landing/sections/program.html" %}
+  {% else %}
+    {% include "landing/sections/directions.html" %}
+  {% endif %}
   {% include "landing/sections/about.html" %}
-  {% include "landing/sections/directions.html" %}
   {% include "landing/sections/process.html" %}
   {% include "landing/sections/price.html" %}
-  {% include "landing/sections/reviews.html" %}
+  {% if reviews %}{% include "landing/sections/reviews.html" %}{% endif %}
   {% include "landing/sections/faq.html" %}
   {% include "landing/sections/lead.html" %}
 {% endblock %}

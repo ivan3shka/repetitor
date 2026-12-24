@@ -132,7 +132,7 @@ class StudentProfile(models.Model):
         default=SchoolSystem.RU,
     )
     goal = models.TextField(
-        _("Цель"), blank=True, help_text=_("ЕГЭ, поступление, олимпиады…")
+        _("Цель"), blank=True, help_text=_("ОГЭ, школьная программа, олимпиады…")
     )
     default_mode = models.CharField(
         _("Обычный формат"), max_length=10, choices=Mode.choices, default=Mode.ONLINE

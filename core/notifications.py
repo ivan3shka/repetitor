@@ -16,6 +16,7 @@ from django.utils.translation import gettext
 
 from core.choices import RequestKind, RequestStatus
 from core.locale import day, user_context, when
+from core.templatetags.landing import loc
 
 # Пометка в сообщении репетитору: «#42 · …», а для работы по домашке —
 # «#42 #дз17 · …». По ней реплай в боте находит, чью ленту продолжать и к какой
@@ -228,13 +229,12 @@ def new_lead(reader, lead):
             gettext("Заявка с сайта: %(name)s") % {"name": lead.name},
             f"{lead.get_contact_type_display()}: {lead.contact}",
         ]
+        if lead.direction:
+            lines.append(loc(lead.direction, "title"))
         if lead.grade:
             lines.append(gettext("Класс: %(grade)s") % {"grade": lead.grade})
         if lead.goal:
             lines.append(_preview(lead.goal))
-        lines.append(
-            gettext("Формат: %(mode)s") % {"mode": lead.get_preferred_mode_display()}
-        )
         return "\n".join(lines)
 
 

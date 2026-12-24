@@ -17,6 +17,7 @@ class Language(models.TextChoices):
 class SchoolSystem(models.TextChoices):
     RU = "ru", _("Российская школа")
     AR = "ar", _("Аргентинская школа")
+    US = "us", _("Школа в США")
     OTHER = "other", _("Другая")
 
 
@@ -81,7 +82,15 @@ class AuthorRole(models.TextChoices):
 class ContactType(models.TextChoices):
     TELEGRAM = "telegram", _("Telegram")
     WHATSAPP = "whatsapp", _("WhatsApp")
+    VK = "vk", _("ВКонтакте")
     EMAIL = "email", _("Email")
+
+
+class Currency(models.TextChoices):
+    """В чём показываем цену направления."""
+
+    USD = "USD", "USD"
+    RUB = "RUB", "₽"
 
 
 class PreferredMode(models.TextChoices):

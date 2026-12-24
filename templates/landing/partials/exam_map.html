@@ -1,0 +1,56 @@
+{% load i18n %}
+{% comment %}
+  Карта ОГЭ. Задания и длительность: демоверсия 2027 года. Геометрия — это 15–19
+  и 23–25, шкала оценок: письмо Рособрнадзора от 25.02.2026 № 02-20.
+  Проверять каждый год: в конце августа выходит демоверсия, в феврале — шкала.
+{% endcomment %}
+<h3 class="text-d3 font-semibold">{% translate "Как устроен экзамен" %}</h3>
+<p class="mt-2 text-base text-white/90">{% translate "25 заданий, 235 минут, максимум 31 балл" %}</p>
+
+<div class="mt-6" aria-hidden="true">
+  <div class="exam-map">
+    <span class="exam-cell">1</span>
+    <span class="exam-cell">2</span>
+    <span class="exam-cell">3</span>
+    <span class="exam-cell">4</span>
+    <span class="exam-cell">5</span>
+    <span class="exam-cell">6</span>
+    <span class="exam-cell">7</span>
+    <span class="exam-cell">8</span>
+    <span class="exam-cell">9</span>
+    <span class="exam-cell">10</span>
+    <span class="exam-cell">11</span>
+    <span class="exam-cell">12</span>
+    <span class="exam-cell">13</span>
+    <span class="exam-cell">14</span>
+    <span class="exam-cell exam-cell-geo">15</span>
+    <span class="exam-cell exam-cell-geo">16</span>
+    <span class="exam-cell exam-cell-geo">17</span>
+    <span class="exam-cell exam-cell-geo">18</span>
+    <span class="exam-cell exam-cell-geo">19</span>
+  </div>
+  <div class="exam-map exam-map-big mt-3">
+    <span class="exam-cell">20</span>
+    <span class="exam-cell">21</span>
+    <span class="exam-cell">22</span>
+    <span class="exam-cell exam-cell-geo">23</span>
+    <span class="exam-cell exam-cell-geo">24</span>
+    <span class="exam-cell exam-cell-geo">25</span>
+  </div>
+</div>
+
+<ul class="mt-6 space-y-2 text-base text-white/90">
+  <li class="flex gap-3"><span class="mt-1 h-4 w-4 shrink-0 rounded-sm bg-sun" aria-hidden="true"></span>{% translate "Алгебра и задачи из жизни: 1–14 и 20–22" %}</li>
+  <li class="flex gap-3"><span class="mt-1 h-4 w-4 shrink-0 rounded-sm bg-red" aria-hidden="true"></span>{% translate "Геометрия: 15–19 и 23–25" %}</li>
+  <li>{% translate "Первые 19 заданий — с коротким ответом, по баллу за каждое. Последние шесть — с полным решением, по два." %}</li>
+</ul>
+
+<h3 class="mt-12 text-d3 font-semibold">{% translate "Сколько баллов нужно" %}</h3>
+{# Ширина полос — сколько баллов из 32 значений шкалы занимает оценка. #}
+<ol class="exam-scale mt-5">
+  <li style="flex: 8" class="bg-white/20"><b>2</b><span>0–7</span></li>
+  <li style="flex: 7" class="bg-white text-ink"><b>3</b><span>8–14</span></li>
+  <li style="flex: 7" class="bg-sky text-ink"><b>4</b><span>15–21</span></li>
+  <li style="flex: 10" class="bg-sun text-ink"><b>5</b><span>22–31</span></li>
+</ol>
+<p class="mt-4 max-w-[48ch] text-base text-white/90">{% translate "Минимум два балла должны быть за геометрию, иначе будет «2» при любой сумме. Шкала 2026 года: на 2027 год её объявят ближе к экзамену." %}</p>

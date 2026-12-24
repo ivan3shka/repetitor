@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.choices import Role
+from core.choices import Currency, Role
 
 
 class SortableItem(models.Model):
@@ -65,6 +65,13 @@ class SiteSettings(models.Model):
     whatsapp_number = models.CharField(_("WhatsApp"), max_length=32, blank=True)
     telegram_username = models.CharField(_("Telegram"), max_length=64, blank=True)
     instagram_url = models.URLField(_("Instagram"), blank=True)
+    # В России WhatsApp и Telegram открываются не у всех, нужен запасной путь.
+    vk_url = models.URLField(
+        _("ВКонтакте"), blank=True, help_text=_("Ссылка вида https://vk.com/имя")
+    )
+    contact_email = models.EmailField(
+        _("Почта для связи"), blank=True, help_text=_("Видна всем на сайте")
+    )
 
     is_accepting_students = models.BooleanField(
         _("Идёт набор"),
@@ -130,7 +137,11 @@ class CredentialItem(SortableItem):
 
 
 class Direction(SortableItem):
-    """Карточка в разделе «С чем помогаю»."""
+    """Направление: строка в «С чем помогаю» и, если задан адрес, своя страница.
+
+    Отдельная страница нужна, чтобы родителю девятиклассника дать ссылку только
+    про ОГЭ, со своими ценой и вопросами, а не про всё сразу.
+    """
 
     title_ru = models.CharField(_("Заголовок (RU)"), max_length=200)
     title_es = models.CharField(_("Заголовок (ES)"), max_length=200, blank=True)
@@ -138,6 +149,48 @@ class Direction(SortableItem):
     text_es = models.TextField(_("Текст (ES)"), blank=True)
     icon = models.CharField(
         _("Иконка"), max_length=50, blank=True, help_text=_("Имя иконки или эмодзи")
+    )
+
+    # null, а не пустая строка: пустых адресов может быть много, а одинаковых нет.
+    slug = models.SlugField(
+        _("Адрес страницы"),
+        max_length=50,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text=_("Например «oge» — страница /ru/oge/. Пусто — страницы нет"),
+    )
+    page_title_ru = models.CharField(
+        _("Заголовок страницы (RU)"), max_length=200, blank=True
+    )
+    page_title_es = models.CharField(
+        _("Заголовок страницы (ES)"), max_length=200, blank=True
+    )
+    page_subtitle_ru = models.TextField(_("Подзаголовок (RU)"), blank=True)
+    page_subtitle_es = models.TextField(_("Подзаголовок (ES)"), blank=True)
+    page_text_ru = models.TextField(
+        _("Что делаем на занятиях (RU)"),
+        blank=True,
+        help_text=_("Строки, начатые с дефиса, станут списком"),
+    )
+    page_text_es = models.TextField(_("Что делаем на занятиях (ES)"), blank=True)
+
+    price_hour = models.DecimalField(
+        _("Цена за час"),
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Пусто — берётся общая цена из настроек сайта"),
+    )
+    price_currency = models.CharField(
+        _("Валюта"), max_length=3, choices=Currency.choices, default=Currency.USD
+    )
+    price_note_ru = models.CharField(
+        _("Примечание к цене (RU)"), max_length=255, blank=True
+    )
+    price_note_es = models.CharField(
+        _("Примечание к цене (ES)"), max_length=255, blank=True
     )
 
     class Meta(SortableItem.Meta):
@@ -151,6 +204,15 @@ class Direction(SortableItem):
 class FaqItem(SortableItem):
     """Вопрос-ответ в аккордеоне."""
 
+    direction = models.ForeignKey(
+        Direction,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="faq_items",
+        verbose_name=_("Направление"),
+        help_text=_("Вопрос только для страницы направления. Пусто — для всех страниц"),
+    )
     question_ru = models.CharField(_("Вопрос (RU)"), max_length=255)
     question_es = models.CharField(_("Вопрос (ES)"), max_length=255, blank=True)
     answer_ru = models.TextField(_("Ответ (RU)"))

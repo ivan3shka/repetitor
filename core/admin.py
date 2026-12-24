@@ -115,7 +115,15 @@ class SiteSettingsAdmin(CleanPhotosMixin, admin.ModelAdmin):
         (_("Цена"), {"fields": ("price_hour_usd", "price_note_ru", "price_note_es")}),
         (
             _("Контакты"),
-            {"fields": ("whatsapp_number", "telegram_username", "instagram_url")},
+            {
+                "fields": (
+                    "whatsapp_number",
+                    "telegram_username",
+                    "vk_url",
+                    "contact_email",
+                    "instagram_url",
+                )
+            },
         ),
     )
 
@@ -135,13 +143,45 @@ class CredentialItemAdmin(SortableAdminMixin, admin.ModelAdmin):
 
 @admin.register(Direction)
 class DirectionAdmin(SortableAdminMixin, admin.ModelAdmin):
-    list_display = ("title_ru", "title_es", "icon")
+    list_display = ("title_ru", "slug", "price_hour", "price_currency")
     search_fields = ("title_ru", "title_es")
+    fieldsets = (
+        (
+            _("Строка на главной"),
+            {"fields": ("title_ru", "title_es", "text_ru", "text_es", "icon")},
+        ),
+        (
+            _("Своя страница"),
+            {
+                "fields": (
+                    "slug",
+                    "page_title_ru",
+                    "page_title_es",
+                    "page_subtitle_ru",
+                    "page_subtitle_es",
+                    "page_text_ru",
+                    "page_text_es",
+                )
+            },
+        ),
+        (
+            _("Цена"),
+            {
+                "fields": (
+                    "price_hour",
+                    "price_currency",
+                    "price_note_ru",
+                    "price_note_es",
+                )
+            },
+        ),
+    )
 
 
 @admin.register(FaqItem)
 class FaqItemAdmin(SortableAdminMixin, admin.ModelAdmin):
-    list_display = ("question_ru", "question_es")
+    list_display = ("question_ru", "direction", "question_es")
+    list_filter = ("direction",)
     search_fields = ("question_ru", "question_es", "answer_ru", "answer_es")
 
 
@@ -156,13 +196,13 @@ class LeadAdmin(admin.ModelAdmin):
         "name",
         "contact_type",
         "contact",
+        "direction",
         "grade",
-        "preferred_mode",
         "language",
         "created_at",
         "is_processed",
     )
-    list_filter = ("is_processed", "contact_type", "preferred_mode", "language")
+    list_filter = ("is_processed", "direction", "contact_type", "language")
     search_fields = ("name", "contact", "goal")
     list_editable = ("is_processed",)
     date_hierarchy = "created_at"
@@ -171,6 +211,7 @@ class LeadAdmin(admin.ModelAdmin):
         "name",
         "contact",
         "contact_type",
+        "direction",
         "grade",
         "goal",
         "preferred_mode",

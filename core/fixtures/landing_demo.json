@@ -1,0 +1,180 @@
+{
+  "settings": {
+    "owner_name": "Алексей Демидов",
+    "hero_title_ru": "Математику можно понять",
+    "hero_title_es": "La matemática se puede entender",
+    "hero_subtitle_ru": "Готовлю к ОГЭ и помогаю русскоязычным детям в школах США. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
+    "hero_subtitle_es": "Preparo para el OGE, el examen ruso de 9.º grado, y ayudo a chicos rusohablantes en escuelas de Estados Unidos. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
+    "hero_cta_text_ru": "Попробовать бесплатно",
+    "hero_cta_text_es": "Probar gratis",
+    "about_title_ru": "Обо мне",
+    "about_title_es": "Sobre mí",
+    "about_text_ru": "Преподаю математику школьникам.\nНачинаю с диагностики: часто проблема не в теме, на которой ребёнок застрял, а в пробеле парой лет раньше.",
+    "about_text_es": "Doy clases de matemática a chicos en edad escolar.\nEmpiezo con un diagnóstico: muchas veces el problema no está en el tema actual, sino en un hueco de un par de años antes.",
+    "price_hour_usd": "25.00",
+    "price_note_ru": "60 минут онлайн, один на один",
+    "price_note_es": "60 minutos online, uno a uno",
+    "whatsapp_number": "+5491100000000",
+    "telegram_username": "demo_tutor",
+    "instagram_url": "",
+    "vk_url": "https://vk.com/demo_tutor",
+    "contact_email": "demo@example.com",
+    "is_accepting_students": true
+  },
+  "credentials": [
+    {
+      "order": 0,
+      "text_ru": "ИТБА, прикладная математика",
+      "text_es": "ITBA, matemática aplicada",
+      "period": "2018–2023"
+    },
+    {
+      "order": 1,
+      "text_ru": "UBA, преподавание математики",
+      "text_es": "UBA, profesorado de matemática",
+      "period": "2023 —"
+    },
+    {
+      "order": 2,
+      "text_ru": "Физико-математический лицей",
+      "text_es": "Liceo de física y matemática",
+      "period": "2014–2018"
+    },
+    {
+      "order": 3,
+      "text_ru": "Международная школа",
+      "text_es": "Colegio internacional",
+      "period": "2022–2024"
+    }
+  ],
+  "directions": [
+    {
+      "order": 0,
+      "slug": "oge",
+      "icon": "",
+      "title_ru": "Подготовка к ОГЭ по математике",
+      "title_es": "Preparación para el OGE de matemática",
+      "text_ru": "Для девятиклассников в России. Закрываем пробелы, решаем варианты и отдельно тренируем геометрию.",
+      "text_es": "Para alumnos de 9.º grado en Rusia. Cerramos huecos, resolvemos exámenes modelo y practicamos geometría aparte.",
+      "page_title_ru": "ОГЭ по математике без паники",
+      "page_title_es": "El OGE de matemática, sin pánico",
+      "page_subtitle_ru": "Онлайн, один на один. Первое занятие бесплатное: смотрим, какие задания уже получаются, где пробелы, и составляем план до экзамена.",
+      "page_subtitle_es": "Online, uno a uno. La primera clase es gratis: vemos qué ejercicios ya salen, dónde están los huecos y armamos un plan hasta el examen.",
+      "page_text_ru": "Начинаем с заданий, до которых ближе всего, и двигаемся к сложным.\n- Закрываем пробелы за прошлые классы: дроби, уравнения, формулы\n- Геометрию тренируем отдельно: без двух баллов за неё экзамен не сдать\n- Учимся записывать решения второй части так, чтобы не терять баллы\n- Решаем варианты на время и разбираем каждую ошибку",
+      "page_text_es": "Empezamos por los ejercicios que están más cerca y avanzamos hacia los difíciles.\n- Cerramos huecos de años anteriores: fracciones, ecuaciones, fórmulas\n- Practicamos geometría aparte: sin dos puntos de geometría no se aprueba\n- Aprendemos a escribir las soluciones de la segunda parte sin perder puntos\n- Resolvemos exámenes modelo con reloj y revisamos cada error",
+      "price_hour": "1200.00",
+      "price_currency": "RUB",
+      "price_note_ru": "60 минут онлайн, один на один",
+      "price_note_es": "60 minutos online, uno a uno"
+    },
+    {
+      "order": 1,
+      "slug": "usa",
+      "icon": "",
+      "title_ru": "Математика для школьников в США",
+      "title_es": "Matemática para chicos en escuelas de EE. UU.",
+      "text_ru": "Для русскоязычных детей в американской школе. Объясняю по-русски темы, которые проходят на уроках.",
+      "text_es": "Para chicos rusohablantes en escuelas estadounidenses. Explico en ruso los temas que ven en clase.",
+      "page_title_ru": "Школа в США, математика по-русски",
+      "page_title_es": "Escuela en EE. UU., matemática en ruso",
+      "page_subtitle_ru": "Для русскоязычных детей в американских школах. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
+      "page_subtitle_es": "Para chicos rusohablantes en escuelas estadounidenses. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
+      "page_text_ru": "Помогаю в двух случаях: когда пробел в самой математике и когда ребёнок её знает, но теряется в английских условиях.\n- Разбираем темы и задания из школы ребёнка\n- Объясняю по-русски и сразу называю термины по-английски, чтобы ребёнок узнал их на уроке\n- Учимся понимать текстовые задачи на английском\n- Закрываем пробелы, которые остались после переезда или смены школы",
+      "page_text_es": "Ayudo en dos casos: cuando el hueco está en la matemática misma y cuando el chico la sabe, pero se pierde en los enunciados en inglés.\n- Vemos los temas y ejercicios de la escuela del chico\n- Explico en ruso y digo enseguida el término en inglés, para que lo reconozca en clase\n- Aprendemos a entender los problemas escritos en inglés\n- Cerramos huecos que quedaron después de una mudanza o un cambio de escuela",
+      "price_hour": "25.00",
+      "price_currency": "USD",
+      "price_note_ru": "60 минут онлайн, один на один",
+      "price_note_es": "60 minutos online, uno a uno"
+    }
+  ],
+  "faq": [
+    {
+      "order": 0,
+      "question_ru": "Когда экзамен?",
+      "answer_ru": "По расписанию 2027 года ОГЭ по математике 2 июня, резервный день 28 июня. Ближе к экзамену сверьте дату в школе.",
+      "question_es": "¿Cuándo es el examen?",
+      "answer_es": "Según el calendario 2027, el OGE de matemática es el 2 de junio y la fecha de reserva es el 28 de junio. Más cerca del examen, confirmá la fecha en la escuela.",
+      "direction": "oge"
+    },
+    {
+      "order": 1,
+      "question_ru": "Успеем подготовиться, если начать сейчас?",
+      "answer_ru": "Зависит от того, что уже получается и какая оценка нужна. На первом занятии скажу честно, что реально успеть и сколько раз в неделю для этого заниматься. Оценку заранее не обещаю.",
+      "question_es": "¿Llegamos si empezamos ahora?",
+      "answer_es": "Depende de lo que ya sale y de la nota que haga falta. En la primera clase te digo con sinceridad qué es posible y cuántas veces por semana conviene estudiar. No prometo una nota de antemano.",
+      "direction": "oge"
+    },
+    {
+      "order": 2,
+      "question_ru": "Подходит, если ребёнок сейчас учится на «2» или «3»?",
+      "answer_ru": "Да. Для «3» нужно 8 баллов из 31, и два из них должны быть за геометрию. Начинаем с самых простых заданий первой части.",
+      "question_es": "¿Sirve si ahora las notas son bajas?",
+      "answer_es": "Sí. Para aprobar hacen falta 8 puntos de 31, y dos tienen que ser de geometría. Empezamos por los ejercicios más simples de la primera parte.",
+      "direction": "oge"
+    },
+    {
+      "order": 3,
+      "question_ru": "На каком языке проходят занятия?",
+      "answer_ru": "Объясняю по-русски, а задания и термины берём на английском, как в школе ребёнка.",
+      "question_es": "¿En qué idioma son las clases?",
+      "answer_es": "Explico en ruso, y los ejercicios y términos los tomamos en inglés, como en la escuela del chico.",
+      "direction": "usa"
+    },
+    {
+      "order": 4,
+      "question_ru": "С какими классами вы занимаетесь?",
+      "answer_ru": "С 3 по 10 класс: от дробей до курсов Algebra 1 и Geometry. Нужна другая тема — напишите, скажу честно, возьмусь ли.",
+      "question_es": "¿Con qué grados trabajás?",
+      "answer_es": "De 3.º a 10.º grado: desde fracciones hasta los cursos Algebra 1 y Geometry. Si necesitás otro tema, escribime y te digo con sinceridad si puedo ayudar.",
+      "direction": "usa"
+    },
+    {
+      "order": 5,
+      "question_ru": "В какое время уроки?",
+      "answer_ru": "После школы, по вашему часовому поясу. Кабинет показывает время урока тоже по нему и сам учитывает перевод часов.",
+      "question_es": "¿A qué hora son las clases?",
+      "answer_es": "Después de la escuela, en tu zona horaria. La cuenta muestra la hora de la clase en esa zona y tiene en cuenta el cambio de hora.",
+      "direction": "usa"
+    },
+    {
+      "order": 6,
+      "question_ru": "Ребёнку нет 13 лет. Кто пользуется кабинетом?",
+      "answer_ru": "Родитель. Кабинет открываю на вашу почту, расписание, задания и сообщения ведёте вы. Ребёнку нужен только видеозвонок.",
+      "question_es": "El chico tiene menos de 13 años. ¿Quién usa la cuenta?",
+      "answer_es": "La madre o el padre. Abro la cuenta con tu correo, y los horarios, las tareas y los mensajes los manejás vos. El chico solo necesita la videollamada.",
+      "direction": "usa"
+    },
+    {
+      "order": 7,
+      "question_ru": "Как проходит первое занятие?",
+      "answer_ru": "Час на диагностику: смотрим, что уже получается и где пробел. В конце рассказываю, что увидел и какой план предлагаю.",
+      "question_es": "¿Cómo es la primera clase?",
+      "answer_es": "Una hora de diagnóstico: vemos qué ya sale y dónde está el hueco. Al final cuento lo que vi y qué plan propongo.",
+      "direction": null
+    },
+    {
+      "order": 8,
+      "question_ru": "Что нужно для уроков?",
+      "answer_ru": "Компьютер или планшет с камерой и микрофоном, тетрадь и интернет. Ссылку на видеозвонок пришлю заранее. Если сервис у вас не открывается, подберём другой.",
+      "question_es": "¿Qué hace falta para las clases?",
+      "answer_es": "Una computadora o tablet con cámara y micrófono, un cuaderno e internet. El enlace a la videollamada lo mando antes. Si el servicio no abre en tu país, elegimos otro.",
+      "direction": null
+    },
+    {
+      "order": 9,
+      "question_ru": "Как оплачивать?",
+      "answer_ru": "Первое занятие бесплатное. О способе оплаты договоримся до второго.",
+      "question_es": "¿Cómo se paga?",
+      "answer_es": "La primera clase es gratis. La forma de pago la acordamos antes de la segunda.",
+      "direction": null
+    },
+    {
+      "order": 10,
+      "question_ru": "Можно заниматься очно?",
+      "answer_ru": "Если вы в Буэнос-Айресе, да. Со всеми остальными занимаюсь онлайн.",
+      "question_es": "¿Hay clases presenciales?",
+      "answer_es": "Sí, si estás en Buenos Aires. Con el resto trabajo online.",
+      "direction": null
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 {% load i18n %}
+{# Пока опубликованных отзывов нет, секции на странице нет: её подключает index.html. #}
 <section id="reviews">
   <div class="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-28">
 
     <h2 class="display display-section text-ink">{% translate "Отзывы" %}</h2>
 
-    {% if reviews %}
       {# Оценка на сайте не показывается — только текст и подпись. #}
       <div class="mt-10 gap-6 md:columns-2 {% if reviews|length > 2 %}lg:columns-3{% endif %}">
         {% for review in reviews %}
@@ -23,10 +23,5 @@
           </figure>
         {% endfor %}
       </div>
-    {% else %}
-      <p class="mt-6 text-lead text-ink-soft">
-        {% translate "Отзывы появятся здесь, когда ученики их оставят." %}
-      </p>
-    {% endif %}
   </div>
 </section>

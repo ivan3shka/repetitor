@@ -20,10 +20,12 @@ from django.utils.translation import ngettext
 from core import files as files_module
 from core import services
 from core.ip import client_ip
+from core.templatetags.landing import loc
 from core.choices import AuthorRole, Duration, ExceptionType, Mode, Weekday
 from core.models import (
     Availability,
     AvailabilityException,
+    Direction,
     Homework,
     Lead,
     Lesson,
@@ -42,13 +44,16 @@ INPUT_CLASSES = (
 )
 
 # Пояса, которые у нас выбирают на самом деле: репетитор в Буэнос-Айресе,
-# ученики — там же, в России и в Испании. Показываем их кнопками над полем,
+# ученики — в России, США, Аргентине и Испании. Показываем их кнопками над полем,
 # чтобы обычному человеку не пришлось искать вообще ничего. Уфа — это
 # Asia/Yekaterinburg: свой пояс у неё есть, а своей зоны в базе tzdata нет.
 QUICK_TIMEZONES = [
     ("America/Argentina/Buenos_Aires", _("Буэнос-Айрес")),
     ("Europe/Moscow", _("Москва")),
     ("Asia/Yekaterinburg", _("Уфа")),
+    ("America/New_York", _("Нью-Йорк")),
+    ("America/Chicago", _("Чикаго")),
+    ("America/Los_Angeles", _("Лос-Анджелес")),
     ("Europe/Madrid", _("Мадрид")),
 ]
 
@@ -56,18 +61,33 @@ QUICK_TIMEZONES = [
 TIMEZONE_DATALIST_ID = "timezone-options"
 
 
+class DirectionField(forms.ModelChoiceField):
+    """Список направлений на языке страницы, а не всегда по-русски."""
+
+    def label_from_instance(self, direction):
+        return loc(direction, "title")
+
+
 class LeadForm(forms.ModelForm):
     """Заявка с лендинга. Язык подставляет вьюха, его в форме нет."""
+
+    direction = DirectionField(
+        queryset=Direction.objects.none(),
+        required=False,
+        label=_("С чем помочь"),
+        empty_label=_("Другое"),
+        widget=forms.Select(attrs={"class": INPUT_CLASSES}),
+    )
 
     class Meta:
         model = Lead
         fields = [
+            "direction",
             "name",
+            "grade",
             "contact_type",
             "contact",
-            "grade",
             "goal",
-            "preferred_mode",
             "consent",
         ]
         widgets = {
@@ -76,7 +96,6 @@ class LeadForm(forms.ModelForm):
             "contact": forms.TextInput(attrs={"class": INPUT_CLASSES}),
             "grade": forms.TextInput(attrs={"class": INPUT_CLASSES}),
             "goal": forms.Textarea(attrs={"class": INPUT_CLASSES, "rows": 3}),
-            "preferred_mode": forms.Select(attrs={"class": INPUT_CLASSES}),
             "consent": forms.CheckboxInput(
                 attrs={"class": "mt-0.5 h-5 w-5 shrink-0 accent-blue"}
             ),
@@ -85,14 +104,14 @@ class LeadForm(forms.ModelForm):
             "name": _("Как вас зовут"),
             "contact_type": _("Где удобнее связаться"),
             "contact": _("Контакт"),
-            "grade": _("Класс или год обучения"),
+            "grade": _("Класс"),
             "goal": _("Что хочется подтянуть"),
-            "preferred_mode": _("Формат занятий"),
             "consent": _("Согласен на обработку персональных данных"),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["direction"].queryset = Direction.objects.exclude(slug=None)
         # Без галочки согласия заявку принимать нельзя — §13 ТЗ.
         self.fields["consent"].required = True
         # Подсказка из модели написана для админки, посетителю она не нужна.

@@ -3,7 +3,9 @@
 Команда идемпотентна — запускай сколько угодно раз, дублей не появится.
 """
 
+import json
 from datetime import datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -24,11 +26,9 @@ from core.choices import (
     SchoolSystem,
     Weekday,
 )
+from core.management.commands.landing_content import load_landing
 from core.models import (
     Availability,
-    CredentialItem,
-    Direction,
-    FaqItem,
     Homework,
     Lead,
     Lesson,
@@ -43,6 +43,7 @@ from core.models import (
 
 DEMO_DOMAIN = "@example.com"
 DEMO_PASSWORD = "demo12345"
+LANDING_CONTENT = Path(settings.BASE_DIR) / "core/fixtures/landing_demo.json"
 
 TUTOR = {
     "email": f"tutor{DEMO_DOMAIN}",
@@ -58,27 +59,27 @@ STUDENTS = [
         "language": Language.RU,
         "timezone": "Europe/Moscow",
         "profile": {
-            "grade": "11 класс",
+            "grade": "9 класс",
             "school_system": SchoolSystem.RU,
-            "goal": "ЕГЭ по профильной математике",
+            "goal": "ОГЭ по математике на «5»",
             "default_mode": Mode.ONLINE,
             "meet_link": "https://meet.example.com/anna",
         },
         "series": {"weekday": Weekday.TUESDAY, "time": time(17, 0), "duration": Duration.SHORT},
     },
     {
-        "email": f"diego{DEMO_DOMAIN}",
-        "full_name": "Diego Fernández",
-        "language": Language.ES,
-        "timezone": "America/Argentina/Buenos_Aires",
+        "email": f"diana{DEMO_DOMAIN}",
+        "full_name": "Диана Орлова",
+        "language": Language.RU,
+        "timezone": "America/New_York",
         "profile": {
-            "grade": "5to año",
-            "school_system": SchoolSystem.AR,
-            "goal": "Ingreso al CBC de la UBA",
-            "default_mode": Mode.OFFLINE,
-            "offline_note": "Palermo, дома у ученика",
+            "grade": "8th grade",
+            "school_system": SchoolSystem.US,
+            "goal": "Algebra 1, текстовые задачи на английском",
+            "default_mode": Mode.ONLINE,
+            "meet_link": "https://meet.example.com/diana",
         },
-        "series": {"weekday": Weekday.THURSDAY, "time": time(10, 30), "duration": Duration.LONG},
+        "series": {"weekday": Weekday.THURSDAY, "time": time(16, 30), "duration": Duration.LONG},
     },
     {
         "email": f"maria{DEMO_DOMAIN}",
@@ -87,10 +88,10 @@ STUDENTS = [
         "timezone": "America/Argentina/Buenos_Aires",
         "profile": {
             "grade": "3er año",
-            "school_system": SchoolSystem.OTHER,
-            "goal": "Подтянуть школьную программу, олимпиада OMA",
-            "default_mode": Mode.ONLINE,
-            "meet_link": "https://meet.example.com/maria",
+            "school_system": SchoolSystem.AR,
+            "goal": "Подтянуть школьную программу",
+            "default_mode": Mode.OFFLINE,
+            "offline_note": "Дома у ученика",
         },
         "series": {"weekday": Weekday.SATURDAY, "time": time(12, 0), "duration": Duration.SHORT},
     },
@@ -258,7 +259,7 @@ class Command(BaseCommand):
         ][:2]
         texts = [
             "Параграф 12, задачи 4–9. Задачу 9 разбери письменно, с пояснениями.",
-            "Repasar límites: ejercicios 1 a 15 de la guía 3.",
+            "Worksheet 3: задачи 1–8. Условия переведи и запиши уравнениями.",
         ]
         for lesson, text in zip(upcoming, texts):
             Homework.objects.get_or_create(
@@ -302,10 +303,10 @@ class Command(BaseCommand):
                 "text": "Дочь наконец перестала бояться математики. Спасибо!",
                 "language": Language.RU,
                 "is_published": True,
-                "display_signature": "Мама Ани, 11 класс",
+                "display_signature": "Мама Ани, 9 класс",
             },
             {
-                "student": students[1],
+                "student": students[2],
                 "author_role": AuthorRole.STUDENT,
                 "rating": 5,
                 "text": "Explica con mucha paciencia. Aprobé el parcial sin problemas.",
@@ -321,80 +322,11 @@ class Command(BaseCommand):
             )
 
     def _create_site_content(self):
-        settings_obj = SiteSettings.load()
-        if not settings_obj.hero_title_ru:
-            settings_obj.owner_name = TUTOR["full_name"]
-            settings_obj.hero_title_ru = "Математика без зубрёжки"
-            settings_obj.hero_title_es = "Matemática sin memorizar"
-            settings_obj.hero_subtitle_ru = (
-                "Первое занятие бесплатное: разбираем, где именно пробел, "
-                "и составляем план."
-            )
-            settings_obj.hero_subtitle_es = (
-                "Primera clase gratis: encontramos el hueco real y armamos un plan."
-            )
-            settings_obj.hero_cta_text_ru = "Записаться на первое занятие"
-            settings_obj.hero_cta_text_es = "Reservar la primera clase"
-            settings_obj.about_title_ru = "Обо мне"
-            settings_obj.about_title_es = "Sobre mí"
-            settings_obj.about_text_ru = (
-                "Преподаю математику школьникам в России и Аргентине.\n"
-                "Начинаю с диагностики: почти всегда проблема не в теме, "
-                "на которой человек застрял, а в пробеле парой лет раньше."
-            )
-            settings_obj.about_text_es = (
-                "Enseño matemática a chicos en Rusia y en Argentina.\n"
-                "Empiezo con un diagnóstico: casi siempre el problema no está "
-                "en el tema actual, sino en un hueco de un par de años antes."
-            )
-            settings_obj.price_hour_usd = 25
-            settings_obj.price_note_ru = (
-                "За 60 минут очно. Онлайн и длительность обсуждаем лично."
-            )
-            settings_obj.price_note_es = (
-                "Por 60 minutos presencial. Online y duración los charlamos."
-            )
-            settings_obj.telegram_username = "demo_tutor"
-            settings_obj.whatsapp_number = "+5491100000000"
-            settings_obj.save()
-
-        credentials = [
-            ("ИТБА, прикладная математика", "2018–2023"),
-            ("UBA, преподавание математики", "2023–настоящее время"),
-            ("Физико-математический лицей", "2014–2018"),
-            ("Международная школа", "2022–2024"),
-        ]
-        for order, (text, period) in enumerate(credentials):
-            CredentialItem.objects.get_or_create(
-                text_ru=text, defaults={"period": period, "order": order}
-            )
-
-        directions = [
-            ("Школьная программа РФ", "Programa escolar ruso"),
-            ("Школьная программа Аргентины", "Programa escolar argentino"),
-            ("Подготовка к экзаменам", "Preparación para exámenes"),
-            ("Поступление в вузы Аргентины", "Ingreso a universidades argentinas"),
-            ("Олимпиады", "Olimpiadas"),
-        ]
-        for order, (title_ru, title_es) in enumerate(directions):
-            Direction.objects.get_or_create(
-                title_ru=title_ru, defaults={"title_es": title_es, "order": order}
-            )
-
-        faqs = [
-            (
-                "Как проходит первое занятие?",
-                "Час на диагностику: смотрим, что уже получается, и где пробел.",
-            ),
-            (
-                "Можно заниматься онлайн?",
-                "Да, онлайн и очно. Формат обсуждаем на первом занятии.",
-            ),
-        ]
-        for order, (question, answer) in enumerate(faqs):
-            FaqItem.objects.get_or_create(
-                question_ru=question, defaults={"answer_ru": answer, "order": order}
-            )
+        """Тексты лендинга — тем же файлом, каким их переносят на сервер."""
+        if SiteSettings.load().hero_title_ru:
+            return
+        with LANDING_CONTENT.open(encoding="utf-8") as file:
+            load_landing(json.load(file))
 
     def _create_leads(self):
         Lead.objects.get_or_create(

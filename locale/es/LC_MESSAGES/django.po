@@ -11,8 +11,8 @@ msgstr ""
 msgid "Репетитор по математике"
 msgstr "Profesor particular de matemática"
 
-msgid "Репетитор по математике: школьная программа, экзамены, поступление. Онлайн и очно."
-msgstr "Clases particulares de matemática: escuela, exámenes e ingreso a la universidad. Online y presencial."
+msgid "Репетитор по математике онлайн: подготовка к ОГЭ и школьная программа."
+msgstr "Clases de matemática online: preparación para el OGE y programa escolar."
 
 msgid "Разделы страницы"
 msgstr "Secciones de la página"
@@ -46,9 +46,6 @@ msgstr "Cuenta"
 
 msgid "Записаться на первое занятие"
 msgstr "Reservar la primera clase"
-
-msgid "Написать в WhatsApp"
-msgstr "Escribir por WhatsApp"
 
 msgid "Сейчас набор закрыт. Напишите в мессенджер — скажу, когда освободится место."
 msgstr "Por ahora no tengo lugares. Escribime y te aviso cuando se libere uno."
@@ -125,9 +122,6 @@ msgstr "Primera clase: diagnóstico y plan"
 msgid "Анонимный отзыв"
 msgstr "Opinión anónima"
 
-msgid "Отзывы появятся здесь, когда ученики их оставят."
-msgstr "Las opiniones van a aparecer acá cuando los alumnos las dejen."
-
 msgid "Частые вопросы"
 msgstr "Preguntas frecuentes"
 
@@ -137,7 +131,7 @@ msgstr "Las preguntas todavía no están cargadas."
 msgid "Первое занятие бесплатное: смотрим, где именно пробел, и составляем план."
 msgstr "La primera clase es gratis: vemos dónde está el bache y armamos un plan."
 
-msgid "Или напишите сразу в мессенджер"
+msgid "Или напишите напрямую"
 msgstr "O escribime directamente"
 
 msgid "Сейчас все места заняты. Напишите в мессенджер — сообщу, когда появится окно."
@@ -178,9 +172,6 @@ msgstr "Grado o año"
 
 msgid "Что хочется подтянуть"
 msgstr "Qué querés mejorar"
-
-msgid "Формат занятий"
-msgstr "Modalidad"
 
 msgid "Согласен на обработку персональных данных"
 msgstr "Acepto el tratamiento de mis datos personales"
@@ -253,3 +244,72 @@ msgstr "Ir a ingresar"
 
 msgid "Пароль изменён. Войдите с новым."
 msgstr "Contraseña cambiada. Ingresá con la nueva."
+
+msgid "Репетитор по математике онлайн"
+msgstr "Profesor de matemática online"
+
+msgid "Подробнее"
+msgstr "Ver más"
+
+msgid "ВКонтакте"
+msgstr "VK"
+
+msgid "Почта"
+msgstr "Correo"
+
+msgid "Дальше цена за час зависит от программы"
+msgstr "Después, el precio por hora depende del programa"
+
+msgid "Что делаем на занятиях"
+msgstr "Qué hacemos en las clases"
+
+msgid "С чем помочь"
+msgstr "En qué ayudo"
+
+msgid "Другое"
+msgstr "Otro tema"
+
+msgid "Класс"
+msgstr "Grado"
+
+msgid "Как устроен экзамен"
+msgstr "Cómo es el examen"
+
+msgid "25 заданий, 235 минут, максимум 31 балл"
+msgstr "25 ejercicios, 235 minutos, 31 puntos como máximo"
+
+msgid "Алгебра и задачи из жизни: 1–14 и 20–22"
+msgstr "Álgebra y problemas de la vida real: 1–14 y 20–22"
+
+msgid "Геометрия: 15–19 и 23–25"
+msgstr "Geometría: 15–19 y 23–25"
+
+msgid "Первые 19 заданий — с коротким ответом, по баллу за каждое. Последние шесть — с полным решением, по два."
+msgstr "Los primeros 19 llevan respuesta corta y valen un punto cada uno. Los últimos seis llevan la solución completa y valen dos."
+
+msgid "Сколько баллов нужно"
+msgstr "Cuántos puntos hacen falta"
+
+msgid "Минимум два балла должны быть за геометрию, иначе будет «2» при любой сумме. Шкала 2026 года: на 2027 год её объявят ближе к экзамену."
+msgstr "Al menos dos puntos tienen que ser de geometría; si no, la nota es «2» con cualquier total. Escala de 2026: la de 2027 se anuncia más cerca del examen."
+
+msgid "Как идёт математика в школе США"
+msgstr "Cómo es la matemática en la escuela de EE. UU."
+
+msgid "Алгебру и геометрию там проходят по очереди, а не вместе, как в России."
+msgstr "Allá álgebra y geometría se ven una después de la otra, no juntas como en Rusia."
+
+msgid "Умножение и деление, дроби, текстовые задачи"
+msgstr "Multiplicación y división, fracciones, problemas con enunciado"
+
+msgid "Проценты и пропорции, отрицательные числа, первые уравнения"
+msgstr "Porcentajes y proporciones, números negativos, primeras ecuaciones"
+
+msgid "Уравнения и системы, графики, квадратные трёхчлены"
+msgstr "Ecuaciones y sistemas, gráficos, trinomios cuadrados"
+
+msgid "Треугольники, окружность, доказательства"
+msgstr "Triángulos, circunferencia, demostraciones"
+
+msgid "Годы примерные: в каждом штате и округе порядок немного свой."
+msgstr "Los años son aproximados: cada estado y distrito tiene su propio orden."

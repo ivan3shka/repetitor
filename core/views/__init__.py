@@ -28,7 +28,14 @@ from core.views.cabinet import (
 )
 from core.views.health import health
 from core.views.language import set_language
-from core.views.landing import index, lead_create, privacy
+from core.views.landing import (
+    direction_page,
+    index,
+    lead_create,
+    privacy,
+    robots,
+    sitemap,
+)
 from core.views.tutor import (
     TutorAvailabilityView,
     TutorCalendarView,

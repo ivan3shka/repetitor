@@ -7,7 +7,7 @@
     {% if directions %}
       <ul class="mt-10 md:mt-14">
         {% for direction in directions %}
-          {% cycle "fractions" "thales" "parabola" "integral" "squares" as figure silent %}
+          {% cycle "thales" "parabola" "fractions" "integral" "squares" as figure silent %}
           <li data-row class="grid grid-cols-[5rem_1fr] items-center gap-5 border-t border-white/30 py-6 last:border-b md:grid-cols-[7rem_1fr] md:gap-12 md:py-8">
             {# Иконка из админки главнее; пусто — рисуем чертёж по порядку. #}
             {% if direction.icon %}
@@ -19,9 +19,15 @@
               <h3 class="text-[clamp(1.35rem,3.1vw,2.6rem)] font-semibold leading-[1.12] tracking-[-0.03em]">
                 {{ direction|loc:"title" }}
               </h3>
-              {% with text=direction|loc:"text" %}
-                {% if text %}<p class="mt-2 max-w-[42ch] text-base text-white/85 md:mt-0 md:w-2/5 md:shrink-0">{{ text }}</p>{% endif %}
-              {% endwith %}
+              <div class="mt-2 md:mt-0 md:w-2/5 md:shrink-0">
+                {% with text=direction|loc:"text" %}
+                  {% if text %}<p class="max-w-[42ch] text-lead text-white/90">{{ text|tidy }}</p>{% endif %}
+                {% endwith %}
+                {% if direction.slug %}
+                  <a href="{% url 'direction' direction.slug %}" class="btn btn-sun mt-4"
+                     aria-label="{% translate 'Подробнее' %}: {{ direction|loc:'title' }}">{% translate "Подробнее" %}</a>
+                {% endif %}
+              </div>
             </div>
           </li>
         {% endfor %}

@@ -1,4 +1,5 @@
 {% load i18n landing %}
+{# Цену готовит вьюха: у направления может быть своя цена и валюта. #}
 <section id="price" class="bg-sun text-ink">
   <div class="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-24">
 
@@ -8,19 +9,31 @@
       <div>
         <p class="flex items-end gap-3">
           <span class="display display-price tabular-nums">0</span>
-          <span class="text-d3 font-semibold">USD</span>
+          <span class="text-d3 font-semibold">{{ price.currency }}</span>
         </p>
         <p class="mt-5 max-w-[28ch] text-lead">{% translate "Первое занятие: диагностика и план" %}</p>
       </div>
+      {% if has_own_prices %}
+        <div class="self-end">
+          <p class="max-w-[28ch] text-d3 font-semibold">{% translate "Дальше цена за час зависит от программы" %}</p>
+          <div class="mt-5 flex flex-wrap gap-3">
+            {% for direction in directions %}
+              {% if direction.slug %}
+                <a href="{% url 'direction' direction.slug %}#price" class="btn btn-line">{{ direction|loc:"title" }}</a>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </div>
+      {% else %}
       <div>
         <p class="flex items-end gap-3">
-          <span class="display display-price tabular-nums">{{ settings.price_hour_usd|floatformat:"0" }}</span>
-          <span class="text-d3 font-semibold">USD / {% translate "час" %}</span>
+          {# Без разделителя разрядов: «1200 ₽», крупная цифра читается и так. #}
+          <span class="display {% if price.hour >= 1000 %}display-price-long{% else %}display-price{% endif %} tabular-nums">{{ price.hour|floatformat:"0u" }}</span>
+          <span class="text-d3 font-semibold">{{ price.currency }} / {% translate "час" %}</span>
         </p>
-        {% with note=settings|loc:"price_note" %}
-          {% if note %}<p class="mt-5 max-w-[34ch] text-lead">{{ note|tidy }}</p>{% endif %}
-        {% endwith %}
+        {% if price.note %}<p class="mt-5 max-w-[34ch] text-lead">{{ price.note|tidy }}</p>{% endif %}
       </div>
+      {% endif %}
     </div>
   </div>
 </section>

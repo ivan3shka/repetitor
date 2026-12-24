@@ -115,6 +115,7 @@ body { background: var(--paper); font-optical-sizing: auto; }
 .display-hero { font-size: clamp(2.6rem, 6.1vw, 5.6rem); }
 .display-section { font-size: clamp(2.1rem, 4.4vw, 3.9rem); }
 .display-price { font-size: clamp(4.5rem, 13vw, 11.5rem); line-height: .86; letter-spacing: -.06em; }
+.display-price-long { font-size: clamp(4rem, 9vw, 8rem); line-height: .86; letter-spacing: -.06em; }
 
 /* Пока шрифт и GSAP не загрузились, заголовок спрятан, чтобы не мигнул перед
    появлением. Класс motion ставит скрипт в <head>, без JS его нет. Анимация —
@@ -138,6 +139,25 @@ body { background: var(--paper); font-optical-sizing: auto; }
 /* --- Лендинг: фигуры направлений ---------------------------------------- */
 
 .figure-stroke { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* --- Страницы направлений: карта ОГЭ и курсы США ------------------------ */
+
+.exam-map { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.exam-map-big { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.exam-cell {
+  display: flex; align-items: center; justify-content: center; aspect-ratio: 1;
+  background: var(--sun); color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.exam-cell-geo { background: var(--red); }
+.exam-map-big .exam-cell { font-size: 1.5rem; aspect-ratio: 1.3; }
+.exam-scale { display: flex; gap: 3px; }
+.exam-scale li { min-width: 0; padding: .6rem .7rem; }
+.exam-scale b { display: block; font-size: 1.75rem; line-height: 1.1; }
+.exam-scale span { font-size: 14px; white-space: nowrap; }
+.us-course { display: grid; gap: .25rem 1.5rem; padding: 1.1rem 0; border-bottom: 1px solid rgb(255 255 255 / .3); }
+.us-course dt b { display: block; font-size: 1.125rem; font-weight: 600; }
+.us-course dt span { font-size: 14px; color: var(--sun); }
+@media (min-width: 640px) { .us-course { grid-template-columns: 12rem 1fr; } }
 
 /* --- Лендинг: ход занятий ----------------------------------------------- */
 

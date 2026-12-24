@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /*/cabinet/
+Disallow: /*/login/
+Disallow: /*/password/
+
+Sitemap: {{ sitemap }}

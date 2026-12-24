@@ -9,14 +9,20 @@
       </p>
 
       {# Кому проще написать напрямую — две прямые кнопки рядом с формой. #}
-      {% if settings.whatsapp_number or settings.telegram_username %}
-        <p class="mt-10 text-base text-white/90">{% translate "Или напишите сразу в мессенджер" %}</p>
+      {% if settings.whatsapp_number or settings.telegram_username or settings.vk_url or settings.contact_email %}
+        <p class="mt-10 text-base text-white/90">{% translate "Или напишите напрямую" %}</p>
         <div class="mt-3 flex flex-wrap gap-3">
           {% if settings.whatsapp_number %}
             <a href="https://wa.me/{{ settings.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener" class="btn btn-line">WhatsApp</a>
           {% endif %}
           {% if settings.telegram_username %}
             <a href="https://t.me/{{ settings.telegram_username|cut:'@' }}" target="_blank" rel="noopener" class="btn btn-line">Telegram</a>
+          {% endif %}
+          {% if settings.vk_url %}
+            <a href="{{ settings.vk_url }}" target="_blank" rel="noopener" class="btn btn-line">{% translate "ВКонтакте" %}</a>
+          {% endif %}
+          {% if settings.contact_email %}
+            <a href="mailto:{{ settings.contact_email }}" class="btn btn-line">{% translate "Почта" %}</a>
           {% endif %}
         </div>
       {% endif %}

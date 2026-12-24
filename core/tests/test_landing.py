@@ -4,7 +4,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from core import services
-from core.choices import ActionKind, ContactType, Language, PreferredMode
+from core.choices import ActionKind, ContactType, Language
 from core.models import Direction, FaqItem, Lead, Notification, Review, SiteSettings
 from core.templatetags.landing import text_blocks, tidy
 from core.tests.base import TestCase
@@ -38,8 +38,21 @@ class LandingPageTests(TestCase):
 
     def test_all_sections_are_on_the_page(self):
         response = self.client.get("/ru/")
-        for anchor in ["about", "directions", "price", "reviews", "faq", "lead"]:
+        for anchor in ["about", "directions", "process", "price", "faq", "lead"]:
             self.assertContains(response, f'id="{anchor}"')
+
+    def test_reviews_section_waits_for_the_first_review(self):
+        """Пустой раздел отзывов говорит посетителю только «учеников ещё нет»."""
+        response = self.client.get("/ru/")
+        self.assertNotContains(response, "#reviews")
+        self.assertNotContains(response, 'id="reviews"')
+
+        Review.objects.create(
+            student=make_student(), rating=5, text="Спасибо", is_published=True
+        )
+        response = self.client.get("/ru/")
+        self.assertContains(response, "#reviews")
+        self.assertContains(response, 'id="reviews"')
 
     def test_content_comes_from_the_database(self):
         Direction.objects.create(title_ru="Олимпиады", title_es="Olimpiadas", order=0)
@@ -146,7 +159,6 @@ class LeadFormTests(TestCase):
             "contact": "@maria",
             "grade": "9 класс",
             "goal": "Подтянуть геометрию",
-            "preferred_mode": PreferredMode.ONLINE,
             "consent": "on",
         }
 
@@ -262,7 +274,6 @@ class LeadThrottleTests(TestCase):
             "name": "Мария",
             "contact_type": ContactType.TELEGRAM,
             "contact": "@maria",
-            "preferred_mode": PreferredMode.ONLINE,
             "consent": "on",
         }
 
@@ -323,7 +334,6 @@ class ClosedEnrollmentTests(TestCase):
             "name": "Мария",
             "contact_type": ContactType.TELEGRAM,
             "contact": "@maria",
-            "preferred_mode": PreferredMode.ONLINE,
             "consent": "on",
         }
 

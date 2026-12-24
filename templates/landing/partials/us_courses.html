@@ -1,0 +1,15 @@
+{% load i18n %}
+{% comment %}
+  Курсы американской школы. Названия нарочно на английском: так они записаны в
+  школьном расписании ребёнка. Годы примерные, об этом сказано под списком.
+{% endcomment %}
+<h3 class="text-d3 font-semibold">{% translate "Как идёт математика в школе США" %}</h3>
+<p class="mt-2 max-w-[48ch] text-base text-white/90">{% translate "Алгебру и геометрию там проходят по очереди, а не вместе, как в России." %}</p>
+
+<dl class="mt-6 border-t border-white/30">
+  <div class="us-course"><dt><b lang="en">Elementary Math</b><span lang="en">Grades 3–5</span></dt><dd>{% translate "Умножение и деление, дроби, текстовые задачи" %}</dd></div>
+  <div class="us-course"><dt><b lang="en">Middle School Math</b><span lang="en">Grades 6–8</span></dt><dd>{% translate "Проценты и пропорции, отрицательные числа, первые уравнения" %}</dd></div>
+  <div class="us-course"><dt><b lang="en">Algebra 1</b><span lang="en">Grades 8–9</span></dt><dd>{% translate "Уравнения и системы, графики, квадратные трёхчлены" %}</dd></div>
+  <div class="us-course"><dt><b lang="en">Geometry</b><span lang="en">Grades 9–10</span></dt><dd>{% translate "Треугольники, окружность, доказательства" %}</dd></div>
+</dl>
+<p class="mt-4 max-w-[48ch] text-base text-white/90">{% translate "Годы примерные: в каждом штате и округе порядок немного свой." %}</p>
