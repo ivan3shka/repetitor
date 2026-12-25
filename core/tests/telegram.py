@@ -28,6 +28,7 @@ from aiogram.types import (
     Video,
 )
 
+from bot.flood import FloodMiddleware
 from bot.main import build_dispatcher
 
 # Токен ненастоящий, но по форме правильный: aiogram проверяет её при создании.
@@ -53,6 +54,10 @@ def shared_dispatcher():
         # тесты зелёные, а код возврата — ошибка. Поэтому чистим перед выходом.
         atexit.register(Update.event_type.fget.cache_clear)
     _dispatcher.fsm.storage = MemoryStorage()
+    for middleware in _dispatcher.update.outer_middleware:
+        if isinstance(middleware, FloodMiddleware):
+            # Иначе сотня тестов подряд сошла бы за поток от одного чата.
+            middleware.recent.clear()
     return _dispatcher
 
 

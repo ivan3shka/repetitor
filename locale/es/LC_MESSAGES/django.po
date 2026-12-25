@@ -357,3 +357,80 @@ msgstr "Ancho, mm"
 
 msgid "Класс"
 msgstr "Grado"
+
+msgid "Telegram подключён"
+msgstr "Telegram conectado"
+
+msgid "Уроки накладываются"
+msgstr "Clases superpuestas"
+
+msgid "Неверный пароль в профиле"
+msgstr "Contraseña incorrecta en el perfil"
+
+msgid "Неудачный вход со знакомого устройства"
+msgstr "Ingreso fallido desde un dispositivo conocido"
+
+msgid "Отмена или перенос урока"
+msgstr "Cancelación o cambio de clase"
+
+msgid "Присланный файл"
+msgstr "Archivo enviado"
+
+msgid "Слишком много неверных паролей. Попробуйте через 15 минут."
+msgstr "Demasiadas contraseñas incorrectas. Probá de nuevo en 15 minutos."
+
+msgid "Пароль не подошёл."
+msgstr "La contraseña no es correcta."
+
+msgid "Слишком много файлов подряд. Пришлите остальные через час."
+msgstr "Demasiados archivos seguidos. Mandá el resto en una hora."
+
+#, python-format
+msgid "За сутки можно прислать не больше %(limit)s МБ. Остальное — завтра."
+msgstr "Se pueden mandar hasta %(limit)s MB por día. El resto, mañana."
+
+msgid "Сейчас файлы не принимаются. Репетитор уже знает, попробуйте позже."
+msgstr "Ahora no se pueden recibir archivos. El profesor ya está avisado, probá más tarde."
+
+#, python-format
+msgid "Слишком длинно: в одном сообщении помещается %(limit)s знаков."
+msgstr "Es demasiado largo: en un mensaje entran %(limit)s caracteres."
+
+msgid "Слишком много изменений за сутки. Напишите репетитору сообщением."
+msgstr "Demasiados cambios en un día. Escribile un mensaje al profesor."
+
+#, python-format
+msgid "К кабинету подключён Telegram%(name)s. Если это были не вы, отключите его в профиле и смените пароль."
+msgstr "Se conectó Telegram%(name)s a tu cuenta. Si no fuiste vos, desconectalo en el perfil y cambiá la contraseña."
+
+msgid "Вместе с новым паролем Telegram отключился. Подключите его снова в профиле, чтобы получать напоминания."
+msgstr "Con la contraseña nueva se desconectó Telegram. Volvé a conectarlo en el perfil para recibir recordatorios."
+
+#, python-format
+msgid "На это время уже есть уроки: %(lessons)s"
+msgstr "En ese horario ya hay clases: %(lessons)s"
+
+msgid "Уроки накладываются, один из них надо перенести:"
+msgstr "Hay clases superpuestas, hay que mover una de ellas:"
+
+#, python-format
+msgid "%(when)s: %(first)s и %(second)s"
+msgstr "%(when)s: %(first)s y %(second)s"
+
+msgid "Все — на странице «Сегодня»."
+msgstr "Todas están en la página «Hoy»."
+
+msgid "Поставить поверх других уроков"
+msgstr "Agendar igual, sobre las otras clases"
+
+msgid "Лишние потом перенесите: они будут видны на «Сегодня»."
+msgstr "Después mové las que sobren: se ven en «Hoy»."
+
+msgid "Telegram у ученика отключился. Пусть подключит его снова в профиле."
+msgstr "Se desconectó el Telegram del alumno. Que lo vuelva a conectar en su perfil."
+
+msgid "Откройте один из двух и перенесите."
+msgstr "Abrí una de las dos y movela."
+
+msgid "Ваш пароль: через Telegram его можно сменить, поэтому проверяем, что это вы"
+msgstr "Tu contraseña: por Telegram se puede cambiar, por eso verificamos que seas vos"

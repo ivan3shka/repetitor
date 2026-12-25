@@ -16,10 +16,15 @@ from django.conf import settings
 from bot import errors
 from bot.context import UserMiddleware
 from bot.db import DatabaseMiddleware
+from bot.flood import FloodMiddleware
 from bot.handlers import ROUTERS
 from bot.handlers.feedback import resume_drafts
 
 logger = logging.getLogger(__name__)
+
+# Сколько апдейтов обрабатываем одновременно. Остальные ждут своей очереди у
+# телеграма, а не в памяти бота.
+TASKS_AT_ONCE = 30
 
 
 def build_dispatcher():
@@ -30,6 +35,7 @@ def build_dispatcher():
     лежит в базе.
     """
     dispatcher = Dispatcher(storage=MemoryStorage())
+    dispatcher.update.outer_middleware(FloodMiddleware())
     # Порядок важен. Сначала база: соединение должно быть живым до того, как
     # кто-нибудь в неё пойдёт, а UserMiddleware идёт туда первой же строкой.
     dispatcher.update.outer_middleware(DatabaseMiddleware())
@@ -52,7 +58,7 @@ async def _poll(token):
         await bot.delete_webhook(drop_pending_updates=False)
         # Работы, которые прошлый запуск не успел отправить.
         await resume_drafts(bot)
-        await dispatcher.start_polling(bot)
+        await dispatcher.start_polling(bot, tasks_concurrency_limit=TASKS_AT_ONCE)
     finally:
         await bot.session.close()
 

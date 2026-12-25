@@ -55,6 +55,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Сразу после auth: дальше архивный пользователь — обычный гость.
     "core.middleware.ArchivedUserMiddleware",
+    "core.middleware.KnownDeviceMiddleware",
     # После auth: смотрит на request.user. После locale: сравнивает имена
     # маршрутов, а они появляются только после разбора языкового префикса.
     "core.middleware.PasswordChangeRequiredMiddleware",

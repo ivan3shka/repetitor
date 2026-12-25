@@ -11,7 +11,7 @@ from io import BytesIO
 from pathlib import PurePosixPath
 
 from django.core.exceptions import ValidationError
-from django.core.files.base import ContentFile
+from django.core.files.base import ContentFile, File
 from django.utils.crypto import get_random_string
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
@@ -36,6 +36,12 @@ MAX_IMAGE_SIDE = 2000  # длинная сторона картинки посл
 # размер картинки лежит в заголовке, его и смотрим. 50 Мп с запасом покрывают
 # любую телефонную камеру.
 MAX_IMAGE_PIXELS = 50_000_000
+
+# Jpeg умеет распаковываться сразу уменьшенным, а png и heic — нет: они
+# разворачиваются в память целиком. Файл в 157 КБ занимал так полгигабайта, и
+# три таких сообщения подряд роняли сайт на маленьком сервере. Поэтому порог у
+# них ниже: 16 Мп — снимок любого экрана, 25 Мп — обычное фото с айфона.
+MAX_PIXELS_BY_FORMAT = {"PNG": 16_000_000, "HEIF": 25_000_000}
 
 # У Pillow есть такая же проверка со своим порогом. Переставляем его на наш,
 # чтобы картинка не развернулась в обход — например, в чужом коде.
@@ -77,7 +83,7 @@ KEPT_INFO = {"icc_profile", "transparency"}
 class PreparedFile:
     """Файл, готовый лечь в Attachment."""
 
-    content: ContentFile
+    content: File
     original_name: str
     mime: str
 
@@ -90,14 +96,14 @@ def _extension(name):
     return PurePosixPath(name or "").suffix.lower()
 
 
-def _too_large(name):
+def _too_large(name, limit=MAX_IMAGE_PIXELS):
     """Ошибка про слишком крупную картинку. Текст один на обе проверки."""
     return ValidationError(
         _(
             "«%(name)s» слишком крупная: в ней больше %(limit)s Мп. "
             "Подойдёт обычный снимок с телефона."
         )
-        % {"name": name, "limit": MAX_IMAGE_PIXELS // 1_000_000},
+        % {"name": name, "limit": limit // 1_000_000},
         code="image_too_large",
     )
 
@@ -163,9 +169,10 @@ def validate_upload(uploaded):
                 % {"name": uploaded.name},
                 code="file_broken",
             )
-        if width * height > MAX_IMAGE_PIXELS:
+        limit = MAX_PIXELS_BY_FORMAT.get(image_format, MAX_IMAGE_PIXELS)
+        if width * height > limit:
             uploaded.seek(0)
-            raise _too_large(uploaded.name)
+            raise _too_large(uploaded.name, limit)
     uploaded.seek(0)
     return extension
 
@@ -228,6 +235,8 @@ def _prepare_image(uploaded, extension):
             # размера в памяти не бывает вовсе. Мельче, чем попросили, draft
             # не сделает, поэтому качество ужатия не страдает.
             image.draft(None, (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+            # Ужимаем до поворота: иначе в памяти лежат две полные копии.
+            image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.LANCZOS)
 
         # Телефон часто пишет «снято боком» в EXIF, а не поворачивает пиксели.
         # Без этого фото тетради приезжает лежащим на боку.
@@ -237,9 +246,6 @@ def _prepare_image(uploaded, extension):
         image.info = {
             key: value for key, value in image.info.items() if key in KEPT_INFO
         }
-
-        if too_big:
-            image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.LANCZOS)
 
         if is_heic:
             # JPEG не умеет ни прозрачность, ни палитру — приводим к RGB.
@@ -330,7 +336,8 @@ def prepare_upload(uploaded):
         if extension == ".pdf":
             uploaded.seek(0)
             return PreparedFile(
-                content=ContentFile(uploaded.read(), name=_storage_name(extension)),
+                # Обёртка, а не read(): десять pdf по 10 МБ не читаем в память.
+                content=File(uploaded, name=_storage_name(extension)),
                 original_name=display_name(uploaded.name),
                 mime=ALLOWED_TYPES[extension],
             )

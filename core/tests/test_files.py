@@ -13,6 +13,7 @@ from core.tests.factories import (
     make_image_bytes,
     make_pdf_upload,
     make_photo_with_gps,
+    make_jpeg_declaring_size,
     make_png_declaring_size,
     make_truncated_upload,
     make_upload,
@@ -217,9 +218,26 @@ class PixelBombTests(TestCase):
     def test_photo_from_a_phone_still_passes(self):
         """48 Мп у современных телефонов — не бомба, такое принимаем."""
         upload = SimpleUploadedFile(
-            "IMG_0044.png", make_png_declaring_size(8000, 6000), "image/png"
+            "IMG_0044.jpg", make_jpeg_declaring_size(8000, 6000), "image/jpeg"
+        )
+        self.assertEqual(files.validate_upload(upload), ".jpg")
+
+    def test_png_has_a_lower_limit(self):
+        """Png разворачивается в память целиком, поэтому порог у него свой."""
+        self.check_rejected(8000, 6000)  # 48 Мп: у jpg прошло бы
+        upload = SimpleUploadedFile(
+            "screen.png", make_png_declaring_size(3840, 2160), "image/png"
         )
         self.assertEqual(files.validate_upload(upload), ".png")
+
+    def test_big_sideways_photo_is_turned_and_shrunk(self):
+        """Ужимаем до поворота, и поворот при этом не теряется."""
+        upload = SimpleUploadedFile(
+            "IMG.jpg",
+            make_photo_with_gps(size=(4000, 3000), orientation=6),
+            "image/jpeg",
+        )
+        self.assertEqual(open_prepared(files.prepare_upload(upload)).size, (1500, 2000))
 
 
 class DisplayNameTests(TestCase):

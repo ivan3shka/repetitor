@@ -155,6 +155,14 @@ def make_png_declaring_size(width, height):
     return bytes(raw)
 
 
+def make_jpeg_declaring_size(width, height):
+    """То же для jpeg: размеры лежат в блоке SOF0, сразу после его длины."""
+    raw = bytearray(make_image_bytes("JPEG", (10, 10)))
+    start = raw.index(b"\xff\xc0") + 5
+    raw[start : start + 4] = height.to_bytes(2, "big") + width.to_bytes(2, "big")
+    return bytes(raw)
+
+
 def make_upload(name="photo.jpg", image_format="JPEG", size=(200, 150)):
     """Загруженный файл-картинка."""
     content = make_image_bytes(image_format, size)

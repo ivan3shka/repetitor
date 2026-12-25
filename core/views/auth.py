@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
-from core import services
+from core import devices, services
 from core.forms import (
     EmailAuthenticationForm,
     StyledPasswordChangeForm,
@@ -81,5 +81,8 @@ class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
     def form_valid(self, form):
         response = super().form_valid(form)
         services.finish_password_reset(self.user)
+        # Ссылка пришла в его чат, значит и браузер его. Так хозяин войдёт с
+        # нового телефона, даже если логин сейчас заперт чужими попытками.
+        devices.remember(self.request, response, self.user)
         messages.success(self.request, _("Пароль изменён. Войдите с новым."))
         return response

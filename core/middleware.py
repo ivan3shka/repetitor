@@ -7,6 +7,8 @@ from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.utils import timezone
 
+from core import devices
+
 logger = logging.getLogger(__name__)
 
 # Куда можно ходить, пока пароль не сменён. Всё остальное уводит на смену.
@@ -69,6 +71,22 @@ class ArchivedUserMiddleware:
         if request.user.is_authenticated and request.user.is_archived:
             logout(request)
         return self.get_response(request)
+
+
+class KnownDeviceMiddleware:
+    """Запомнить браузер, где вошли в кабинет: см. core/devices.py.
+
+    Мидлварь, а не вьюха входа: дверей две, сайт и админка.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.user.is_authenticated:
+            devices.remember(request, response, request.user)
+        return response
 
 
 class PasswordChangeRequiredMiddleware:

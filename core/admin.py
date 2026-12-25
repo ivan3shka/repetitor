@@ -13,7 +13,7 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
-from core import files, services
+from core import files, notifications, services
 from core.forms import (
     AdminEmailAuthenticationForm,
     AvailabilityAdminForm,
@@ -514,6 +514,14 @@ class LessonSeriesAdmin(admin.ModelAdmin):
                 "deleted": change_result.deleted,
             },
         )
+        # Админка серию не запрещает, но промолчать о занятом времени нельзя.
+        overlaps = services.series_overlaps(obj)
+        if overlaps:
+            self.message_user(
+                request,
+                notifications.series_overlap(request.user, overlaps),
+                messages.WARNING,
+            )
 
 
 @admin.register(Lesson)

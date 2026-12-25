@@ -25,10 +25,11 @@ services:
 
   web:
     build: .
-    # Три процесса: пока один отдаёт файл, остальные отвечают другим.
+    # Три процесса по четыре потока: пока одни принимают файлы или ждут
+    # очереди на обработку картинки, остальные отвечают другим.
     command: >-
       gunicorn config.wsgi:application --bind 0.0.0.0:8000
-      --workers 3 --timeout 60 --access-logfile -
+      --workers 3 --threads 4 --timeout 60 --access-logfile -
     logging: *logging
     env_file: .env
     volumes:

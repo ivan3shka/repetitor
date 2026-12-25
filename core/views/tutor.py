@@ -40,6 +40,10 @@ from core.forms import (
 from core.models import Homework
 
 
+# Больше наложений на экране не нужно: разбирают их по одному, с ближайшего.
+OVERLAPS_SHOWN = 10
+
+
 class TutorHomeView(TutorOnlyMixin, TemplateView):
     """«Сегодня»: запросы на решение, уроки на два дня, непрочитанное, несданное."""
 
@@ -50,6 +54,7 @@ class TutorHomeView(TutorOnlyMixin, TemplateView):
         # Запросы — первым делом: пока репетитор молчит, у ученика в
         # расписании висит неясность, а слот держится и никому не достаётся.
         context["requests"] = services.pending_requests()
+        context["overlaps"] = services.overlapping_lessons()[:OVERLAPS_SHOWN]
         # Два дня: сегодня и завтра. День считается по поясу репетитора —
         # вечерний урок иначе уезжает во «вчера» (§15 ТЗ).
         days = services.tutor_schedule(days=2)
@@ -405,6 +410,7 @@ class TutorStudentPasswordView(TutorOnlyMixin, View):
         student = services.get_student(pk)
         if student is None:
             raise Http404
+        had_telegram = student.telegram_id is not None
         raw_password = services.issue_password(student)
         messages.success(
             request,
@@ -415,6 +421,11 @@ class TutorStudentPasswordView(TutorOnlyMixin, View):
             )
             % {"email": student.email, "password": raw_password},
         )
+        if had_telegram:
+            messages.info(
+                request,
+                _("Telegram у ученика отключился. Пусть подключит его снова в профиле."),
+            )
         return redirect("tutor_student", pk=pk)
 
 
@@ -656,6 +667,8 @@ class TutorSeriesView(TutorOnlyMixin, FormView):
 
     form_class = TutorSeriesForm
     template_name = "cabinet/tutor/series_form.html"
+    # Время занято — спрашиваем, ставить ли всё равно.
+    ask_overlap = False
 
     @cached_property
     def object(self):
@@ -670,6 +683,7 @@ class TutorSeriesView(TutorOnlyMixin, FormView):
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["series"] = self.object
+        kwargs["ask_overlap"] = self.ask_overlap or "allow_overlap" in self.request.POST
         return kwargs
 
     def get_initial(self):
@@ -703,7 +717,25 @@ class TutorSeriesView(TutorOnlyMixin, FormView):
         return context
 
     def form_valid(self, form):
-        data = form.cleaned_data
+        try:
+            series, change, done = self._save(form.cleaned_data)
+        except services.SeriesOverlap as error:
+            self.ask_overlap = True
+            if self.object is not None:
+                # В базе всё откатилось, а в памяти серия уже новая.
+                self.object.refresh_from_db()
+            # Новая форма с галочкой, введённое в ней остаётся.
+            form = self.get_form()
+            form.is_valid()
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+        messages.success(self.request, done)
+        _remember_series_change(self.request, change)
+        return redirect("tutor_student", pk=series.student_id)
+
+    def _save(self, data):
+        """Завести или поправить серию: (серия, что с уроками, что сказать)."""
+        allow_overlap = data.get("allow_overlap", False)
         if self.object is None:
             series, change = services.create_series(
                 student=data["student"],
@@ -712,22 +744,19 @@ class TutorSeriesView(TutorOnlyMixin, FormView):
                 duration_minutes=data["duration_minutes"],
                 mode=data["mode"],
                 active_from=data["start"],
+                allow_overlap=allow_overlap,
             )
-            messages.success(self.request, _("Серия заведена."))
-        else:
-            series = self.object
-            change = services.update_series(
-                series,
-                weekday=data["weekday"],
-                time_tutor=data["time_local"],
-                duration_minutes=data["duration_minutes"],
-                mode=data["mode"],
-                from_date=data["start"],
-            )
-            messages.success(self.request, _("Серия изменена."))
-
-        _remember_series_change(self.request, change)
-        return redirect("tutor_student", pk=series.student_id)
+            return series, change, _("Серия заведена.")
+        change = services.update_series(
+            self.object,
+            weekday=data["weekday"],
+            time_tutor=data["time_local"],
+            duration_minutes=data["duration_minutes"],
+            mode=data["mode"],
+            from_date=data["start"],
+            allow_overlap=allow_overlap,
+        )
+        return self.object, change, _("Серия изменена.")
 
 
 class TutorSeriesStopView(TutorOnlyMixin, View):

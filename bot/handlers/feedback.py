@@ -1,5 +1,6 @@
 """Отправить работу или вопрос. Всё уходит в ту же ленту, что и на сайте. §9 ТЗ."""
 
+import asyncio
 import logging
 
 from aiogram import F, Router
@@ -33,6 +34,11 @@ SEND_NOW = "draft:send"
 # Вложение любого вида. Файл и фотография уходят в ленту всегда: с ними
 # понятно, что человек прислал работу. Остальное не примем, но скажем об этом.
 MEDIA = F.photo | F.document | F.video | F.voice | F.audio | F.video_note | F.animation
+
+
+# Сколько пачек с файлами разбираем сразу. Файлы лежат в памяти целиком, а их
+# обработка занимает ту же очередь, что и ответы остальным.
+UPLOADS_AT_ONCE = asyncio.Semaphore(2)
 
 
 class Sending(StatesGroup):
@@ -110,6 +116,22 @@ async def receive(message, user, state, album, bot):
     отдельным сообщением в ленте — это не одна работа, а пять. Ждём кнопку
     «Отправить», а если её не нажали — отправляем сами (bot/drafts.py).
     """
+    sizes = attachments.sizes_of(album)
+    if not sizes:
+        await _collect(message, user, state, album, bot)
+        return
+    try:
+        # До скачивания: иначе лишние файлы успели бы занять память.
+        await queries.reserve_uploads(user, sizes)
+    except ValidationError as error:
+        await message.answer("\n".join(str(item) for item in error.messages))
+        return
+    async with UPLOADS_AT_ONCE:
+        await _collect(message, user, state, album, bot)
+
+
+async def _collect(message, user, state, album, bot):
+    """Скачать, положить в черновик и рассказать, что получилось."""
     downloaded = await attachments.download(bot, album)
     text = attachments.texts_of(album)
     if not text and not downloaded.files:

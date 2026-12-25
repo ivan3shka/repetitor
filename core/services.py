@@ -5,7 +5,9 @@
 """
 
 import logging
+import shutil
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
@@ -21,8 +23,8 @@ from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
-from django.db import transaction
-from django.db.models import Q
+from django.db import connection, transaction
+from django.db.models import Case, Q, Sum, Value, When
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.crypto import get_random_string
@@ -141,6 +143,15 @@ def issue_password(user):
     user.set_password(raw_password)
     user.must_change_password = True
     user.save()
+    # Чат тоже отвязываем: бот по /password присылает ссылку на смену пароля, и
+    # с чужим привязанным чатом новый пароль ничего бы не защитил.
+    TelegramLinkCode.objects.filter(user=user, used_at__isnull=True).delete()
+    if unlink_telegram(user):
+        _show_in_cabinet(
+            user,
+            NotificationKind.TELEGRAM_LOST,
+            notifications.telegram_unlinked_with_password(user),
+        )
     # Забывший пароль обычно уже запер себе вход попытками вспомнить.
     reset_login_attempts(user.email)
     return raw_password
@@ -237,6 +248,23 @@ def issue_telegram_code(user):
     )
 
 
+def request_telegram_code(user, password):
+    """Код привязки из кабинета — только вместе с паролем.
+
+    Привязанный чат умеет сменить пароль. Без этой проверки минуты у чужого
+    открытого кабинета хватало, чтобы забрать его насовсем.
+    """
+    if is_action_throttled(ActionKind.PASSWORD_CHECK, user.pk):
+        raise ValidationError(
+            _("Слишком много неверных паролей. Попробуйте через 15 минут."),
+            code="too_often",
+        )
+    if not user.check_password(password or ""):
+        register_action(ActionKind.PASSWORD_CHECK, user.pk)
+        raise ValidationError(_("Пароль не подошёл."), code="wrong_password")
+    return issue_telegram_code(user)
+
+
 class TelegramLinkError(Exception):
     """Код не подошёл. В тексте — что именно сказать человеку."""
 
@@ -287,6 +315,10 @@ def _link_by_code(code, telegram_id, telegram_username):
 
     link.used_at = timezone.now()
     link.save(update_fields=["used_at"])
+    # В кабинете, а не в чате: новый чат и так об этом знает.
+    _show_in_cabinet(
+        user, NotificationKind.TELEGRAM_LINKED, notifications.telegram_linked(user)
+    )
     return user
 
 
@@ -379,6 +411,10 @@ def restore_student(student):
 # Замок снимается сам через пятнадцать минут, а успешный вход снимает его
 # сразу — поэтому запереть надолго не выйдет.
 #
+# Знакомое устройство (core/devices.py) считаем отдельно, и чужие неудачи его не
+# касаются. Иначе любой, кто знает почту репетитора, держал бы его за дверью.
+# Свой счётчик у устройства остаётся: перебирать пароль нельзя и с него.
+#
 # Числа держим здесь, а не в настройках: это правило, а не конфигурация.
 LOGIN_ATTEMPT_LIMIT = 5
 LOGIN_EMAIL_ATTEMPT_LIMIT = 10
@@ -411,20 +447,33 @@ def failed_email_count(email):
     return _attempts_within_window(email=email).count() if email else 0
 
 
-def is_login_blocked(ip, email=""):
-    """Заперт ли вход — хоть по адресу, хоть по логину."""
+def is_login_blocked(ip, email="", device=""):
+    """Заперт ли вход — хоть по адресу, хоть по логину.
+
+    `device` — ключ знакомого устройства, у него только свой счётчик.
+    """
+    if device:
+        return is_action_throttled(ActionKind.LOGIN_DEVICE, device)
     if failed_login_count(ip) >= LOGIN_ATTEMPT_LIMIT:
         return True
     return failed_email_count(email) >= LOGIN_EMAIL_ATTEMPT_LIMIT
 
 
-def login_block_seconds_left(ip, email=""):
+def login_block_seconds_left(ip, email="", device=""):
     """Через сколько секунд можно будет попробовать снова.
 
     Отсчёт идёт от самой старой попытки внутри окна: как только она выпадет
     из пятнадцати минут, счётчик станет меньше порога и замок откроется сам.
     Замков может быть два сразу — ждать придётся дольший из них.
     """
+    if device:
+        return _seconds_left(
+            ActionAttempt.objects.filter(
+                kind=ActionKind.LOGIN_DEVICE,
+                key=device,
+                created_at__gte=timezone.now() - LOGIN_ATTEMPT_WINDOW,
+            )
+        )
     waits = [0]
     if failed_login_count(ip) >= LOGIN_ATTEMPT_LIMIT:
         waits.append(_seconds_until_oldest_expires(ip=ip))
@@ -435,22 +484,28 @@ def login_block_seconds_left(ip, email=""):
 
 
 def _seconds_until_oldest_expires(**lookups):
-    oldest = _attempts_within_window(**lookups).order_by("created_at").first()
+    return _seconds_left(_attempts_within_window(**lookups))
+
+
+def _seconds_left(attempts):
+    oldest = attempts.order_by("created_at").first()
     if oldest is None:
         return 0
     left = (oldest.created_at + LOGIN_ATTEMPT_WINDOW) - timezone.now()
     return max(0, int(left.total_seconds()))
 
 
-def register_failed_login(ip, email=""):
+def register_failed_login(ip, email="", device=""):
     """Записать неудачную попытку.
 
     Попытки, которые уже отбиты замком, не записываем: иначе тот, кто долбится
     в дверь, продлевал бы себе блокировку бесконечно, а нам нужно, чтобы через
     пятнадцать минут тишины она снялась сама.
     """
-    if is_login_blocked(ip, email):
+    if is_login_blocked(ip, email, device):
         return None
+    if device:
+        return register_action(ActionKind.LOGIN_DEVICE, device)
     return LoginAttempt.objects.create(ip=ip, email=normalize_login(email))
 
 
@@ -466,7 +521,21 @@ def reset_login_attempts(email):
     if not email:
         return 0
     deleted, _details = LoginAttempt.objects.filter(email=email).delete()
+    user_id = user_id_by_login(email)
+    if user_id is not None:
+        ActionAttempt.objects.filter(
+            kind=ActionKind.LOGIN_DEVICE, key__startswith=f"{user_id}:"
+        ).delete()
     return deleted
+
+
+def user_id_by_login(email):
+    """Номер пользователя по тому, что ввели в форму входа. None — нет такого."""
+    return (
+        User.objects.filter(email__iexact=normalize_login(email))
+        .values_list("pk", flat=True)
+        .first()
+    )
 
 
 # --- Ограничение частоты остального. §13 ТЗ ----------------------------------
@@ -482,7 +551,20 @@ ACTION_LIMITS = {
     ActionKind.REVIEW: (3, timedelta(days=1)),
     ActionKind.MESSAGE: (20, timedelta(hours=1)),
     ActionKind.TELEGRAM_CODE: (5, timedelta(minutes=15)),
+    ActionKind.PASSWORD_CHECK: (5, timedelta(minutes=15)),
+    ActionKind.LOGIN_DEVICE: (LOGIN_ATTEMPT_LIMIT, LOGIN_ATTEMPT_WINDOW),
+    # Каждая отмена и каждый запрос будят репетитора. Двадцати в сутки хватает,
+    # чтобы отменить месяц занятий перед каникулами.
+    ActionKind.LESSON_CHANGE: (20, timedelta(days=1)),
+    # Считаем присланные файлы, а не принятые: испорченная картинка занимает
+    # сервер так же, как хорошая.
+    ActionKind.UPLOAD: (60, timedelta(hours=1)),
 }
+
+# Сколько знаков берём в одном сообщении. Без предела два миллиона букв
+# превращали чат репетитора в страницу на десятки мегабайт.
+MAX_MESSAGE_LENGTH = 10_000
+MAX_COMMENT_LENGTH = 4_000
 
 
 def action_count(kind, key):
@@ -738,14 +820,85 @@ def extend_schedule(weeks=None, now=None):
     """
     now = now or timezone.now()
     horizon = SCHEDULE_HORIZON if weeks is None else timedelta(weeks=weeks)
-    created = 0
+    created = []
     for series in LessonSeries.objects.filter(
         is_active=True, student__is_archived=False
     ).select_related("student"):
-        created += len(
-            _create_missing_lessons(series, _series_schedule(series, now, horizon))
+        created += _create_missing_lessons(
+            series, _series_schedule(series, now, horizon)
         )
-    return created
+    # Только про новые уроки: о старых наложениях уже говорили прошлой ночью.
+    built = {lesson.pk for lesson in created}
+    notify_about_overlaps(
+        [
+            pair
+            for pair in overlapping_lessons(now)
+            if pair[0].pk in built or pair[1].pk in built
+        ]
+    )
+    return len(created)
+
+
+# --- Наложения уроков ---------------------------------------------------------
+
+
+class SeriesOverlap(ValidationError):
+    """Серия встаёт поверх чужих уроков. Можно, но только если так и задумано."""
+
+
+def overlapping_lessons(now=None):
+    """Будущие уроки, которые стоят на одно время. Пары, по времени начала.
+
+    Разовый урок на занятое время не поставить, а серия может: её уроки
+    строятся на месяц вперёд. Ещё серии разъезжаются сами, когда в стране
+    ученика переводят часы, а у репетитора — нет (§15 ТЗ).
+    """
+    now = now or timezone.now()
+    lessons = (
+        Lesson.objects.filter(status=LessonStatus.PLANNED, starts_at_utc__gt=now)
+        .select_related("student")
+        .order_by("starts_at_utc", "pk")
+    )
+    pairs = []
+    running = []  # уроки, которые к началу следующего ещё не закончились
+    for lesson in lessons:
+        running = [item for item in running if item.ends_at_utc > lesson.starts_at_utc]
+        pairs += [(item, lesson) for item in running]
+        running.append(lesson)
+    return pairs
+
+
+def series_overlaps(series, now=None):
+    """Чужие уроки, на которые попала серия."""
+    others = []
+    for first, second in overlapping_lessons(now):
+        if first.series_id == series.pk and second.series_id != series.pk:
+            others.append(second)
+        elif second.series_id == series.pk and first.series_id != series.pk:
+            others.append(first)
+    return others
+
+
+def _refuse_overlap(series, now=None):
+    others = series_overlaps(series, now)
+    if others:
+        raise SeriesOverlap(
+            notifications.series_overlap(get_tutor() or series.student, others)
+        )
+
+
+def notify_about_overlaps(pairs):
+    """Репетитору: два урока на одно время. Сам он это заметил бы в день урока."""
+    tutor = get_tutor()
+    if tutor is None or not pairs:
+        return None
+    first, second = pairs[0]
+    return enqueue(
+        tutor,
+        NotificationKind.SCHEDULE_OVERLAP,
+        f"overlap:{first.pk}:{second.pk}",
+        notifications.schedule_overlap(tutor, pairs),
+    )
 
 
 class SeriesChange(NamedTuple):
@@ -997,14 +1150,26 @@ def _student_date(day, student):
 
 @transaction.atomic
 def create_series(
-    student, weekday, time_tutor, duration_minutes, mode, active_from, now=None
+    student,
+    weekday,
+    time_tutor,
+    duration_minutes,
+    mode,
+    active_from,
+    now=None,
+    allow_overlap=False,
 ):
     """Завести регулярную договорённость и сразу построить по ней уроки.
 
     Ждать ночного extend_schedule незачем: уроки строит тот же
     apply_series_change, что и при любой другой правке серии. Возвращает пару
     (серия, что стало с уроками).
+
+    Попали на чужой урок — SeriesOverlap, и ничего не меняется. С
+    `allow_overlap` серия встаёт всё равно: одно занятие из четырёх репетитор
+    может захотеть подвинуть потом.
     """
+    _lock_calendar()
     when = series_when(student, weekday, time_tutor, active_from)
     series = LessonSeries.objects.create(
         student=student,
@@ -1015,12 +1180,22 @@ def create_series(
         active_from=when.first_date,
         is_active=True,
     )
-    return series, apply_series_change(series, now=now)
+    change = apply_series_change(series, now=now)
+    if not allow_overlap:
+        _refuse_overlap(series, now)
+    return series, change
 
 
 @transaction.atomic
 def update_series(
-    series, weekday, time_tutor, duration_minutes, mode, from_date, now=None
+    series,
+    weekday,
+    time_tutor,
+    duration_minutes,
+    mode,
+    from_date,
+    now=None,
+    allow_overlap=False,
 ):
     """Поменять день, время, длительность или формат серии с указанной даты.
 
@@ -1030,7 +1205,10 @@ def update_series(
 
     «Действует с» при этом не сдвигается вперёд: серия шла и до правки, и
     уроки, которые она уже породила, остаются её уроками.
+
+    Про чужие уроки и `allow_overlap` — то же, что в create_series.
     """
+    _lock_calendar()
     when = series_when(series.student, weekday, time_tutor, from_date)
     series.weekday = when.weekday
     series.time_local = when.time_local
@@ -1046,9 +1224,12 @@ def update_series(
             "active_from",
         ]
     )
-    return apply_series_change(
+    change = apply_series_change(
         series, from_date=_student_date(from_date, series.student), now=now
     )
+    if not allow_overlap:
+        _refuse_overlap(series, now)
+    return change
 
 
 @transaction.atomic
@@ -1560,13 +1741,92 @@ def current_homework(student, now=None):
 # --- Файлы: сохранение и права доступа. §13 ТЗ -------------------------------
 
 
+# Сколько ученик может прислать за сутки и когда диск пора беречь. Полный диск
+# останавливает базу, а с ней и весь сайт.
+DAILY_UPLOAD_BYTES = 150 * 1024 * 1024
+MIN_FREE_DISK = 1024**3
+LOW_FREE_DISK = 2 * 1024**3  # здесь уже жалуется /health/, но файлы ещё берём
+
+
+def free_disk_space():
+    """Сколько байт свободно там, где лежат файлы."""
+    folder = Path(settings.MEDIA_ROOT)
+    # Папки ещё нет, пока не загрузили первый файл.
+    return shutil.disk_usage(folder if folder.exists() else settings.BASE_DIR).free
+
+
+def is_disk_low():
+    return free_disk_space() < LOW_FREE_DISK
+
+
+def reserve_uploads(student, sizes):
+    """Пропустить присланные файлы или отказать, пока их ещё не открывали.
+
+    `sizes` — вес каждого в байтах. Зовётся вне транзакции: испорченный файл
+    откатит сохранение, а попытка должна остаться посчитанной.
+    """
+    sizes = list(sizes)
+    if not sizes:
+        return
+    limit, _window = ACTION_LIMITS[ActionKind.UPLOAD]
+    if action_count(ActionKind.UPLOAD, student.pk) + len(sizes) > limit:
+        raise ValidationError(
+            _("Слишком много файлов подряд. Пришлите остальные через час."),
+            code="too_often",
+        )
+    today = Attachment.objects.filter(
+        uploaded_by=student, created_at__gte=timezone.now() - timedelta(days=1)
+    ).aggregate(total=Sum("size"))["total"]
+    if (today or 0) + sum(sizes) > DAILY_UPLOAD_BYTES:
+        raise ValidationError(
+            _("За сутки можно прислать не больше %(limit)s МБ. Остальное — завтра.")
+            % {"limit": DAILY_UPLOAD_BYTES // 1024 // 1024},
+            code="too_much",
+        )
+    if free_disk_space() < MIN_FREE_DISK:
+        logger.error("На сервере кончается место, файлы учеников не принимаются")
+        raise ValidationError(
+            _("Сейчас файлы не принимаются. Репетитор уже знает, попробуйте позже."),
+            code="disk_full",
+        )
+    ActionAttempt.objects.bulk_create(
+        ActionAttempt(kind=ActionKind.UPLOAD, key=str(student.pk)) for _size in sizes
+    )
+
+
+# Номер замка в базе. Любое число, лишь бы одно на сайт и на бота.
+PICTURE_LOCK = 720_501
+
+
+@contextmanager
+def _one_picture_at_a_time():
+    """Обрабатывать картинки по одной на весь сервер.
+
+    Каждая на секунду занимает сотню мегабайт. По одной это незаметно, а
+    десять сразу маленькому серверу не по силам. Замок в базе, а не в памяти:
+    процессов у сайта несколько, и бот тоже отдельный.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_lock(%s)", [PICTURE_LOCK])
+    try:
+        yield
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [PICTURE_LOCK])
+
+
+def _prepare_in_turn(uploaded):
+    with _one_picture_at_a_time():
+        return prepare_upload(uploaded)
+
+
 def save_attachments(obj, files, uploaded_by):
     """Проверить пачку файлов и привязать её к объекту. Возвращает Attachment'ы.
 
     Единственное место, где создаётся Attachment: и кабинет, и админка, и бот
     заходят сюда, иначе правила «10 МБ, 10 штук, heic в jpg» разъедутся.
     """
-    prepared = [prepare_upload(uploaded) for uploaded in validate_uploads(files)]
+    prepared = [_prepare_in_turn(uploaded) for uploaded in validate_uploads(files)]
     return [
         Attachment.objects.create(
             content_object=obj,
@@ -1635,7 +1895,6 @@ def get_thread(student):
     return thread
 
 
-@transaction.atomic
 def post_message(
     student,
     author,
@@ -1655,12 +1914,28 @@ def post_message(
     уведомлением. Ответы самого репетитора не ограничиваем — он и есть тот,
     кого мы бережём.
     """
+    files = list(files)
     if author.role != Role.TUTOR:
+        if len(text) > MAX_MESSAGE_LENGTH:
+            raise ValidationError(_too_long(), code="too_long")
         check_action_limit(
             ActionKind.MESSAGE,
             author.pk,
             _("Слишком много сообщений подряд. Отправьте следующее чуть позже."),
         )
+        reserve_uploads(author, [uploaded.size for uploaded in files])
+    return _post_message(student, author, text, files, homework, is_submission, draft)
+
+
+def _too_long():
+    return _("Слишком длинно: в одном сообщении помещается %(limit)s знаков.") % {
+        "limit": MAX_MESSAGE_LENGTH
+    }
+
+
+@transaction.atomic
+def _post_message(student, author, text, files, homework, is_submission, draft):
+    """Само сохранение. Отдельно от лимитов: откат их снимать не должен."""
     thread = get_thread(student)
     message = Message.objects.create(
         thread=thread,
@@ -1717,11 +1992,18 @@ def add_to_draft(student, text="", files=(), homework_id=None):
     Файлы проверяем и сохраняем сразу, каждый отдельно: о непрочитанном снимке
     человеку надо сказать, пока он держит телефон над тетрадью, и остальные
     страницы из-за него не теряются.
+
+    Лимиты на файлы бот проверяет раньше, до скачивания: см. reserve_uploads.
     """
+    refused = []
     BotDraft.objects.get_or_create(student=student)
     draft = BotDraft.objects.select_for_update().get(student=student)
     if text:
-        draft.texts.append(text)
+        # +1 на перевод строки: send_draft склеивает куски через него.
+        if sum(len(part) + 1 for part in draft.texts) + len(text) > MAX_MESSAGE_LENGTH:
+            refused.append(str(_too_long()))
+        else:
+            draft.texts.append(text)
     # Домашку выбирают один раз, в начале. «Просто вопрос» (None) уже
     # накопленную привязку не сбрасывает.
     if homework_id is not None:
@@ -1730,7 +2012,6 @@ def add_to_draft(student, text="", files=(), homework_id=None):
 
     count = draft.attachments.count()
     dropped = 0
-    refused = []
     for uploaded in files:
         if count >= MAX_FILES:
             dropped += 1
@@ -2623,6 +2904,7 @@ def request_move(lesson, starts_at_utc, comment="", now=None):
         now=now,
     ):
         raise SlotTaken(_("Это время уже занято. Выберите другое."))
+    _check_change_limit(lesson.student)
 
     request = RescheduleRequest.objects.create(
         lesson=lesson,
@@ -2644,6 +2926,9 @@ def cancel_by_student(lesson, comment="", now=None):
     Статус у неё сразу «решён», в очередь ожидающих она не попадает.
     """
     now = now or timezone.now()
+    # Первым, как и в остальных изменениях расписания: иначе одновременные
+    # отмена и перенос ждут друг друга, и один из них падает.
+    _lock_calendar()
     lesson = Lesson.objects.select_for_update().select_related("student").get(
         pk=lesson.pk
     )
@@ -2651,6 +2936,7 @@ def cancel_by_student(lesson, comment="", now=None):
         raise RescheduleError(
             _("Отменить урок можно не позже чем за сутки до начала.")
         )
+    _check_change_limit(lesson.student)
 
     request = RescheduleRequest.objects.create(
         lesson=lesson,
@@ -2662,6 +2948,15 @@ def cancel_by_student(lesson, comment="", now=None):
     cancel_lesson(lesson, by=Role.STUDENT, reason=comment.strip())
     notify_tutor_about_reschedule(request)
     return request
+
+
+def _check_change_limit(student):
+    """Отмены и запросы на перенос: каждая уходит репетитору уведомлением."""
+    check_action_limit(
+        ActionKind.LESSON_CHANGE,
+        student.pk,
+        _("Слишком много изменений за сутки. Напишите репетитору сообщением."),
+    )
 
 
 def can_undo_cancel(lesson, now=None):
@@ -3603,6 +3898,19 @@ def enqueue(user, kind, key, text, link="", send_after=None):
     return notification if created else None
 
 
+def _show_in_cabinet(user, kind, text):
+    """Плашка в кабинете, минуя Telegram: событие касается его самого."""
+    return Notification.objects.create(
+        user=user,
+        kind=kind,
+        key=f"{kind}:{user.pk}:{timezone.now().isoformat()}",
+        text=text,
+        link=_cabinet_link(user, "profile"),
+        status=NotificationStatus.CABINET,
+        send_after=timezone.now(),
+    )
+
+
 # --- События, у которых пока нет своего экрана -------------------------------
 # Переносы делаются на шаге 8; когда там появятся создание запроса и решение
 # репетитора, они позовут эти две функции — больше ничего писать не придётся.
@@ -3781,6 +4089,18 @@ def _digest_debtors(now):
 # --- Разбор очереди ----------------------------------------------------------
 
 
+# Напоминания вперёд остальных: они одни опаздывают. Сообщения ученика подождут
+# пять минут, а «урок через час» из хвоста длинной очереди придёт после урока.
+DELIVERY_ORDER = Case(
+    When(kind=NotificationKind.LESSON_SOON, then=Value(0)),
+    When(
+        kind__in=[NotificationKind.LESSON_TOMORROW, NotificationKind.HOMEWORK_DUE],
+        then=Value(1),
+    ),
+    default=Value(2),
+)
+
+
 def deliver_pending(send, now=None, limit=BATCH, budget=DELIVER_BUDGET):
     """Разобрать очередь: отправить назревшее и пометить отправленное.
 
@@ -3802,7 +4122,7 @@ def deliver_pending(send, now=None, limit=BATCH, budget=DELIVER_BUDGET):
         Notification.objects.filter(
             status=NotificationStatus.PENDING, send_after__lte=now
         )
-        .order_by("send_after", "pk")
+        .order_by(DELIVERY_ORDER, "send_after", "pk")
         .values_list("pk", flat=True)[:limit]
     )
 

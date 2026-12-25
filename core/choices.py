@@ -114,6 +114,7 @@ class NotificationKind(models.TextChoices):
     THREAD_REPLY = "thread_reply", _("Ответ в ленте")
     REVIEW_INVITE = "review_invite", _("Предложение оставить отзыв")
     TELEGRAM_LOST = "telegram_lost", _("Telegram отключился")
+    TELEGRAM_LINKED = "telegram_linked", _("Telegram подключён")
 
     # Репетитору
     NEW_LEAD = "new_lead", _("Заявка с сайта")
@@ -122,6 +123,7 @@ class NotificationKind(models.TextChoices):
     NEW_REVIEW = "new_review", _("Новый отзыв")
     DAILY_DIGEST = "daily_digest", _("Сводка на день")
     SITE_ERROR = "site_error", _("Сбой на сайте")
+    SCHEDULE_OVERLAP = "schedule_overlap", _("Уроки накладываются")
 
 
 class NotificationStatus(models.TextChoices):
@@ -144,3 +146,7 @@ class ActionKind(models.TextChoices):
     REVIEW = "review", _("Отзыв")
     MESSAGE = "message", _("Сообщение в ленту")
     TELEGRAM_CODE = "telegram_code", _("Неверный код привязки")
+    PASSWORD_CHECK = "password_check", _("Неверный пароль в профиле")
+    LOGIN_DEVICE = "login_device", _("Неудачный вход со знакомого устройства")
+    LESSON_CHANGE = "lesson_change", _("Отмена или перенос урока")
+    UPLOAD = "upload", _("Присланный файл")

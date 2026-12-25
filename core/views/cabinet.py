@@ -424,7 +424,7 @@ def telegram_connect(request):
     """Выдать код привязки Telegram или отвязать чат.
 
     Кнопка в профиле. POST, а не ссылка: и выдача кода, и отвязка меняют
-    состояние, по GET такое делать нельзя.
+    состояние, по GET такое делать нельзя. Код — только вместе с паролем.
     """
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -434,7 +434,13 @@ def telegram_connect(request):
         messages.success(request, _("Telegram отключён."))
         return redirect("profile")
 
-    link = services.issue_telegram_code(request.user)
+    try:
+        link = services.request_telegram_code(
+            request.user, request.POST.get("password", "")
+        )
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+        return redirect("profile")
     # Код едет в сессию, а не в messages: плашкой он теряется в строке текста,
     # а на странице профиля из него получается крупный блок, который жмётся
     # одним касанием. Из сессии его заберёт и сотрёт та же страница профиля.

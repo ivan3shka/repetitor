@@ -333,6 +333,59 @@ def telegram_lost(reader):
         )
 
 
+def telegram_linked(reader):
+    """К кабинету подключили чат. Читают в кабинете: вдруг это был не хозяин."""
+    with user_context(reader):
+        name = f" @{reader.telegram_username}" if reader.telegram_username else ""
+        return gettext(
+            "К кабинету подключён Telegram%(name)s. Если это были не вы, "
+            "отключите его в профиле и смените пароль."
+        ) % {"name": name}
+
+
+def telegram_unlinked_with_password(reader):
+    """Выдали новый пароль — чат отвязан, подключать надо заново."""
+    with user_context(reader):
+        return gettext(
+            "Вместе с новым паролем Telegram отключился. Подключите его снова "
+            "в профиле, чтобы получать напоминания."
+        )
+
+
+# Сколько наложений перечисляем. Дальше — одной строкой.
+OVERLAPS_SHOWN = 5
+
+
+def series_overlap(reader, lessons):
+    """Почему серия не встала: чьи уроки уже стоят на это время."""
+    with user_context(reader):
+        return gettext("На это время уже есть уроки: %(lessons)s") % {
+            "lessons": "; ".join(
+                f"{lesson.student.full_name}, {when(lesson.starts_at_utc)}"
+                for lesson in lessons[:OVERLAPS_SHOWN]
+            )
+            + ("; …" if len(lessons) > OVERLAPS_SHOWN else "")
+        }
+
+
+def schedule_overlap(reader, pairs):
+    """Репетитору: два урока на одно время. Начинаем со своих слов, не с имени."""
+    with user_context(reader):
+        lines = [gettext("Уроки накладываются, один из них надо перенести:")]
+        for first, second in pairs[:OVERLAPS_SHOWN]:
+            lines.append(
+                gettext("%(when)s: %(first)s и %(second)s")
+                % {
+                    "when": when(second.starts_at_utc),
+                    "first": first.student.full_name,
+                    "second": second.student.full_name,
+                }
+            )
+        if len(pairs) > OVERLAPS_SHOWN:
+            lines.append(gettext("Все — на странице «Сегодня»."))
+        return "\n".join(lines)
+
+
 def daily_digest(reader, lessons, debtors):
     """Сводка на день: уроки и кто не сдал домашку.
 

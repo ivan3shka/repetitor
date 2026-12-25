@@ -6,7 +6,7 @@ from django.urls import reverse
 from core.access import own_object_or_404
 from core.models import Lesson, TelegramLinkCode
 from core.tests.base import TestCase
-from core.tests.factories import make_lesson, make_student
+from core.tests.factories import PASSWORD, make_lesson, make_student
 
 CABINET_PAGES = ["cabinet", "profile"]
 
@@ -200,7 +200,7 @@ class TelegramConnectTests(TestCase):
         self.assertContains(response, "Подключить Telegram")
 
     def test_post_issues_a_code_and_shows_it(self):
-        response = self.client.post(self.url, follow=True)
+        response = self.client.post(self.url, {"password": PASSWORD}, follow=True)
 
         link = TelegramLinkCode.objects.get(user=self.student)
         self.assertTrue(link.is_valid())
@@ -208,7 +208,7 @@ class TelegramConnectTests(TestCase):
 
     def test_code_is_a_block_that_copies_itself(self):
         """Код — крупный блок с кнопкой копирования, а не строчка в плашке."""
-        response = self.client.post(self.url, follow=True)
+        response = self.client.post(self.url, {"password": PASSWORD}, follow=True)
 
         link = TelegramLinkCode.objects.get(user=self.student)
         self.assertContains(response, f'data-code="{link.code}"')
@@ -216,7 +216,7 @@ class TelegramConnectTests(TestCase):
 
     def test_code_is_shown_once(self):
         """Обновили страницу — кода на ней уже нет, а в базе он ещё живой."""
-        self.client.post(self.url, follow=True)
+        self.client.post(self.url, {"password": PASSWORD}, follow=True)
         link = TelegramLinkCode.objects.get(user=self.student)
 
         again = self.client.get(reverse("profile"))

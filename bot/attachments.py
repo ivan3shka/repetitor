@@ -62,6 +62,13 @@ def _pick(message):
     return None
 
 
+def sizes_of(messages):
+    """Вес файлов пачки, которые мы станем скачивать. Для лимита до скачивания."""
+    picked = [_pick(message) for message in messages]
+    sizes = [item[2] or 0 for item in picked if item is not None]
+    return [size for size in sizes if size <= files_module.MAX_FILE_SIZE]
+
+
 def _has_other_media(message):
     return any(
         getattr(message, kind, None)

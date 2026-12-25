@@ -20,13 +20,18 @@ x-logging: &logging
     max-file: "5"
 
 services:
+  # Потолок памяти у каждого. Без него нехватку решает система, и первой
+  # под нож может попасть база. Рассчитано на сервер с 2 ГБ.
   web:
     environment: *site
+    mem_limit: 900m
 
   bot:
     environment: *site
+    mem_limit: 450m
 
   cron:
+    mem_limit: 300m
     environment:
       <<: *site
       BACKUP_DIR: /app/backups

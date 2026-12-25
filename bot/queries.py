@@ -64,6 +64,7 @@ def post_to_thread(student, text):
     services.post_message(student=student, author=student, text=text)
 
 
+reserve_uploads = sync_to_async(services.reserve_uploads)
 add_to_draft = sync_to_async(services.add_to_draft)
 students_with_drafts = sync_to_async(services.students_with_drafts)
 

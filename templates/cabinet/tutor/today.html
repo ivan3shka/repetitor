@@ -32,6 +32,21 @@
     {% endfor %}
   </div>
 
+  {# --- Два урока на одно время ----------------------------------------- #}
+  {# Пустого состояния нет нарочно: наложения — редкость, и говорить не о чем. #}
+  {% if overlaps %}
+    <h2 class="mt-10 font-head text-d3 font-semibold text-pen">{% translate "Уроки накладываются" %}</h2>
+    <p class="mt-1 text-small text-ink-soft">{% translate "Откройте один из двух и перенесите." %}</p>
+    <div class="mt-3 grid gap-4">
+      {% for first, second in overlaps %}
+        <div class="grid gap-1">
+          {% include "cabinet/tutor/partials/lesson_row.html" with lesson=first with_date=True %}
+          {% include "cabinet/tutor/partials/lesson_row.html" with lesson=second with_date=True %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
   {# --- Уроки на сегодня и на завтра ------------------------------------- #}
 
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Уроки" %}</h2>

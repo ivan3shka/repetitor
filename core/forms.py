@@ -12,13 +12,14 @@ from django.contrib.auth.forms import (
     SetPasswordForm,
 )
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
+from django.core.validators import MaxLengthValidator
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
 
 from core import files as files_module
-from core import services
+from core import devices, services
 from core.ip import client_ip
 from core.templatetags.landing import loc
 from core.choices import AuthorRole, Duration, ExceptionType, Mode, Weekday
@@ -115,7 +116,10 @@ class LeadForm(forms.ModelForm):
         self.fields["consent"].help_text = _(
             "Если ученику нет 18 лет, заявку отправляет родитель."
         )
-        self.fields["goal"].required = False
+        goal = self.fields["goal"]
+        goal.required = False
+        goal.validators.append(MaxLengthValidator(services.MAX_COMMENT_LENGTH))
+        goal.widget.attrs["maxlength"] = services.MAX_COMMENT_LENGTH
 
     def clean_consent(self):
         consent = self.cleaned_data.get("consent")
@@ -168,8 +172,13 @@ class EmailAuthenticationForm(AuthenticationForm):
         # в счётчик по IP не упирается вообще.
         email = self.data.get("username", "")
 
-        if services.is_login_blocked(ip, email):
-            minutes = ceil(services.login_block_seconds_left(ip, email) / 60) or 1
+        # Знакомое устройство чужие неудачи не запирают (core/devices.py).
+        device = devices.login_key(self.request, email) if self.request else ""
+
+        if services.is_login_blocked(ip, email, device):
+            minutes = (
+                ceil(services.login_block_seconds_left(ip, email, device) / 60) or 1
+            )
             raise forms.ValidationError(
                 ngettext(
                     "Слишком много неудачных попыток. Попробуйте через %(minutes)d "
@@ -185,7 +194,7 @@ class EmailAuthenticationForm(AuthenticationForm):
         try:
             return super().clean()
         except forms.ValidationError:
-            services.register_failed_login(ip, self.data.get("username", ""))
+            services.register_failed_login(ip, email, device)
             raise
 
 
@@ -343,6 +352,7 @@ class MessageForm(AttachmentsMixin, forms.Form):
                 "placeholder": _("Вопрос или комментарий к работе"),
             }
         ),
+        max_length=services.MAX_MESSAGE_LENGTH,
     )
     homework = forms.ModelChoiceField(
         label=_("Это по домашке"),
@@ -392,6 +402,7 @@ class RescheduleForm(forms.Form):
                 "placeholder": _("Почему переносим — если хочется объяснить"),
             }
         ),
+        max_length=services.MAX_COMMENT_LENGTH,
     )
 
     def __init__(self, *args, slots=(), **kwargs):
@@ -422,6 +433,7 @@ class CancelForm(forms.Form):
                 "placeholder": _("Что случилось — по желанию"),
             }
         ),
+        max_length=services.MAX_COMMENT_LENGTH,
     )
 
 
@@ -450,6 +462,7 @@ class ReviewForm(forms.Form):
                 "placeholder": _("Что изменилось, что понравилось, что нет"),
             }
         ),
+        max_length=services.MAX_COMMENT_LENGTH,
     )
     author_role = forms.ChoiceField(
         label=_("Кто пишет"),
@@ -969,9 +982,19 @@ class TutorSeriesForm(forms.Form):
         ),
     )
 
-    def __init__(self, *args, series=None, **kwargs):
+    allow_overlap = forms.BooleanField(
+        label=_("Поставить поверх других уроков"),
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "mt-2 h-5 w-5 accent-blue"}),
+        help_text=_("Лишние потом перенесите: они будут видны на «Сегодня»."),
+    )
+
+    def __init__(self, *args, series=None, ask_overlap=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.series = series
+        # Галочка появляется, только когда время и правда занято.
+        if not ask_overlap:
+            del self.fields["allow_overlap"]
         if series is None:
             # Архивным серии не заводим: у них кабинет и бот закрыты.
             self.fields["student"].queryset = services.active_students()
