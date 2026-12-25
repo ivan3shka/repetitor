@@ -689,8 +689,11 @@ class TutorNotesForm(forms.Form):
         widget=forms.Textarea(
             attrs={
                 "class": INPUT_CLASSES,
-                "rows": 4,
-                "placeholder": _("Что помнить об ученике. Он этого не видит"),
+                "rows": 8,
+                "placeholder": _(
+                    "Например: где занимаемся, что даётся легко, а что трудно, "
+                    "как лучше объяснять, чем увлекается"
+                ),
             }
         ),
     )

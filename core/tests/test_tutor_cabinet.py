@@ -520,6 +520,25 @@ class StudentCardTests(TestCase):
             self.student.student_profile.my_notes, "Разобрались с дробями"
         )
 
+    def test_notes_are_at_hand_on_the_lesson_page(self):
+        lesson = make_lesson(self.student, starts_at_utc=in_days(1, 10))
+        response = self.client.get(reverse("tutor_lesson", args=[lesson.pk]))
+        self.assertContains(response, "Боится дробей")
+
+    def test_student_never_sees_the_notes(self):
+        lesson = make_lesson(self.student, starts_at_utc=in_days(3, 10))
+        self.client.force_login(self.student)
+        for url in (
+            reverse("cabinet"),
+            reverse("schedule"),
+            reverse("lesson", args=[lesson.pk]),
+            reverse("feedback"),
+            reverse("profile"),
+        ):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertNotContains(response, "Боится дробей")
+
     def test_notes_can_be_emptied(self):
         self.client.post(self.url, {"my_notes": ""})
         self.student.student_profile.refresh_from_db()

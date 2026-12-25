@@ -434,3 +434,100 @@ msgstr "Abrí una de las dos y movela."
 
 msgid "Ваш пароль: через Telegram его можно сменить, поэтому проверяем, что это вы"
 msgstr "Tu contraseña: por Telegram se puede cambiar, por eso verificamos que seas vos"
+
+msgid "У каждого ученика свой кабинет"
+msgstr "Cada alumno tiene su propia cuenta"
+
+msgid "Этот сайт ещё и учебный портал. Всё о занятиях лежит в одном месте, и ничего не теряется в переписке."
+msgstr "Este sitio también es un portal de estudio. Todo sobre las clases está en un solo lugar y nada se pierde entre los mensajes."
+
+msgid "Расписание"
+msgstr "Agenda"
+
+msgid "Уроки по вашему часовому поясу и ссылка на видеозвонок."
+msgstr "Las clases en tu zona horaria y el enlace a la videollamada."
+
+msgid "Домашка"
+msgstr "Tarea"
+
+msgid "Что задано и к какому сроку. Решение можно сдать фотографией прямо здесь."
+msgstr "Qué hay que hacer y para cuándo. La resolución se puede entregar con una foto, ahí mismo."
+
+msgid "Прогресс"
+msgstr "Progreso"
+
+msgid "Сколько уроков прошло, сколько работ сдано и проверено."
+msgstr "Cuántas clases hubo y cuántas tareas se entregaron y corrigieron."
+
+msgid "Чат со мной"
+msgstr "Chat conmigo"
+
+msgid "Вопрос можно задать между уроками. Кому удобнее, пишет через бота в Telegram."
+msgstr "Se puede preguntar entre clases. Si es más cómodo, también por el bot de Telegram."
+
+msgid "Ближайший урок"
+msgstr "Próxima clase"
+
+msgid "вторник, онлайн, 60 минут"
+msgstr "martes, online, 60 minutos"
+
+msgid "уроков"
+msgstr "clases"
+
+msgid "сдано"
+msgstr "entregadas"
+
+msgid "проверено"
+msgstr "corregidas"
+
+msgid "Сдать до пятницы"
+msgstr "Entregar antes del viernes"
+
+msgid "Квадратные уравнения, номера 4–9"
+msgstr "Ecuaciones cuadráticas, ejercicios 4–9"
+
+msgid "Не понимаю, почему в шестом два корня"
+msgstr "No entiendo por qué el sexto tiene dos raíces"
+
+msgid "Дискриминант больше нуля. Разберём на уроке"
+msgstr "El discriminante es mayor que cero. Lo vemos en clase"
+
+msgid "Так устроен кабинет. Данные на картинке выдуманы."
+msgstr "Así es la cuenta. Los datos de la imagen son inventados."
+
+msgid "Проведено уроков"
+msgstr "Clases dadas"
+
+msgid "Сдано домашек"
+msgstr "Tareas entregadas"
+
+msgid "Проверено"
+msgstr "Corregidas"
+
+#, python-format
+msgid "%(done)s из %(total)s"
+msgstr "%(done)s de %(total)s"
+
+msgid "Об ученике"
+msgstr "Sobre el alumno"
+
+msgid "Изменить"
+msgstr "Editar"
+
+msgid "Добавить заметку"
+msgstr "Agregar una nota"
+
+msgid "Заметок пока нет. Ученик их не увидит."
+msgstr "Todavía no hay notas. El alumno no las va a ver."
+
+msgid "Мои заметки об уроке"
+msgstr "Mis notas sobre la clase"
+
+msgid "Мои заметки об ученике"
+msgstr "Mis notas sobre el alumno"
+
+msgid "Ученик их не видит. Они же показаны на странице каждого его урока."
+msgstr "El alumno no las ve. También aparecen en la página de cada una de sus clases."
+
+msgid "Например: где занимаемся, что даётся легко, а что трудно, как лучше объяснять, чем увлекается"
+msgstr "Por ejemplo: dónde damos la clase, qué le resulta fácil y qué difícil, cómo conviene explicarle, qué le interesa"

@@ -38,7 +38,7 @@ class LandingPageTests(TestCase):
 
     def test_all_sections_are_on_the_page(self):
         response = self.client.get("/ru/")
-        for anchor in ["about", "directions", "process", "price", "faq", "lead"]:
+        for anchor in ["about", "directions", "process", "cabinet", "price", "faq", "lead"]:
             self.assertContains(response, f'id="{anchor}"')
 
     def test_reviews_section_waits_for_the_first_review(self):

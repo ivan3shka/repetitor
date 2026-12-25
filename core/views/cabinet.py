@@ -46,6 +46,7 @@ class CabinetHomeView(LoginRequiredMixin, TemplateView):
         context["next_lesson"] = lesson
         context["location"] = services.lesson_location(lesson) if lesson else ""
         context["homeworks"] = services.current_homework(self.request.user)
+        context["progress"] = services.student_progress(self.request.user)
         # Плашка сверху, если репетитор ответил, а ученик ещё не читал (§7 ТЗ).
         context["unread"] = services.unread_for_student(self.request.user)
         # События из очереди для тех, у кого нет Telegram: им те же самые

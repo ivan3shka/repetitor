@@ -467,6 +467,7 @@ class TutorLessonView(TutorLessonMixin, FormView):
         context["lesson"] = self.lesson
         context["location"] = services.lesson_location(self.lesson)
         context["homeworks"] = self.lesson.homeworks.all()
+        context["student_notes"] = services.student_notes(self.lesson.student)
         context["started"] = self.lesson.starts_at_utc <= timezone.now()
         # Запрос ученика по этому уроку, если он ждёт решения: решать его
         # здесь незачем — для этого есть «Сегодня», — но знать о нём надо,

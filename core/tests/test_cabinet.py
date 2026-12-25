@@ -3,10 +3,12 @@
 from django.test import override_settings
 from django.urls import reverse
 
+from core import services
 from core.access import own_object_or_404
+from core.choices import LessonStatus
 from core.models import Lesson, TelegramLinkCode
 from core.tests.base import TestCase
-from core.tests.factories import PASSWORD, make_lesson, make_student
+from core.tests.factories import PASSWORD, make_homework, make_lesson, make_student
 
 CABINET_PAGES = ["cabinet", "profile"]
 
@@ -236,3 +238,32 @@ class TelegramConnectTests(TestCase):
 
         self.student.refresh_from_db()
         self.assertIsNone(self.student.telegram_id)
+
+
+class ProgressTests(TestCase):
+    """Прогресс на главной: его обещает лендинг. §7 ТЗ."""
+
+    def setUp(self):
+        super().setUp()
+        self.student = make_student(email="anna@test.local")
+        self.client.force_login(self.student)
+
+    def test_newcomer_sees_no_zeros(self):
+        self.assertIsNone(services.student_progress(self.student))
+        self.assertNotContains(self.client.get(reverse("cabinet")), "Прогресс")
+
+    def test_only_own_finished_work_is_counted(self):
+        other = make_student(email="petr@test.local")
+        make_lesson(other, status=LessonStatus.DONE)
+        make_lesson(self.student, status=LessonStatus.DONE)
+        make_lesson(self.student, status=LessonStatus.CANCELLED)
+        first = make_homework(self.student)
+        make_homework(self.student)
+        services.post_message(
+            self.student, self.student, "Готово", homework=first, is_submission=True
+        )
+        self.assertEqual(
+            services.student_progress(self.student),
+            services.StudentProgress(lessons=1, assigned=2, submitted=1, checked=0),
+        )
+        self.assertContains(self.client.get(reverse("cabinet")), "1 из 2")

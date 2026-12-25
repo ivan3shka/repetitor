@@ -2326,6 +2326,34 @@ def homework_card(homework):
     return HomeworkCard(homework=homework, is_submitted=submitted, is_checked=checked)
 
 
+@dataclass(frozen=True)
+class StudentProgress:
+    """Сколько сделано. Только счёт: оценок за темы репетитор не ставит."""
+
+    lessons: int
+    assigned: int
+    submitted: int
+    checked: int
+
+
+def student_progress(student):
+    """Прогресс для главной кабинета. None — показывать пока нечего.
+
+    Уроки считаем по самим урокам, а не по lessons_done_count: тот счётчик
+    нужен для приглашения оставить отзыв и правится руками в админке.
+    """
+    lessons = Lesson.objects.filter(student=student, status=LessonStatus.DONE).count()
+    cards = homework_cards(student)
+    if not lessons and not cards:
+        return None
+    return StudentProgress(
+        lessons=lessons,
+        assigned=len(cards),
+        submitted=sum(card.is_submitted for card in cards),
+        checked=sum(card.is_checked for card in cards),
+    )
+
+
 # Насколько назад смотрим в поисках несданных работ. Домашка полугодовой
 # давности — это уже не «сегодняшнее дело», а строка в списке заданий.
 DEBT_DEPTH = timedelta(days=14)
@@ -2688,6 +2716,12 @@ def student_card(student, now=None):
         # тому, что уже прошло. Уроков нет вовсе — подставлять нечего.
         lesson_for_homework=past[0] if past else (upcoming[0] if upcoming else None),
     )
+
+
+def student_notes(student):
+    """Заметки репетитора об ученике. Только для страниц репетитора."""
+    profile = StudentProfile.objects.filter(user=student).first()
+    return profile.my_notes if profile else ""
 
 
 def save_student_notes(student, notes):
