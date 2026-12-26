@@ -10,7 +10,8 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from core.choices import ContactType
-from core.exam_tasks import EXAM_TASKS, SOURCE_URL
+from core.exams import EXAMS
+from core.exams.base import SOURCE_URL
 from core.management.commands.landing_content import load_landing, save_landing
 from core.models import (
     Direction,
@@ -88,7 +89,7 @@ class DirectionPageTests(TestCase):
         from core.tests.test_landing import SpanishInterfaceTests
 
         SiteSettings.objects.update(owner_name="Alexey")
-        for url in ("/es/", "/es/oge/", "/es/school/"):
+        for url in ("/es/", "/es/oge/", "/es/oge-informatics/", "/es/school/"):
             with self.subTest(url=url):
                 SpanishInterfaceTests.assert_no_cyrillic(self, url)
 
@@ -98,33 +99,74 @@ class ExamMapTests(TestCase):
         super().setUp()
         load_landing(demo_content())
 
+    def pages(self):
+        """Каждая карта и страница, на которой она стоит."""
+        for slug, exam in EXAMS.items():
+            with self.subTest(slug=slug):
+                yield exam, self.client.get(f"/ru/{slug}/").content.decode()
+
     def test_map_is_closed_until_it_is_clicked(self):
-        self.assertContains(self.client.get("/ru/oge/"), '<details class="exam" data-exam>')
+        for _exam, page in self.pages():
+            self.assertIn('<details class="exam" data-exam>', page)
 
     def test_every_number_opens_its_own_task(self):
-        page = self.client.get("/ru/oge/").content.decode()
-        self.assertEqual([task.number for task in EXAM_TASKS], list(range(1, 26)))
-        for number in range(1, 26):
-            with self.subTest(number=number):
-                self.assertEqual(page.count(f'href="#task-{number}"'), 1)
-                self.assertEqual(page.count(f'id="task-{number}"'), 1)
-        self.assertEqual(page.count("data-ask="), 25)
-        self.assertIn("Хочу разобрать задание 16 из демоверсии ОГЭ 2024: Хорда окружности", page)
+        for exam, page in self.pages():
+            numbers = [task.number for task in exam.tasks]
+            self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
+            for number in numbers:
+                self.assertEqual(page.count(f'href="#task-{number}"'), 1, number)
+                self.assertEqual(page.count(f'id="task-{number}"'), 1, number)
+            self.assertEqual(page.count("data-ask="), len(numbers))
+
+    def test_button_names_the_task_in_the_request(self):
+        for slug, text in {
+            "oge": "Хочу разобрать задание 16 из демоверсии ОГЭ 2024: Хорда окружности",
+            "oge-informatics": "Хочу разобрать задание 15 из демоверсии ОГЭ 2027: "
+            "Робот на лестнице",
+        }.items():
+            with self.subTest(slug=slug):
+                self.assertContains(self.client.get(f"/ru/{slug}/"), text)
 
     def test_every_task_names_its_year_and_source(self):
-        page = self.client.get("/ru/oge/").content.decode()
-        self.assertEqual(page.count(f'href="{SOURCE_URL}"'), 25)
-        for task in EXAM_TASKS:
-            with self.subTest(number=task.number):
+        for exam, page in self.pages():
+            self.assertEqual(page.count(f'href="{SOURCE_URL}"'), len(exam.tasks))
+            for task in exam.tasks:
                 self.assertIn(
                     f"Демоверсия ОГЭ {task.year} года, задание {task.number}</a>", page
                 )
 
+    def test_points_add_up_to_the_scale(self):
+        """Сумма баллов за задания — это верх шкалы, а отметки идут без дыр."""
+        for slug, best in {"oge": 31, "oge-informatics": 21}.items():
+            exam = EXAMS[slug]
+            with self.subTest(slug=slug):
+                self.assertEqual(sum(task.points for task in exam.tasks), best)
+                self.assertEqual(exam.scale[0].low, 0)
+                self.assertEqual(exam.scale[-1].high, best)
+                for lower, upper in zip(exam.scale, exam.scale[1:]):
+                    self.assertEqual(lower.high + 1, upper.low)
+
+    def test_computer_tasks_and_their_points_are_marked(self):
+        page = self.client.get("/ru/oge-informatics/").content.decode()
+        self.assertEqual(page.count("exam-cell-geo"), 6)
+        self.assertEqual(page.count("3 балла"), 1)
+
     def test_every_figure_is_drawn(self):
-        for name in {task.figure for task in EXAM_TASKS} - {""}:
-            with self.subTest(name=name):
-                figure = render_to_string("landing/partials/exam_figure.html", {"name": name})
-                self.assertRegex(figure, "<(svg|table)")
+        for slug, exam in EXAMS.items():
+            for name in {task.figure for task in exam.tasks} - {""}:
+                with self.subTest(slug=slug, name=name):
+                    figure = render_to_string(
+                        "landing/partials/exam_figure.html", {"name": name}
+                    )
+                    self.assertRegex(figure, "<(svg|table|pre|ol)")
+
+    def test_cover_picture_matches_the_subject(self):
+        self.assertContains(self.client.get("/ru/oge-informatics/"), "data-bits")
+        for url in ("/ru/", "/ru/oge/", "/ru/school/"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, "data-proof")
+                self.assertNotContains(response, "data-bits")
 
     def test_other_pages_have_no_exam(self):
         for url in ("/ru/", "/ru/school/"):
@@ -214,7 +256,7 @@ class LandingContentTests(TestCase):
         lead = Lead.objects.create(name="Мария", contact="@maria", direction=oge)
 
         load_landing(demo_content())
-        self.assertEqual(Direction.objects.count(), 2)
+        self.assertEqual(Direction.objects.count(), 3)
         lead.refresh_from_db()
         self.assertEqual(lead.direction, oge)
 
@@ -222,7 +264,7 @@ class LandingContentTests(TestCase):
         content = demo_content()
         content["directions"] += [{"title_ru": "Раз"}, {"title_ru": "Два"}]
         load_landing(content)
-        self.assertEqual(Direction.objects.count(), 4)
+        self.assertEqual(Direction.objects.count(), 5)
 
     def test_broken_file_changes_nothing(self):
         load_landing(demo_content())

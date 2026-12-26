@@ -3,14 +3,14 @@
     "owner_name": "Алексей Демидов",
     "hero_title_ru": "Математику можно понять",
     "hero_title_es": "La matemática se puede entender",
-    "hero_subtitle_ru": "Готовлю к ОГЭ и помогаю разобраться со школьной математикой. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
-    "hero_subtitle_es": "Preparo para el OGE, el examen ruso de 9.º grado, y ayudo con la matemática de la escuela. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
+    "hero_subtitle_ru": "Готовлю к ОГЭ по математике и информатике, помогаю со школьной математикой. Онлайн, один на один. Первое занятие бесплатное: находим пробелы и составляем план.",
+    "hero_subtitle_es": "Preparo para el OGE de matemática e informática, el examen ruso de 9.º grado, y ayudo con la matemática de la escuela. Online, uno a uno. La primera clase es gratis: encontramos los huecos y armamos un plan.",
     "hero_cta_text_ru": "Попробовать бесплатно",
     "hero_cta_text_es": "Probar gratis",
     "about_title_ru": "Обо мне",
     "about_title_es": "Sobre mí",
-    "about_text_ru": "Преподаю математику школьникам.\nНачинаю с диагностики: часто проблема не в теме, на которой ребёнок застрял, а в пробеле парой лет раньше.",
-    "about_text_es": "Doy clases de matemática a chicos en edad escolar.\nEmpiezo con un diagnóstico: muchas veces el problema no está en el tema actual, sino en un hueco de un par de años antes.",
+    "about_text_ru": "Преподаю школьникам математику и информатику.\nНачинаю с диагностики: часто проблема не в теме, на которой ребёнок застрял, а в пробеле парой лет раньше.",
+    "about_text_es": "Doy clases de matemática e informática a chicos en edad escolar.\nEmpiezo con un diagnóstico: muchas veces el problema no está en el tema actual, sino en un hueco de un par de años antes.",
     "price_hour_usd": "25.00",
     "price_note_ru": "60 минут онлайн, один на один",
     "price_note_es": "60 minutos online, uno a uno",
@@ -69,6 +69,25 @@
     },
     {
       "order": 1,
+      "slug": "oge-informatics",
+      "icon": "",
+      "title_ru": "Подготовка к ОГЭ по информатике",
+      "title_es": "Preparación para el OGE de informática",
+      "text_ru": "Для девятиклассников в России. Разбираем все 16 заданий, Python учим с нуля.",
+      "text_es": "Para alumnos de 9.º grado en Rusia. Vemos los 16 ejercicios y aprendemos Python desde cero.",
+      "page_title_ru": "ОГЭ по информатике шаг за шагом",
+      "page_title_es": "El OGE de informática, paso a paso",
+      "page_subtitle_ru": "Онлайн, один на один, на Python. Первое занятие бесплатное: смотрим, какие задания уже получаются, где пробелы, и составляем план до экзамена.",
+      "page_subtitle_es": "Online, uno a uno, con Python. La primera clase es gratis: vemos qué ejercicios ya salen, dónde están los huecos y armamos un plan hasta el examen.",
+      "page_text_ru": "Начинаем с первых десяти заданий: они без компьютера и дают почти половину баллов.\n- Системы счисления, логику, кодирование и графы разбираем на рисунках\n- Python учим с нуля: условия, циклы и программа из последнего задания\n- Таблицы, презентацию и поиск файлов тренируем сразу на компьютере\n- Решаем варианты на время и разбираем каждую ошибку",
+      "page_text_es": "Empezamos por los primeros diez ejercicios: son sin computadora y dan casi la mitad de los puntos.\n- Sistemas de numeración, lógica, codificación y grafos, siempre con dibujos\n- Python desde cero: condiciones, ciclos y el programa del último ejercicio\n- Planillas, presentación y búsqueda de archivos, directamente en la computadora\n- Resolvemos exámenes modelo con reloj y revisamos cada error",
+      "price_hour": "1200.00",
+      "price_currency": "RUB",
+      "price_note_ru": "60 минут онлайн, один на один",
+      "price_note_es": "60 minutos online, uno a uno"
+    },
+    {
+      "order": 2,
       "slug": "school",
       "icon": "",
       "title_ru": "Математика для школьников",
@@ -114,6 +133,38 @@
     },
     {
       "order": 3,
+      "question_ru": "Когда экзамен?",
+      "answer_ru": "В расписании 2027 года информатика стоит 5 июня, есть и другие дни в июне. В какой день сдаёте вы, уточните в школе.",
+      "question_es": "¿Cuándo es el examen?",
+      "answer_es": "En el calendario 2027 informática figura el 5 de junio, y hay otras fechas en junio. Confirmá en la escuela qué día te toca.",
+      "direction": "oge-informatics"
+    },
+    {
+      "order": 4,
+      "question_ru": "Ребёнок никогда не программировал. Это помеха?",
+      "answer_ru": "Нет. Написать программу просят в одном задании из 16, это 2 балла из 21. Для «3» нужно 5 баллов, и набрать их можно без компьютера. Python начинаем с нуля. Оценку заранее не обещаю.",
+      "question_es": "El chico nunca programó. ¿Es un problema?",
+      "answer_es": "No. Solo uno de los 16 ejercicios pide escribir un programa: son 2 puntos de 21. Para aprobar hacen falta 5 puntos y se pueden sumar sin computadora. Python lo empezamos desde cero. No prometo una nota de antemano.",
+      "direction": "oge-informatics"
+    },
+    {
+      "order": 5,
+      "question_ru": "В школе учат другой язык, не Python. Что делать?",
+      "answer_ru": "На экзамене программу принимают на любом языке. Я готовлю на Python: программы на нём короче, и начать проще.",
+      "question_es": "En la escuela enseñan otro lenguaje, no Python. ¿Qué hacemos?",
+      "answer_es": "En el examen se acepta el programa en cualquier lenguaje. Yo preparo con Python: los programas son más cortos y es más fácil empezar.",
+      "direction": "oge-informatics"
+    },
+    {
+      "order": 6,
+      "question_ru": "Какой нужен компьютер?",
+      "answer_ru": "Обычный компьютер или ноутбук, планшета не хватит: шесть заданий из 16 делают на компьютере. Все программы бесплатные, поставить их помогу.",
+      "question_es": "¿Qué computadora hace falta?",
+      "answer_es": "Una computadora común o notebook; una tablet no alcanza, porque seis de los 16 ejercicios se hacen en la computadora. Los programas son gratuitos y te ayudo a instalarlos.",
+      "direction": "oge-informatics"
+    },
+    {
+      "order": 7,
       "question_ru": "На каком языке проходят занятия?",
       "answer_ru": "Объясняю по-русски. Если школа на английском, задания и термины берём на английском.",
       "question_es": "¿En qué idioma son las clases?",
@@ -121,7 +172,7 @@
       "direction": "school"
     },
     {
-      "order": 4,
+      "order": 8,
       "question_ru": "С какими классами вы занимаетесь?",
       "answer_ru": "С 3 по 10 класс: от дробей до алгебры и геометрии. Нужна другая тема — напишите, скажу честно, возьмусь ли.",
       "question_es": "¿Con qué grados trabajás?",
@@ -129,7 +180,7 @@
       "direction": "school"
     },
     {
-      "order": 5,
+      "order": 9,
       "question_ru": "В какое время уроки?",
       "answer_ru": "После школы, по вашему часовому поясу. Кабинет показывает время урока тоже по нему и сам учитывает перевод часов.",
       "question_es": "¿A qué hora son las clases?",
@@ -137,7 +188,7 @@
       "direction": "school"
     },
     {
-      "order": 6,
+      "order": 10,
       "question_ru": "Ребёнку нет 13 лет. Кто пользуется кабинетом?",
       "answer_ru": "Родитель. Кабинет открываю на вашу почту, расписание, задания и сообщения ведёте вы. Ребёнку нужен только видеозвонок.",
       "question_es": "El chico tiene menos de 13 años. ¿Quién usa la cuenta?",
@@ -145,7 +196,7 @@
       "direction": "school"
     },
     {
-      "order": 7,
+      "order": 11,
       "question_ru": "Как проходит первое занятие?",
       "answer_ru": "Час на диагностику: смотрим, что уже получается и где пробел. В конце рассказываю, что увидел и какой план предлагаю.",
       "question_es": "¿Cómo es la primera clase?",
@@ -153,7 +204,7 @@
       "direction": null
     },
     {
-      "order": 8,
+      "order": 12,
       "question_ru": "Что нужно для уроков?",
       "answer_ru": "Компьютер или планшет с камерой и микрофоном, тетрадь и интернет. Ссылку на видеозвонок пришлю заранее. Если сервис у вас не открывается, подберём другой.",
       "question_es": "¿Qué hace falta para las clases?",
@@ -161,7 +212,7 @@
       "direction": null
     },
     {
-      "order": 9,
+      "order": 13,
       "question_ru": "Как оплачивать?",
       "answer_ru": "Первое занятие бесплатное. О способе оплаты договоримся до второго.",
       "question_es": "¿Cómo se paga?",
@@ -169,7 +220,7 @@
       "direction": null
     },
     {
-      "order": 10,
+      "order": 14,
       "question_ru": "Можно заниматься очно?",
       "answer_ru": "Если вы в Буэнос-Айресе, да. Со всеми остальными занимаюсь онлайн.",
       "question_es": "¿Hay clases presenciales?",

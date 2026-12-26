@@ -4,7 +4,7 @@
 
     <a href="{% url 'index' %}" class="mr-auto flex min-w-0 items-center gap-2.5 font-semibold tracking-tight text-ink">
       {% include "partials/mark.html" %}
-      <span class="truncate">{{ settings.owner_name|default:_("Репетитор по математике") }}</span>
+      <span class="truncate">{{ settings.owner_name|default:_("Репетитор по математике и информатике") }}</span>
     </a>
 
     <nav class="hidden items-center gap-6 lg:flex" aria-label="{% translate 'Разделы страницы' %}">

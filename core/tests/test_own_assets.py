@@ -29,7 +29,7 @@ class OwnAssetsTests(TestCase):
     def setUp(self):
         super().setUp()
         self.tutor = make_tutor(is_staff=True, is_superuser=True)
-        for slug in ("oge", "school"):
+        for slug in ("oge", "oge-informatics", "school"):
             Direction.objects.create(title_ru=slug, slug=slug)
         self.student = make_student()
         make_availability()
@@ -41,7 +41,7 @@ class OwnAssetsTests(TestCase):
         """Пары «кто смотрит, адрес»: все виды страниц сайта."""
         student, tutor, lesson = self.student, self.tutor, self.lesson.pk
         yield from ((None, url) for url in ("/ru/", "/es/", "/ru/privacy/", "/ru/login/"))
-        yield from ((None, f"/ru/{slug}/") for slug in ("oge", "school"))
+        yield from ((None, f"/ru/{slug}/") for slug in ("oge", "oge-informatics", "school"))
         for name in (
             "cabinet",
             "schedule",

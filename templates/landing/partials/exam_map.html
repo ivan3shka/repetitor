@@ -1,8 +1,7 @@
 {% load i18n landing %}
 {% comment %}
-  Карта ОГЭ, по умолчанию свёрнута. Задания и длительность: демоверсия 2027 года.
-  Геометрия — это 15–19 и 23–25, шкала оценок: письмо Рособрнадзора от 25.02.2026
-  № 02-20. Проверять каждый год: в конце августа выходит демоверсия, в феврале — шкала.
+  Карта ОГЭ, по умолчанию свёрнута. Всё про сам экзамен приходит в exam:
+  математика и информатика описаны в core/exams, здесь только вид.
 
   Номер — обычная ссылка на свою задачу: без JS её показывает :target в site.css,
   с JS переключает landing.js, не двигая страницу и историю браузера.
@@ -11,7 +10,7 @@
   <summary class="exam-summary">
     <span>
       <span class="block text-d3 font-semibold">{% translate "Как устроен экзамен" %}</span>
-      <span class="mt-2 block text-base">{% translate "25 заданий с примерами и сколько баллов нужно на каждую оценку" %}</span>
+      <span class="mt-2 block text-base">{{ exam.summary }}</span>
     </span>
     <svg class="faq-sign mt-1 shrink-0" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
       <path d="M11 2v18M2 11h18" stroke="currentColor" stroke-width="3"/>
@@ -20,19 +19,19 @@
 
   <div class="exam-body">
     <div>
-      <p class="text-base text-white/90">{% translate "25 заданий, 235 минут, максимум 31 балл" %}</p>
+      <p class="text-base text-white/90">{{ exam.facts }}</p>
       <p class="mt-2 text-lead font-semibold">{% translate "Нажмите на номер — покажу задание из официальной демоверсии" %}</p>
 
       <div class="mt-5">
         <div class="exam-map">
-          {% for task in exam_tasks %}{% if task.points == 1 %}
-            <a href="#task-{{ task.number }}" data-task-link class="exam-cell{% if task.is_geometry %} exam-cell-geo{% endif %}"
+          {% for task in exam.tasks %}{% if task.points == 1 %}
+            <a href="#task-{{ task.number }}" data-task-link class="exam-cell{% if task.is_accent %} exam-cell-geo{% endif %}"
                aria-label="{% translate 'Задание' %} {{ task.number }}: {{ task|loc:'title' }}">{{ task.number }}</a>
           {% endif %}{% endfor %}
         </div>
         <div class="exam-map exam-map-big mt-3">
-          {% for task in exam_tasks %}{% if task.points == 2 %}
-            <a href="#task-{{ task.number }}" data-task-link class="exam-cell{% if task.is_geometry %} exam-cell-geo{% endif %}"
+          {% for task in exam.tasks %}{% if task.points > 1 %}
+            <a href="#task-{{ task.number }}" data-task-link class="exam-cell{% if task.is_accent %} exam-cell-geo{% endif %}"
                aria-label="{% translate 'Задание' %} {{ task.number }}: {{ task|loc:'title' }}">{{ task.number }}</a>
           {% endif %}{% endfor %}
         </div>
@@ -41,18 +40,18 @@
     </div>
 
     <div class="exam-tasks">
-      {% for task in exam_tasks %}
+      {% for task in exam.tasks %}
         <article id="task-{{ task.number }}" class="exam-task" tabindex="-1">
           <p class="text-small text-ink-soft">
             {% translate "Задание" %} {{ task.number }} ·
-            {% if task.points == 1 %}{% translate "1 балл" %}{% else %}{% translate "2 балла" %}{% endif %}
+            {% if task.points == 1 %}{% translate "1 балл" %}{% elif task.points == 2 %}{% translate "2 балла" %}{% else %}{% translate "3 балла" %}{% endif %}
           </p>
           <h4 class="mt-1 text-d3 font-semibold">{{ task|loc:"title" }}</h4>
           {# Условия лежат в коде, а не приходят от людей, поэтому safe. #}
           <p class="mt-3 text-lead">{{ task|loc:"text"|safe }}</p>
           {% if task.figure %}{% include "landing/partials/exam_figure.html" with name=task.figure only %}{% endif %}
           <p class="mt-5 text-small text-ink-soft">
-            <a href="{{ exam_source }}" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-ink">{% blocktranslate with number=task.number year=task.year %}Демоверсия ОГЭ {{ year }} года, задание {{ number }}{% endblocktranslate %}</a>.
+            <a href="{{ exam.source }}" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-ink">{% blocktranslate with number=task.number year=task.year %}Демоверсия ОГЭ {{ year }} года, задание {{ number }}{% endblocktranslate %}</a>.
             {% translate "Условие пересказано" %}
           </p>
           <a href="#lead" class="btn btn-blue mt-4"
@@ -63,20 +62,19 @@
 
     <div>
       <ul class="space-y-2 text-base text-white/90">
-        <li class="flex gap-3"><span class="mt-1 h-4 w-4 shrink-0 rounded-sm bg-sun" aria-hidden="true"></span>{% translate "Алгебра и задачи из жизни: 1–14 и 20–22" %}</li>
-        <li class="flex gap-3"><span class="mt-1 h-4 w-4 shrink-0 rounded-sm bg-red" aria-hidden="true"></span>{% translate "Геометрия: 15–19 и 23–25" %}</li>
-        <li>{% translate "Первые 19 заданий — с коротким ответом, по баллу за каждое. Последние шесть — с полным решением, по два." %}</li>
+        <li class="flex gap-3"><span class="mt-1 h-4 w-4 shrink-0 rounded-sm bg-sun" aria-hidden="true"></span>{{ exam.legend }}</li>
+        <li class="flex gap-3"><span class="mt-1 h-4 w-4 shrink-0 rounded-sm bg-red" aria-hidden="true"></span>{{ exam.legend_accent }}</li>
+        <li>{{ exam.structure }}</li>
       </ul>
 
       <h3 class="mt-12 text-d3 font-semibold">{% translate "Сколько баллов нужно" %}</h3>
-      {# Ширина полос — сколько баллов из 32 значений шкалы занимает оценка. #}
+      {# Ширина полосы — сколько разных сумм баллов дают эту оценку. #}
       <ol class="exam-scale mt-5">
-        <li style="flex: 8" class="bg-white/20"><b>2</b><span>0–7</span></li>
-        <li style="flex: 7" class="bg-white text-ink"><b>3</b><span>8–14</span></li>
-        <li style="flex: 7" class="bg-sky text-ink"><b>4</b><span>15–21</span></li>
-        <li style="flex: 10" class="bg-sun text-ink"><b>5</b><span>22–31</span></li>
+        {% for grade in exam.scale %}
+          <li style="flex: {{ grade.width }}" class="{% if grade.mark == 2 %}bg-white/20{% elif grade.mark == 3 %}bg-white text-ink{% elif grade.mark == 4 %}bg-sky text-ink{% else %}bg-sun text-ink{% endif %}"><b>{{ grade.mark }}</b><span>{{ grade.low }}–{{ grade.high }}</span></li>
+        {% endfor %}
       </ol>
-      <p class="mt-4 max-w-[48ch] text-base text-white/90">{% translate "Минимум два балла должны быть за геометрию, иначе будет «2» при любой сумме. Шкала 2026 года: на 2027 год её объявят ближе к экзамену." %}</p>
+      <p class="mt-4 max-w-[48ch] text-base text-white/90">{{ exam.scale_note }}</p>
     </div>
   </div>
 </details>

@@ -1,0 +1,49 @@
+{% load i18n %}
+{% comment %}
+  Двоичное число клетками: разряд 16 — это 16 клеток, разряд 1 — одна. Без JS
+  готовая картинка с числом 22; с JS (core/static/core/landing.js) разряды
+  включаются и выключаются нажатием.
+{% endcomment %}
+<figure data-bits>
+  <div class="bits" role="group" aria-label="{% translate 'Двоичное число: пять разрядов' %}">
+    <button type="button" class="bit" data-weight="16" aria-pressed="true" disabled style="--on: var(--blue)"
+            aria-label="{% blocktranslate with weight=16 %}Разряд {{ weight }}{% endblocktranslate %}">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40"/><path d="M10 0v40M20 0v40M30 0v40M0 10h40M0 20h40M0 30h40"/></svg>
+      <span class="bit-digit" data-digit>1</span>
+      <span class="bit-weight">16</span>
+    </button>
+    <button type="button" class="bit" data-weight="8" aria-pressed="false" disabled style="--on: var(--red)"
+            aria-label="{% blocktranslate with weight=8 %}Разряд {{ weight }}{% endblocktranslate %}">
+      <svg viewBox="0 0 20 40" aria-hidden="true"><rect width="20" height="40"/><path d="M10 0v40M0 10h20M0 20h20M0 30h20"/></svg>
+      <span class="bit-digit" data-digit>0</span>
+      <span class="bit-weight">8</span>
+    </button>
+    <button type="button" class="bit" data-weight="4" aria-pressed="true" disabled style="--on: var(--sun)"
+            aria-label="{% blocktranslate with weight=4 %}Разряд {{ weight }}{% endblocktranslate %}">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20"/><path d="M10 0v20M0 10h20"/></svg>
+      <span class="bit-digit" data-digit>1</span>
+      <span class="bit-weight">4</span>
+    </button>
+    <button type="button" class="bit" data-weight="2" aria-pressed="true" disabled style="--on: var(--red)"
+            aria-label="{% blocktranslate with weight=2 %}Разряд {{ weight }}{% endblocktranslate %}">
+      <svg viewBox="0 0 10 20" aria-hidden="true"><rect width="10" height="20"/><path d="M0 10h10"/></svg>
+      <span class="bit-digit" data-digit>1</span>
+      <span class="bit-weight">2</span>
+    </button>
+    <button type="button" class="bit" data-weight="1" aria-pressed="false" disabled style="--on: var(--blue)"
+            aria-label="{% blocktranslate with weight=1 %}Разряд {{ weight }}{% endblocktranslate %}">
+      <svg viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10"/></svg>
+      <span class="bit-digit" data-digit>0</span>
+      <span class="bit-weight">1</span>
+    </button>
+  </div>
+
+  <figcaption class="mt-6">
+    <p aria-live="polite" class="text-d3 tabular-nums text-ink">
+      <span class="whitespace-nowrap"><span data-binary>10110</span><sub>2</sub> =</span>
+      <span class="whitespace-nowrap"><span data-sum>16 + 4 + 2 = </span><b data-total>22</b></span>
+    </p>
+    <p class="mt-3 max-w-md text-base text-ink">{% translate "Компьютер хранит числа нулями и единицами. Сколько клеток закрашено, такое и число." %}</p>
+    <p data-controls hidden class="mt-2 text-small text-ink-soft">{% translate "Нажимайте на фигуры: каждая включает свой разряд." %}</p>
+  </figcaption>
+</figure>

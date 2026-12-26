@@ -8,11 +8,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Репетитор по математике"
-msgstr "Profesor particular de matemática"
+msgid "Репетитор по математике и информатике"
+msgstr "Profesor particular de matemática e informática"
 
-msgid "Репетитор по математике онлайн: подготовка к ОГЭ и школьная программа."
-msgstr "Clases de matemática online: preparación para el OGE y programa escolar."
+msgid "Репетитор по математике и информатике онлайн: подготовка к ОГЭ и школьная программа."
+msgstr "Clases de matemática e informática online: preparación para el OGE y programa escolar."
 
 msgid "Разделы страницы"
 msgstr "Secciones de la página"
@@ -245,8 +245,8 @@ msgstr "Ir a ingresar"
 msgid "Пароль изменён. Войдите с новым."
 msgstr "Contraseña cambiada. Ingresá con la nueva."
 
-msgid "Репетитор по математике онлайн"
-msgstr "Profesor de matemática online"
+msgid "Репетитор по математике и информатике онлайн"
+msgstr "Profesor de matemática e informática online"
 
 msgid "Подробнее"
 msgstr "Ver más"
@@ -531,3 +531,70 @@ msgstr "El alumno no las ve. También aparecen en la página de cada una de sus 
 
 msgid "Например: где занимаемся, что даётся легко, а что трудно, как лучше объяснять, чем увлекается"
 msgstr "Por ejemplo: dónde damos la clase, qué le resulta fácil y qué difícil, cómo conviene explicarle, qué le interesa"
+
+msgid "3 балла"
+msgstr "3 puntos"
+
+msgid "16 заданий с примерами и сколько баллов нужно на каждую оценку"
+msgstr "Los 16 ejercicios con ejemplos y cuántos puntos hacen falta para cada nota"
+
+msgid "16 заданий, 150 минут, максимум 21 балл"
+msgstr "16 ejercicios, 150 minutos, 21 puntos como máximo"
+
+msgid "Без компьютера: 1–10"
+msgstr "Sin computadora: 1–10"
+
+msgid "За компьютером: 11–16"
+msgstr "En la computadora: 11–16"
+
+msgid "Первые 12 заданий — с коротким ответом, по баллу за каждое. В последних четырёх сдают файл: за 14-е три балла, за остальные по два."
+msgstr "Los primeros 12 llevan respuesta corta y valen un punto cada uno. En los últimos cuatro se entrega un archivo: el 14 vale tres puntos y los demás, dos."
+
+msgid "Для «3» хватает половины заданий без компьютера. Шкала 2026 года: на 2027 год её объявят ближе к экзамену."
+msgstr "Para aprobar con «3» alcanza con la mitad de los ejercicios sin computadora. Escala de 2026: la de 2027 se anuncia más cerca del examen."
+
+msgid "Какие буквы встречаются"
+msgstr "Letras que aparecen"
+
+msgid "Дороги, км"
+msgstr "Caminos, km"
+
+msgid "Запрос"
+msgstr "Consulta"
+
+msgid "Тысяч страниц"
+msgstr "Miles de páginas"
+
+msgid "Первые строки из тысячи"
+msgstr "Primeras filas de mil"
+
+msgid "№"
+msgstr "N.º"
+
+msgid "Школа"
+msgstr "Escuela"
+
+msgid "Баллы"
+msgstr "Puntos"
+
+msgid "Пример работы"
+msgstr "Ejemplo"
+
+msgid "Программа получила"
+msgstr "El programa recibe"
+
+msgid "Напечатала"
+msgstr "Imprime"
+
+#, python-format
+msgid "Разряд %(weight)s"
+msgstr "Dígito %(weight)s"
+
+msgid "Двоичное число: пять разрядов"
+msgstr "Número binario de cinco dígitos"
+
+msgid "Компьютер хранит числа нулями и единицами. Сколько клеток закрашено, такое и число."
+msgstr "La computadora guarda los números con ceros y unos. El número es la cantidad de celdas pintadas."
+
+msgid "Нажимайте на фигуры: каждая включает свой разряд."
+msgstr "Tocá las figuras: cada una enciende su dígito."

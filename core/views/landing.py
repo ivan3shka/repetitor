@@ -8,7 +8,7 @@ from django.urls import reverse, translate_url
 from django.utils.translation import get_language
 
 from core import services
-from core.exam_tasks import EXAM_TASKS, SOURCE_URL
+from core.exams import EXAMS
 from core.forms import LeadForm
 from core.ip import client_ip
 from core.models import CredentialItem, Direction, FaqItem, Review, SiteSettings
@@ -57,8 +57,7 @@ def _landing_context(request, direction=None):
                 "currency": direction.get_price_currency_display(),
                 "note": loc(direction, "price_note"),
             }
-        if direction.slug == "oge":
-            context.update(exam_tasks=EXAM_TASKS, exam_source=SOURCE_URL)
+        context["exam"] = EXAMS.get(direction.slug)
         # Сначала вопросы про само направление, потом общие.
         context["faq_items"] = FaqItem.objects.filter(
             Q(direction=direction) | Q(direction=None)

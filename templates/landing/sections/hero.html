@@ -36,14 +36,18 @@
                class="h-[88px] w-[88px] rounded-full object-cover">
           <p class="text-base text-ink">
             <span class="block font-semibold">{{ settings.owner_name }}</span>
-            <span class="text-ink-soft">{% translate "Репетитор по математике" %}</span>
+            <span class="text-ink-soft">{% translate "Репетитор по математике и информатике" %}</span>
           </p>
         </div>
       {% endif %}
     </div>
 
     <div class="mx-auto w-full max-w-[520px]">
-      {% include "landing/partials/proof.html" %}
+      {% if page.slug == "oge-informatics" %}
+        {% include "landing/partials/bits.html" %}
+      {% else %}
+        {% include "landing/partials/proof.html" %}
+      {% endif %}
     </div>
   </div>
 </section>

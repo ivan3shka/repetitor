@@ -154,6 +154,38 @@
 
   document.querySelectorAll("[data-proof]").forEach(setUpProof);
 
+  // --- Число из нулей и единиц ----------------------------------------------
+  // Каждый разряд — фигура из стольких клеток, сколько он стоит. Число равно
+  // количеству закрашенных клеток.
+
+  document.querySelectorAll("[data-bits]").forEach(function (root) {
+    var bits = Array.from(root.querySelectorAll("[data-weight]"));
+
+    function draw() {
+      var on = bits.filter(function (bit) { return bit.getAttribute("aria-pressed") === "true"; });
+      var weights = on.map(function (bit) { return Number(bit.dataset.weight); });
+      var total = weights.reduce(function (sum, weight) { return sum + weight; }, 0);
+      bits.forEach(function (bit) {
+        bit.querySelector("[data-digit]").textContent = on.includes(bit) ? "1" : "0";
+      });
+      root.querySelector("[data-binary]").textContent = bits.map(function (bit) {
+        return on.includes(bit) ? "1" : "0";
+      }).join("");
+      // Из одного слагаемого суммы не получается: 8 = 8 читается странно.
+      root.querySelector("[data-sum]").textContent = weights.length > 1 ? weights.join(" + ") + " = " : "";
+      root.querySelector("[data-total]").textContent = total;
+    }
+
+    bits.forEach(function (bit) {
+      bit.disabled = false;
+      bit.addEventListener("click", function () {
+        bit.setAttribute("aria-pressed", bit.getAttribute("aria-pressed") === "true" ? "false" : "true");
+        draw();
+      });
+    });
+    root.querySelector("[data-controls]").hidden = false;
+  });
+
   // --- Карта экзамена: задача по номеру --------------------------------------
 
   document.querySelectorAll("[data-exam]").forEach(function (exam) {

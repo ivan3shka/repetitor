@@ -1,56 +1,14 @@
-"""Примеры заданий ОГЭ для карты экзамена: по одному на каждый номер.
+"""ОГЭ по математике: 25 заданий и всё, что о них сказано на карте экзамена.
 
-Взяты из официальных демоверсий ФИПИ, год указан у каждого и виден на сайте.
-Числа и ответы — как в оригинале, сверены с ключами. Условия пересказаны, а
-чертежи нарисованы заново: на материалах ФИПИ стоит «Все права защищены».
-Варианты с самого экзамена не берём: официально их не публикуют.
-
-Лежат в коде, а не в базе, потому что многим нужен свой чертёж
-(templates/landing/partials/exam_figure.html). Новая демоверсия выходит осенью:
-сверить темы номеров и заменить самые старые задания.
-
-В условиях *x* — математическая буква, «меньше» пишется &lt;: шаблон выводит HTML.
+Длительность и задания сверены с демоверсией 2027 года, шкала — с письмом
+Рособрнадзора от 25.02.2026 № 02-20. Как устроены условия — в base.py.
 """
 
-import re
-from dataclasses import dataclass
+from django.utils.translation import gettext_lazy as _
 
-SOURCE_URL = "https://fipi.ru/oge/demoversii-specifikacii-kodifikatory"
+from core.exams.base import Exam, ExamTask, Grade, graded
+
 GEOMETRY = {15, 16, 17, 18, 19, 23, 24, 25}
-FIRST_PART = 19  # дальше задания с полным решением, по два балла
-
-
-def _math(text):
-    """*AB* → курсив для математических букв."""
-    return re.sub(r"\*([^*]+)\*", r'<i class="math">\1</i>', text)
-
-
-@dataclass(frozen=True)
-class ExamTask:
-    number: int
-    year: int  # год демоверсии
-    title_ru: str
-    title_es: str
-    condition_ru: str
-    condition_es: str
-    figure: str = ""
-
-    @property
-    def text_ru(self):
-        return _math(self.condition_ru)
-
-    @property
-    def text_es(self):
-        return _math(self.condition_es)
-
-    @property
-    def is_geometry(self):
-        return self.number in GEOMETRY
-
-    @property
-    def points(self):
-        return 1 if self.number <= FIRST_PART else 2
-
 
 # Первые пять заданий на экзамене всегда про один общий сюжет.
 TYRE_RU = (
@@ -62,7 +20,7 @@ TYRE_ES = (
     "llanta de diámetro *d* de 16 pulgadas. Una pulgada son 25,4 mm. "
 )
 
-EXAM_TASKS = [
+TASKS = [
     # Ответ: 195
     ExamTask(
         1,
@@ -359,3 +317,21 @@ EXAM_TASKS = [
         "recta *AD*, 4; a la recta *AC*, 3. ¿Cuál es el área del paralelogramo?",
     ),
 ]
+
+MATHEMATICS = Exam(
+    # Задания 20–25 — с полным решением, по два балла.
+    tasks=graded(TASKS, points=dict.fromkeys(range(20, 26), 2), accent=GEOMETRY),
+    summary=_("25 заданий с примерами и сколько баллов нужно на каждую оценку"),
+    facts=_("25 заданий, 235 минут, максимум 31 балл"),
+    legend=_("Алгебра и задачи из жизни: 1–14 и 20–22"),
+    legend_accent=_("Геометрия: 15–19 и 23–25"),
+    structure=_(
+        "Первые 19 заданий — с коротким ответом, по баллу за каждое. "
+        "Последние шесть — с полным решением, по два."
+    ),
+    scale=[Grade(2, 0, 7), Grade(3, 8, 14), Grade(4, 15, 21), Grade(5, 22, 31)],
+    scale_note=_(
+        "Минимум два балла должны быть за геометрию, иначе будет «2» при любой сумме. "
+        "Шкала 2026 года: на 2027 год её объявят ближе к экзамену."
+    ),
+)

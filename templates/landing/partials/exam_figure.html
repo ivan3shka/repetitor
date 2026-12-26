@@ -1,6 +1,6 @@
 {% load i18n %}
 {% comment %}
-  Чертежи к примерам заданий (core/exam_tasks.py). Имя приходит в name.
+  Чертежи к примерам заданий (core/exams). Имя приходит в name.
   Нарисованы заново; стороны, углы и точки стоят так, как сказано в условии.
 {% endcomment %}
 {% if name == "tyre-table" %}
@@ -66,4 +66,92 @@
   <path class="line" fill="#FFC52E" d="M20 150 120.7 48.5 141.8 99.2z"/>
   <g class="math" text-anchor="middle"><text x="10" y="168">A</text><text x="113" y="38">B</text><text x="214" y="38">C</text><text x="260" y="168">D</text><text x="155" y="108">F</text></g>
 </svg>
+{% elif name == "graph" %}
+<svg class="exam-figure" viewBox="0 -4 322 206" aria-hidden="true">
+  <path class="line" d="M24 100 83.7 63.8M24 100 83.9 137.9M100 54 164.0 32.1M100 54 173.1 91.4M100 54 100.0 129.0M182 26 188.0 81.1M182 26 280.1 89.7M100 148 173.2 108.9M100 148 164.0 169.9M190 100 184.0 157.1M182 176 280.2 110.5"/>
+  <path fill="#12172B" d="M93.2 58.1 86.3 68.1 81.2 59.6zM93.2 143.7 81.3 142.1 86.6 133.6zM174.4 28.6 165.6 36.9 162.4 27.4zM182.9 96.4 170.8 95.8 175.4 86.9zM100.0 140.0 95.0 129.0 105.0 129.0zM189.1 92.0 183.0 81.6 192.9 80.6zM289.3 95.6 277.3 93.8 282.8 85.5zM182.9 103.8 175.6 113.4 170.9 104.5zM174.4 173.4 162.4 174.6 165.6 165.1zM182.8 168.0 179.0 156.6 189.0 157.6zM289.3 104.4 283.0 114.7 277.4 106.4z"/>
+  <g fill="#E8452C"><circle cx="24" cy="100" r="6"/><circle cx="100" cy="54" r="6"/><circle cx="182" cy="26" r="6"/><circle cx="100" cy="148" r="6"/><circle cx="190" cy="100" r="6"/><circle cx="182" cy="176" r="6"/><circle cx="296" cy="100" r="6"/></g>
+  <g class="math" text-anchor="middle"><text x="10" y="92">A</text><text x="92" y="42">B</text><text x="180" y="14">C</text><text x="90" y="168">D</text><text x="206" y="94">E</text><text x="180" y="198">F</text><text x="310" y="94">G</text></g>
+</svg>
+{% elif name == "morse" %}
+{% get_current_language as LANGUAGE_CODE %}
+<table class="exam-table">
+  <caption>{% translate "Какие буквы встречаются" %}</caption>
+  {% if LANGUAGE_CODE == "ru" %}
+    <tr><th scope="col">А</th><th scope="col">Д</th><th scope="col">Ж</th><th scope="col">Л</th><th scope="col">Т</th></tr>
+  {% else %}
+    <tr><th scope="col">A</th><th scope="col">D</th><th scope="col">J</th><th scope="col">L</th><th scope="col">T</th></tr>
+  {% endif %}
+  <tr><td>•–</td><td>–••</td><td>•–••</td><td>–</td><td>•••–</td></tr>
+</table>
+<p class="exam-message">•––•••–••––••–•––</p>
+{% elif name == "roads-table" %}
+<table class="exam-table">
+  <caption>{% translate "Дороги, км" %}</caption>
+  <tr><td></td><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th><th scope="col">E</th><th scope="col">F</th></tr>
+  <tr><th scope="row">A</th><td></td><td>2</td><td>3</td><td>7</td><td></td><td>15</td></tr>
+  <tr><th scope="row">B</th><td>2</td><td></td><td></td><td>3</td><td></td><td></td></tr>
+  <tr><th scope="row">C</th><td>3</td><td></td><td></td><td>1</td><td></td><td></td></tr>
+  <tr><th scope="row">D</th><td>7</td><td>3</td><td>1</td><td></td><td>2</td><td>11</td></tr>
+  <tr><th scope="row">E</th><td></td><td></td><td></td><td>2</td><td></td><td>3</td></tr>
+  <tr><th scope="row">F</th><td>15</td><td></td><td></td><td>11</td><td>3</td><td></td></tr>
+</table>
+{% elif name == "code" %}
+<pre class="exam-code"><code>s = int(input())
+t = int(input())
+A = int(input())
+if (s &gt; 10) or (t &gt; A):
+    print("YES")
+else:
+    print("NO")</code></pre>
+{% elif name == "address" %}
+<ol class="exam-pieces">
+  <li><b>1</b><code>info</code></li><li><b>2</b><code>://</code></li><li><b>3</b><code>home.</code></li><li><b>4</b><code>/</code></li><li><b>5</b><code>hello</code></li><li><b>6</b><code>ftp</code></li><li><b>7</b><code>.jpg</code></li>
+</ol>
+{% elif name == "queries" %}
+{% get_current_language as LANGUAGE_CODE %}
+<table class="exam-table">
+  <tr><th scope="col">{% translate "Запрос" %}</th><th scope="col">{% translate "Тысяч страниц" %}</th></tr>
+  {% if LANGUAGE_CODE == "ru" %}
+    <tr><td>Волга &amp; (Ока | Кама)</td><td>420</td></tr>
+    <tr><td>Волга &amp; Ока</td><td>220</td></tr>
+    <tr><td>Волга &amp; Кама</td><td>310</td></tr>
+  {% else %}
+    <tr><td>Volga &amp; (Oka | Kama)</td><td>420</td></tr>
+    <tr><td>Volga &amp; Oka</td><td>220</td></tr>
+    <tr><td>Volga &amp; Kama</td><td>310</td></tr>
+  {% endif %}
+</table>
+{% elif name == "slides" %}
+<svg class="exam-figure" viewBox="0 0 330 66" aria-hidden="true">
+  <g fill="#DDE5FF"><path class="line" d="M2 2h102v58H2z"/><path class="line" d="M114 2h102v58H114z"/><path class="line" d="M226 2h102v58H226z"/></g>
+  <path fill="#12172B" d="M20 22h66v7H20zM32 37h42v4H32zM130 8h70v4h-70zM242 8h70v4h-70z"/>
+  <g fill="#E8452C"><path d="M121 18h34v16h-34zM175 40h34v16h-34z"/></g>
+  <g fill="#1F3FC4"><path d="M163 20h46v3h-46zM163 25h46v3h-46zM163 30h30v3h-30zM121 42h46v3h-46zM121 47h46v3h-46zM121 52h30v3h-30z"/></g>
+  <g fill="#E8452C"><path d="M264 18h26v16h-26zM232 40h26v16h-26zM296 40h26v16h-26z"/></g>
+  <g fill="#1F3FC4"><path d="M232 20h26v3h-26zM232 25h26v3h-26zM232 30h16v3h-16zM296 20h26v3h-26zM296 25h26v3h-26zM296 30h16v3h-16zM264 42h26v3h-26zM264 47h26v3h-26zM264 52h16v3h-16z"/></g>
+</svg>
+{% elif name == "olympiad" %}
+<table class="exam-table">
+  <caption>{% translate "Первые строки из тысячи" %}</caption>
+  <tr><th scope="col">{% translate "№" %}</th><th scope="col">{% translate "Школа" %}</th><th scope="col">{% translate "Класс" %}</th><th scope="col">{% translate "Баллы" %}</th></tr>
+  <tr><td>1</td><td>38</td><td>8</td><td>55</td></tr>
+  <tr><td>2</td><td>32</td><td>9</td><td>329</td></tr>
+  <tr><td>3</td><td>30</td><td>8</td><td>252</td></tr>
+  <tr><td>4</td><td>50</td><td>8</td><td>202</td></tr>
+</table>
+{% elif name == "robot" %}
+{% get_current_language as LANGUAGE_CODE %}
+<svg class="exam-figure" viewBox="-2 -2 212 186" style="max-width: 18rem" aria-hidden="true">
+  <path fill="#FFC52E" d="M26 104h26v26H26zM52 78h26v26H52zM78 52h26v26H78zM104 78h26v26h-26zM130 104h26v26h-26zM156 130h26v26h-26z"/>
+  <path class="cells" d="M0 0h208v182H0zM26 0v182M52 0v182M78 0v182M104 0v182M130 0v182M156 0v182M182 0v182M0 26h208M0 52h208M0 78h208M0 104h208M0 130h208M0 156h208"/>
+  <path class="line" style="stroke-width: 4" d="M26 130h26v-26h26V78h26v26h26v26h26v26h26"/>
+  <text class="number" x="39" y="124" text-anchor="middle">{% if LANGUAGE_CODE == "ru" %}Р{% else %}R{% endif %}</text>
+</svg>
+{% elif name == "io" %}
+<table class="exam-table">
+  <caption>{% translate "Пример работы" %}</caption>
+  <tr><th scope="col">{% translate "Программа получила" %}</th><th scope="col">{% translate "Напечатала" %}</th></tr>
+  <tr><td>4<br>−5<br>12<br>−2<br>8</td><td class="align-top">10.0<br>2</td></tr>
+</table>
 {% endif %}

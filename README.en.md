@@ -2,7 +2,7 @@
 
 <img src="core/static/core/mark.svg" width="72" alt="">
 
-# Math tutor website
+# Math and computer science tutor website
 
 Landing page, student area, tutor area and a Telegram bot sharing one set of rules.
 

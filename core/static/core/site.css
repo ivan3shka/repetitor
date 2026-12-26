@@ -136,6 +136,20 @@ body { background: var(--paper); font-optical-sizing: auto; }
 .proof-handle:hover .ring, .proof-handle.is-dragging .ring { r: 14px; }
 .proof-handle:focus-visible .ring { stroke: var(--blue); stroke-width: 6; }
 
+/* --- Лендинг: число из нулей и единиц ----------------------------------- */
+
+/* Доли столбцов равны ширине фигур в клетках: 4, 2, 2, 1 и 1. */
+.bits { display: grid; grid-template-columns: 4fr 2fr 2fr 1fr 1fr; gap: 10px; align-items: end; }
+.bit { display: flex; flex-direction: column; justify-content: flex-end; align-self: stretch; color: var(--ink); }
+.bit:enabled { cursor: pointer; }
+.bit svg { display: block; width: 100%; height: auto; overflow: visible; }
+.bit rect { fill: var(--surface); stroke: var(--ink); stroke-width: .5; transition: fill .18s ease; }
+.bit path { fill: none; stroke: var(--ink); stroke-width: .25; opacity: .35; }
+.bit[aria-pressed="true"] rect { fill: var(--on); }
+.bit:enabled:hover rect { stroke-width: 1; }
+.bit-digit { margin-top: .5rem; font-size: clamp(1.9rem, 6vw, 2.75rem); font-weight: 700; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+.bit-weight { font-size: 14px; color: var(--ink-soft); text-align: center; font-variant-numeric: tabular-nums; }
+
 /* --- Лендинг: фигуры направлений ---------------------------------------- */
 
 .figure-stroke { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -189,6 +203,15 @@ body { background: var(--paper); font-optical-sizing: auto; }
 .exam-table caption { padding-bottom: .5rem; text-align: left; font-weight: 600; }
 .exam-table th, .exam-table td { padding: .45rem clamp(.3rem, 1.6vw, .7rem); border: 1px solid var(--grid); text-align: center; font-weight: 400; }
 .exam-table th { background: var(--sky); font-weight: 600; }
+
+/* Код, адреса и сигналы: ширина знаков одинаковая, моноширинный шрифт системный. */
+.exam-code, .exam-pieces code, .exam-message { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.exam-code { margin-top: 1.25rem; padding: 1rem; overflow-x: auto; background: var(--sky); font-size: 15px; line-height: 1.55; }
+.exam-message { margin-top: 1rem; font-size: 1.35rem; font-weight: 600; letter-spacing: .3em; overflow-wrap: anywhere; }
+.exam-pieces { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
+.exam-pieces li { display: flex; align-items: stretch; border: 1px solid var(--grid); font-size: 15px; }
+.exam-pieces b { padding: .35rem .55rem; background: var(--sky); font-weight: 600; }
+.exam-pieces code { padding: .35rem .6rem; }
 
 .exam-scale { display: flex; gap: 3px; }
 .exam-scale li { min-width: 0; padding: .6rem .7rem; }

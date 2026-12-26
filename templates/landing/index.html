@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load i18n landing static %}
 
-{% block title %}{% if page %}{{ page|loc:"title" }}{% else %}{% translate "Репетитор по математике онлайн" %}{% endif %}{% if settings.owner_name %} — {{ settings.owner_name }}{% endif %}{% endblock %}
+{% block title %}{% if page %}{{ page|loc:"title" }}{% else %}{% translate "Репетитор по математике и информатике онлайн" %}{% endif %}{% if settings.owner_name %} — {{ settings.owner_name }}{% endif %}{% endblock %}
 {% block description %}{{ hero_subtitle|tidy }}{% endblock %}
 
 {% block extra_head %}

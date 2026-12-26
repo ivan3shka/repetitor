@@ -7,12 +7,14 @@
     {% if directions %}
       <ul class="mt-10 md:mt-14">
         {% for direction in directions %}
-          {% cycle "thales" "parabola" "fractions" "integral" "squares" as figure silent %}
           <li data-row class="grid grid-cols-[5rem_1fr] items-center gap-5 border-t border-white/30 py-6 last:border-b md:grid-cols-[7rem_1fr] md:gap-12 md:py-8">
             {# Иконка из админки главнее; пусто — рисуем чертёж по порядку. #}
             {% if direction.icon %}
               <p class="text-[56px] leading-none md:text-[80px]" aria-hidden="true">{{ direction.icon }}</p>
+            {% elif direction.slug == "oge-informatics" %}
+              {% include "landing/partials/figure.html" with name="tree" %}
             {% else %}
+              {% cycle "thales" "parabola" "fractions" "integral" "squares" as figure silent %}
               {% include "landing/partials/figure.html" with name=figure %}
             {% endif %}
             <div class="md:flex md:items-baseline md:justify-between md:gap-12">
