@@ -11,7 +11,7 @@
       {% if price.promo %}
         {% translate "j E" as day %}
         <p class="mt-6 max-w-[40ch] border-l-4 border-sun pl-4 text-lead">
-          {% filter tidy %}{% blocktranslate with price=price.hour|floatformat:"0u" regular=price.regular|floatformat:"0u" currency=price.currency day=price.promo.until|date:day %}Дальше {{ price }} {{ currency }} за час вместо {{ regular }} {{ currency }}, если оставить заявку по {{ day }} включительно.{% endblocktranslate %}{% endfilter %}
+          {% filter tidy %}{% blocktranslate with price=price.hour|floatformat:"0u" regular=price.regular|floatformat:"0u" currency=price.currency day=price.promo.until|date:day %}Дальше {{ price }} {{ currency }} за занятие вместо {{ regular }} {{ currency }}, если оставить заявку по {{ day }} включительно.{% endblocktranslate %}{% endfilter %}
         </p>
       {% endif %}
 

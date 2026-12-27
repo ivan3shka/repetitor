@@ -54,7 +54,7 @@ class SiteSettings(models.Model):
     about_photo = models.ImageField(_("Фото в «Обо мне»"), upload_to="site/", blank=True)
 
     price_hour_usd = models.DecimalField(
-        _("Цена за час, USD"), max_digits=8, decimal_places=2, default=0
+        _("Цена за академический час, USD"), max_digits=8, decimal_places=2, default=0
     )
     price_note_ru = models.CharField(
         _("Примечание к цене (RU)"), max_length=255, blank=True
@@ -216,7 +216,7 @@ class Direction(SortableItem):
     page_text_es = models.TextField(_("Что делаем на занятиях (ES)"), blank=True)
 
     price_hour = models.DecimalField(
-        _("Цена за час"),
+        _("Цена за академический час"),
         max_digits=8,
         decimal_places=2,
         null=True,

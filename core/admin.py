@@ -19,6 +19,7 @@ from core.forms import (
     AvailabilityAdminForm,
     AvailabilityExceptionAdminForm,
     CancelDaysForm,
+    DurationAdminForm,
     HomeworkAdminForm,
     ResolveRescheduleForm,
     StudentCreationForm,
@@ -463,6 +464,7 @@ class LessonSeriesAdmin(admin.ModelAdmin):
     ему ничего не создаст: строить не из чего.
     """
 
+    form = DurationAdminForm
     list_display = (
         "student",
         "weekday",
@@ -541,6 +543,7 @@ class LessonSeriesAdmin(admin.ModelAdmin):
 class LessonAdmin(admin.ModelAdmin):
     """Список уроков. Нужен домашке: без него нечего искать в поле «Урок»."""
 
+    form = DurationAdminForm
     list_display = ("starts_at_utc", "student", "duration_minutes", "mode", "status")
     list_filter = ("status", "mode", "student")
     search_fields = ("student__full_name", "student__email")

@@ -12,8 +12,8 @@
     "about_text_ru": "Преподаю школьникам математику и информатику.\nНачинаю с диагностики: часто проблема не в теме, на которой ребёнок застрял, а в пробеле парой лет раньше.",
     "about_text_es": "Doy clases de matemática e informática a chicos en edad escolar.\nEmpiezo con un diagnóstico: muchas veces el problema no está en el tema actual, sino en un hueco de un par de años antes.",
     "price_hour_usd": "25.00",
-    "price_note_ru": "60 минут онлайн, один на один",
-    "price_note_es": "60 minutos online, uno a uno",
+    "price_note_ru": "онлайн, один на один",
+    "price_note_es": "online, uno a uno",
     "whatsapp_number": "+5491100000000",
     "telegram_username": "demo_tutor",
     "instagram_url": "",
@@ -64,8 +64,8 @@
       "page_text_es": "Empezamos por los ejercicios que están más cerca y avanzamos hacia los difíciles.\n- Cerramos huecos de años anteriores: fracciones, ecuaciones, fórmulas\n- Practicamos geometría aparte: sin dos puntos de geometría no se aprueba\n- Aprendemos a escribir las soluciones de la segunda parte sin perder puntos\n- Resolvemos exámenes modelo con reloj y revisamos cada error",
       "price_hour": "1200.00",
       "price_currency": "RUB",
-      "price_note_ru": "60 минут онлайн, один на один",
-      "price_note_es": "60 minutos online, uno a uno"
+      "price_note_ru": "онлайн, один на один",
+      "price_note_es": "online, uno a uno"
     },
     {
       "order": 1,
@@ -83,8 +83,8 @@
       "page_text_es": "Empezamos por los primeros diez ejercicios: son sin computadora y dan casi la mitad de los puntos.\n- Sistemas de numeración, lógica, codificación y grafos, siempre con dibujos\n- Python desde cero: condiciones, ciclos y el programa del último ejercicio\n- Planillas, presentación y búsqueda de archivos, directamente en la computadora\n- Resolvemos exámenes modelo con reloj y revisamos cada error",
       "price_hour": "1200.00",
       "price_currency": "RUB",
-      "price_note_ru": "60 минут онлайн, один на один",
-      "price_note_es": "60 minutos online, uno a uno"
+      "price_note_ru": "онлайн, один на один",
+      "price_note_es": "online, uno a uno"
     },
     {
       "order": 2,
@@ -102,8 +102,8 @@
       "page_text_es": "Ayudo cuando el hueco está en la matemática misma y también cuando el chico la sabe, pero se pierde en los enunciados en otro idioma.\n- Vemos los temas y ejercicios de la escuela del chico\n- Cerramos huecos de años anteriores\n- Nos preparamos para las pruebas\n- Si la escuela es en inglés, digo enseguida el término en inglés, para que lo reconozca en clase",
       "price_hour": "25.00",
       "price_currency": "USD",
-      "price_note_ru": "60 минут онлайн, один на один",
-      "price_note_es": "60 minutos online, uno a uno"
+      "price_note_ru": "онлайн, один на один",
+      "price_note_es": "online, uno a uno"
     }
   ],
   "faq": [
@@ -198,9 +198,9 @@
     {
       "order": 11,
       "question_ru": "Как проходит первое занятие?",
-      "answer_ru": "Час на диагностику: смотрим, что уже получается и где пробел. В конце рассказываю, что увидел и какой план предлагаю.",
+      "answer_ru": "Смотрим, что уже получается и где пробел. В конце рассказываю, что увидел и какой план предлагаю.",
       "question_es": "¿Cómo es la primera clase?",
-      "answer_es": "Una hora de diagnóstico: vemos qué ya sale y dónde está el hueco. Al final cuento lo que vi y qué plan propongo.",
+      "answer_es": "Vemos qué ya sale y dónde está el hueco. Al final cuento lo que vi y qué plan propongo.",
       "direction": null
     },
     {

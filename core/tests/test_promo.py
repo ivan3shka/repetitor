@@ -93,7 +93,7 @@ class PromoTests(TestCase):
         with at(2027, 1, 5, 12):
             self.assertNotIn("promo-", self.page("/ru/school/"))
             # Цены разные — на главной ссылки на страницы, а не одна из цифр.
-            self.assertIn("цена за час зависит от программы", self.page("/ru/"))
+            self.assertIn("цена зависит от программы", self.page("/ru/"))
 
     def test_without_promo_the_common_price_is_on_the_home_page(self):
         SiteSettings.objects.update(promo_price=None)
@@ -111,6 +111,14 @@ class PromoTests(TestCase):
         self.assertEqual(self.page().count(button), 1)
         SiteSettings.objects.update(is_accepting_students=False)
         self.assertNotIn(button, self.page())
+
+    def test_price_is_named_an_academic_hour(self):
+        """Просто «час» значил бы 60 минут, а занятие короче."""
+        for moment in ((2027, 1, 5, 12), (2027, 2, 5, 12)):
+            with self.subTest(moment=moment), at(*moment):
+                self.assertIn("за академический час", self.page())
+                self.assertNotIn("/ час", self.page())
+                self.assertIn("por hora académica", self.page("/es/oge/"))
 
     def test_promo_must_have_an_end(self):
         site = SiteSettings.load()

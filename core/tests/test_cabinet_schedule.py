@@ -352,7 +352,7 @@ class LessonCardTests(TestCase):
         response = self.client.get(reverse("lesson", args=[lesson.pk]))
 
         self.assertContains(response, "17:00")  # начало в поясе ученика
-        self.assertContains(response, "18:00")  # конец: урок на 60 минут
+        self.assertContains(response, "17:45")  # конец: академический час
         self.assertContains(response, "Онлайн")
         self.assertContains(response, "https://meet.example.com/anna")
 

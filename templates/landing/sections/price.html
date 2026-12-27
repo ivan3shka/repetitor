@@ -18,7 +18,7 @@
       </div>
       {% if not price %}
         <div class="self-end">
-          <p class="max-w-[28ch] text-d3 font-semibold">{% translate "Дальше цена за час зависит от программы" %}</p>
+          <p class="max-w-[28ch] text-d3 font-semibold">{% translate "Дальше цена зависит от программы" %}</p>
           <div class="mt-5 flex flex-wrap gap-3">
             {% for direction in directions %}
               {% if direction.slug %}
@@ -35,10 +35,11 @@
         <p class="flex items-end gap-3">
           {# Без разделителя разрядов: «1200 ₽», крупная цифра читается и так. #}
           <span class="display {% if price.hour >= 1000 %}display-price-long{% else %}display-price{% endif %} tabular-nums">{{ price.hour|floatformat:"0u" }}</span>
-          <span class="text-d3 font-semibold">{{ price.currency }} / {% translate "час" %}</span>
+          <span class="text-d3 font-semibold">{{ price.currency }}</span>
         </p>
+        <p class="mt-5 text-lead">{% translate "за академический час" %}</p>
         {% endif %}
-        {% if price_note %}<p class="mt-5 max-w-[34ch] text-lead">{{ price_note|tidy }}</p>{% endif %}
+        {% if price_note %}<p class="mt-1 max-w-[34ch] text-lead">{{ price_note|tidy }}</p>{% endif %}
         {% if settings.is_accepting_students %}
           <a href="#lead" class="btn btn-blue mt-7 text-lead">{% translate "Начать с бесплатного занятия" %}</a>
         {% endif %}

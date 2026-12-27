@@ -28,7 +28,13 @@ from core.models import (
     SiteSettings,
 )
 from core.tests.base import TestCase
-from core.tests.factories import make_hold, make_lesson, make_student, make_tutor
+from core.tests.factories import (
+    make_hold,
+    make_lesson,
+    make_series,
+    make_student,
+    make_tutor,
+)
 
 UTC = ZoneInfo("UTC")
 
@@ -321,6 +327,16 @@ class LessonSeriesAdminTests(TestCase):
         ]:
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_sixty_minutes_are_left_only_in_old_series(self):
+        new = self.client.get(reverse("admin:core_lessonseries_add"))
+        self.assertNotContains(new, '<option value="60"')
+
+        old = make_series(self.student, duration_minutes=Duration.OLD_HOUR)
+        page = self.client.get(
+            reverse("admin:core_lessonseries_change", args=[old.pk])
+        )
+        self.assertContains(page, '<option value="60" selected>')
 
     def test_creating_a_series_builds_the_lessons(self):
         response = self.client.post(

@@ -47,8 +47,23 @@ class Weekday(models.IntegerChoices):
 
 
 class Duration(models.IntegerChoices):
-    SHORT = 60, _("60 минут")
+    SHORT = 45, _("45 минут")
     LONG = 90, _("90 минут")
+    # Только у договорённостей, заведённых раньше. Для новых не предлагаем.
+    OLD_HOUR = 60, _("60 минут")
+
+    @classmethod
+    def offered(cls, current=None):
+        """Что предлагать в форме. Прежние 60 минут — только там, где они уже стоят.
+
+        Без этого браузер молча подставил бы в старую серию первую длительность
+        из списка, и правка времени заодно укоротила бы занятия.
+        """
+        return [
+            choice
+            for choice in cls.choices
+            if choice[0] != cls.OLD_HOUR or current == cls.OLD_HOUR
+        ]
 
 
 class LessonStatus(models.TextChoices):

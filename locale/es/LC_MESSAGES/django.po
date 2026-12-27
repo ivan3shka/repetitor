@@ -113,8 +113,8 @@ msgstr "¿Cambiaste de planes? Podés mover o cancelar la clase desde tu cuenta 
 msgid "Цена"
 msgstr "Precio"
 
-msgid "час"
-msgstr "hora"
+msgid "за академический час"
+msgstr "por hora académica"
 
 msgid "Первое занятие: диагностика и план"
 msgstr "Primera clase: diagnóstico y plan"
@@ -257,8 +257,8 @@ msgstr "VK"
 msgid "Почта"
 msgstr "Correo"
 
-msgid "Дальше цена за час зависит от программы"
-msgstr "Después, el precio por hora depende del programa"
+msgid "Дальше цена зависит от программы"
+msgstr "Después, el precio depende del programa"
 
 msgid "Что делаем на занятиях"
 msgstr "Qué hacemos en las clases"
@@ -468,8 +468,8 @@ msgstr "Se puede preguntar entre clases. Si es más cómodo, también por el bot
 msgid "Ближайший урок"
 msgstr "Próxima clase"
 
-msgid "вторник, онлайн, 60 минут"
-msgstr "martes, online, 60 minutos"
+msgid "вторник, онлайн"
+msgstr "martes, online"
 
 msgid "уроков"
 msgstr "clases"
@@ -630,8 +630,8 @@ msgid "Начать с бесплатного занятия"
 msgstr "Empezar con la clase gratis"
 
 #, python-format
-msgid "Дальше %(price)s %(currency)s за час вместо %(regular)s %(currency)s, если оставить заявку по %(day)s включительно."
-msgstr "Después, %(price)s %(currency)s por hora en lugar de %(regular)s %(currency)s, si mandás la solicitud hasta el %(day)s inclusive."
+msgid "Дальше %(price)s %(currency)s за занятие вместо %(regular)s %(currency)s, если оставить заявку по %(day)s включительно."
+msgstr "Después, %(price)s %(currency)s por clase en lugar de %(regular)s %(currency)s, si mandás la solicitud hasta el %(day)s inclusive."
 
 #, python-format
 msgid "Цена по акции: %(price)s %(currency)s"

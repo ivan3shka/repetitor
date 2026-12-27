@@ -417,6 +417,18 @@ class SeriesPagesTests(TestCase):
         # Ученика у правки не спрашивают: серия принадлежит человеку.
         self.assertNotIn("student", response.context["form"].fields)
 
+    def test_new_series_offers_only_academic_hours(self):
+        page = self.client.get(reverse("tutor_series_new"))
+        self.assertContains(page, '<option value="45" selected>')
+        self.assertContains(page, '<option value="90">')
+        self.assertNotContains(page, '<option value="60"')
+
+    def test_old_hour_long_series_keeps_its_length_in_the_form(self):
+        """Правка времени не должна заодно укоротить старую договорённость."""
+        series = make_series(self.student, duration_minutes=Duration.OLD_HOUR)
+        page = self.client.get(reverse("tutor_series", args=[series.pk]))
+        self.assertContains(page, '<option value="60" selected>')
+
     def test_edit_applies_the_change(self):
         series = make_series(
             self.student,

@@ -725,7 +725,7 @@ class TutorLessonForm(forms.Form):
     )
     duration_minutes = forms.TypedChoiceField(
         label=_("Длительность"),
-        choices=Duration.choices,
+        choices=Duration.offered(),
         coerce=int,
         initial=Duration.SHORT,
         widget=forms.Select(attrs={"class": INPUT_CLASSES}),
@@ -966,7 +966,7 @@ class TutorSeriesForm(forms.Form):
     )
     duration_minutes = forms.TypedChoiceField(
         label=_("Длительность"),
-        choices=Duration.choices,
+        choices=Duration.offered(),
         coerce=int,
         initial=Duration.SHORT,
         widget=forms.Select(attrs={"class": INPUT_CLASSES}),
@@ -1008,11 +1008,25 @@ class TutorSeriesForm(forms.Form):
             return
 
         del self.fields["student"]
+        self.fields["duration_minutes"].choices = Duration.offered(
+            series.duration_minutes
+        )
         self.fields["start"].label = _("Применить с")
         self.fields["start"].help_text = _(
             "До этой даты расписание останется прежним: прошедшие и уже "
             "перенесённые уроки правка не трогает."
         )
+
+
+class DurationAdminForm(forms.ModelForm):
+    """Серия или урок в админке: длительности те же, что в кабинете."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "duration_minutes" in self.fields:
+            self.fields["duration_minutes"].choices = Duration.offered(
+                self.instance.duration_minutes
+            )
 
 
 class HomeworkAdminForm(forms.ModelForm):

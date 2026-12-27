@@ -39,7 +39,7 @@ class DirectionPageTests(TestCase):
         oge = self.client.get("/ru/oge/")
         self.assertContains(oge, "ОГЭ по математике без паники")
         self.assertContains(oge, ">1200</span>")
-        self.assertContains(oge, "₽ / час")
+        self.assertContains(oge, "за академический час")
         self.assertContains(oge, "Когда экзамен?")
         self.assertNotContains(oge, "Ребёнку нет 13 лет")
         # Общий вопрос есть на обеих страницах.
@@ -47,7 +47,7 @@ class DirectionPageTests(TestCase):
 
         school = self.client.get("/ru/school/")
         self.assertContains(school, "Школьная математика понятным языком")
-        self.assertContains(school, "USD / час")
+        self.assertContains(school, "USD</span>")
         self.assertContains(school, "Ребёнку нет 13 лет")
         self.assertContains(school, "Как проходит первое занятие?")
         self.assertNotContains(school, "Когда экзамен?")
@@ -72,7 +72,7 @@ class DirectionPageTests(TestCase):
 
     def test_own_prices_are_not_mixed_on_the_home_page(self):
         home = self.client.get("/ru/")
-        self.assertContains(home, "цена за час зависит от программы")
+        self.assertContains(home, "цена зависит от программы")
         # Крупная цифра на главной одна: бесплатное первое занятие.
         self.assertEqual(home.content.decode().count("display-price"), 1)
 
