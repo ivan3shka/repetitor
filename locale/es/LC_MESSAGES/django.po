@@ -598,3 +598,41 @@ msgstr "La computadora guarda los números con ceros y unos. El número es la ca
 
 msgid "Нажимайте на фигуры: каждая включает свой разряд."
 msgstr "Tocá las figuras: cada una enciende su dígito."
+
+msgid "j E"
+msgstr "j \\d\\e F"
+
+msgid "Цена по акции"
+msgstr "Precio promocional"
+
+msgid "вместо"
+msgstr "en lugar de"
+
+msgid "сегодня последний день"
+msgstr "hoy es el último día"
+
+#, python-format
+msgid "по %(day)s"
+msgstr "hasta el %(day)s"
+
+msgid "Обычная цена"
+msgstr "Precio habitual"
+
+#, python-format
+msgid "Экономия %(saving)s %(currency)s на каждом уроке"
+msgstr "Ahorrás %(saving)s %(currency)s en cada clase"
+
+#, python-format
+msgid "С %(day)s новым ученикам — %(regular)s %(currency)s."
+msgstr "Desde el %(day)s, para alumnos nuevos: %(regular)s %(currency)s."
+
+msgid "Начать с бесплатного занятия"
+msgstr "Empezar con la clase gratis"
+
+#, python-format
+msgid "Дальше %(price)s %(currency)s за час вместо %(regular)s %(currency)s, если оставить заявку по %(day)s включительно."
+msgstr "Después, %(price)s %(currency)s por hora en lugar de %(regular)s %(currency)s, si mandás la solicitud hasta el %(day)s inclusive."
+
+#, python-format
+msgid "Цена по акции: %(price)s %(currency)s"
+msgstr "Precio promocional: %(price)s %(currency)s"

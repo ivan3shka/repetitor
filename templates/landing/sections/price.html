@@ -1,19 +1,22 @@
 {% load i18n landing %}
-{# Цену готовит вьюха: у направления может быть своя цена и валюта. #}
+{# Цену считает services.lesson_price: своя у направления, общая или по акции. #}
 <section id="price" class="bg-sun text-ink">
   <div class="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-24">
 
     <h2 class="display display-section">{% translate "Цена" %}</h2>
 
     <div class="mt-10 grid gap-12 md:mt-14 md:grid-cols-2 md:gap-8">
-      <div>
+      <div{% if price.promo %} class="flex justify-between gap-6 md:block"{% endif %}>
+        <div>
         <p class="flex items-end gap-3">
           <span class="display display-price tabular-nums">0</span>
-          <span class="text-d3 font-semibold">{{ price.currency }}</span>
+          <span class="text-d3 font-semibold">{% firstof price.currency "USD" %}</span>
         </p>
         <p class="mt-5 max-w-[28ch] text-lead">{% translate "Первое занятие: диагностика и план" %}</p>
+        </div>
+        {% if price.promo %}{% include "landing/partials/promo_tree.html" %}{% endif %}
       </div>
-      {% if has_own_prices %}
+      {% if not price %}
         <div class="self-end">
           <p class="max-w-[28ch] text-d3 font-semibold">{% translate "Дальше цена за час зависит от программы" %}</p>
           <div class="mt-5 flex flex-wrap gap-3">
@@ -24,6 +27,11 @@
             {% endfor %}
           </div>
         </div>
+      {% elif price.promo %}
+        <div>
+          {% include "landing/partials/promo_price.html" %}
+          {% if price_note %}<p class="mt-5 text-base">{{ price_note|tidy }}</p>{% endif %}
+        </div>
       {% else %}
       <div>
         <p class="flex items-end gap-3">
@@ -31,7 +39,7 @@
           <span class="display {% if price.hour >= 1000 %}display-price-long{% else %}display-price{% endif %} tabular-nums">{{ price.hour|floatformat:"0u" }}</span>
           <span class="text-d3 font-semibold">{{ price.currency }} / {% translate "час" %}</span>
         </p>
-        {% if price.note %}<p class="mt-5 max-w-[34ch] text-lead">{{ price.note|tidy }}</p>{% endif %}
+        {% if price_note %}<p class="mt-5 max-w-[34ch] text-lead">{{ price_note|tidy }}</p>{% endif %}
       </div>
       {% endif %}
     </div>

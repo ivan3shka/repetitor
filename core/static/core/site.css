@@ -136,6 +136,24 @@ body { background: var(--paper); font-optical-sizing: auto; }
 .proof-handle:hover .ring, .proof-handle.is-dragging .ring { r: 14px; }
 .proof-handle:focus-visible .ring { stroke: var(--blue); stroke-width: 6; }
 
+/* --- Лендинг: акция ------------------------------------------------------ */
+
+.promo-strip {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem .9rem;
+  padding: .55rem 1rem; background: var(--sun); color: var(--ink);
+  font-size: 15px; line-height: 1.45; text-align: center;
+}
+.promo-strip:hover { background: var(--ink); color: #fff; }
+.promo-strip s { margin-left: .3rem; text-decoration-color: var(--pen); text-decoration-thickness: 2px; }
+.promo-strip:hover s { text-decoration-color: currentColor; }
+.promo-label { display: inline-block; padding: .45rem .9rem; background: var(--ink); color: #fff; font-weight: 600; }
+.promo-old {
+  font-size: clamp(2rem, 4vw, 3rem); font-weight: 600; line-height: 1; letter-spacing: -.03em;
+  text-decoration-color: var(--pen); text-decoration-thickness: 4px;
+}
+.promo-tree { flex: none; align-self: flex-end; width: clamp(6.5rem, 17vw, 15rem); height: auto; }
+@media (min-width: 768px) { .promo-tree { margin-top: 2.5rem; } }
+
 /* --- Лендинг: число из нулей и единиц ----------------------------------- */
 
 /* Доли столбцов равны ширине фигур в клетках: 4, 2, 2, 1 и 1. */

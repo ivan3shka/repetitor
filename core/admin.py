@@ -114,6 +114,19 @@ class SiteSettingsAdmin(CleanPhotosMixin, admin.ModelAdmin):
         ),
         (_("Цена"), {"fields": ("price_hour_usd", "price_note_ru", "price_note_es")}),
         (
+            _("Акция"),
+            {
+                "fields": (
+                    "promo_price",
+                    "promo_until",
+                    "promo_title_ru",
+                    "promo_title_es",
+                    "promo_note_ru",
+                    "promo_note_es",
+                )
+            },
+        ),
+        (
             _("Контакты"),
             {
                 "fields": (

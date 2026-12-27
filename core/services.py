@@ -10,6 +10,7 @@ from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from hashlib import sha256
 # monotonic, а не time.now(): считаем длительность захода, и переводу часов
 # на неё влиять не должно. Имя time в этом модуле уже занято datetime.time.
@@ -37,6 +38,7 @@ from core.choices import (
     ActionKind,
     AuthorRole,
     AvailabilityMode,
+    Currency,
     Duration,
     ExceptionType,
     LessonStatus,
@@ -56,6 +58,7 @@ from core.models import (
     Availability,
     AvailabilityException,
     BotDraft,
+    Direction,
     Homework,
     Lead,
     Lesson,
@@ -73,6 +76,76 @@ from core.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# Акцию закрываем по Москве: большинство учеников живёт по этому времени.
+PROMO_TIMEZONE = ZoneInfo("Europe/Moscow")
+PROMO_LAST_DAYS = 7
+
+
+@dataclass(frozen=True)
+class Promo:
+    """Действующая акция: цена, последний день и день, когда вернётся обычная."""
+
+    price: Decimal
+    until: date
+    after: date
+    is_last_days: bool
+    is_last_day: bool
+
+
+@dataclass(frozen=True)
+class Price:
+    """Цена часа, какой её видит посетитель. regular — обычная, если идёт акция."""
+
+    hour: Decimal
+    currency: str
+    regular: Decimal | None = None
+    promo: Promo | None = None
+
+    @property
+    def saving(self):
+        return self.regular - self.hour if self.promo else None
+
+
+def current_promo(site=None):
+    """Акция, если она идёт сейчас. Последний день действует целиком."""
+    site = site or SiteSettings.load()
+    if site.promo_price is None or site.promo_until is None:
+        return None
+    left = (site.promo_until - timezone.now().astimezone(PROMO_TIMEZONE).date()).days
+    if left < 0:
+        return None
+    return Promo(
+        price=site.promo_price,
+        until=site.promo_until,
+        after=site.promo_until + timedelta(days=1),
+        is_last_days=left < PROMO_LAST_DAYS,
+        is_last_day=left == 0,
+    )
+
+
+def lesson_price(direction=None, site=None):
+    """Цена часа для направления, а без своей цены — общая. С учётом акции."""
+    site = site or SiteSettings.load()
+    if direction is not None and direction.price_hour is not None:
+        hour, currency = direction.price_hour, Currency(direction.price_currency)
+    else:
+        hour, currency = site.price_hour_usd, Currency.USD
+    promo = current_promo(site)
+    if promo and currency == Currency.RUB and hour > promo.price:
+        return Price(promo.price, str(currency.label), regular=hour, promo=promo)
+    return Price(hour, str(currency.label))
+
+
+def common_price(site=None):
+    """Одна цена на все страницы. None — у направлений они разные."""
+    site = site or SiteSettings.load()
+    pages = Direction.objects.exclude(slug=None)
+    prices = {lesson_price(direction, site) for direction in pages}
+    if not prices:
+        return lesson_price(site=site)
+    return prices.pop() if len(prices) == 1 else None
 
 
 @transaction.atomic
@@ -105,6 +178,12 @@ def create_lead(ip="", **fields):
     return lead
 
 
+def _promised_price(lead):
+    """Цена по акции, которую человек видел, когда оставлял заявку, или None."""
+    price = lesson_price(lead.direction) if lead.direction else common_price()
+    return price if price and price.promo else None
+
+
 def notify_tutor_about_lead(lead):
     """Положить в очередь уведомление репетитору о новой заявке (§10 ТЗ)."""
     tutor = get_tutor()
@@ -115,7 +194,7 @@ def notify_tutor_about_lead(lead):
         tutor,
         NotificationKind.NEW_LEAD,
         f"lead:{lead.pk}",
-        notifications.new_lead(tutor, lead),
+        notifications.new_lead(tutor, lead, _promised_price(lead)),
     )
 
 

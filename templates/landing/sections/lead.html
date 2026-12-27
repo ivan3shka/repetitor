@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n landing %}
 <section id="lead" class="on-blue bg-blue text-white">
   <div class="mx-auto grid max-w-7xl gap-10 px-4 py-16 md:px-8 md:py-28 lg:grid-cols-[1fr_1.15fr] lg:gap-20">
 
@@ -7,6 +7,13 @@
       <p class="mt-6 max-w-[40ch] text-lead text-white/90">
         {% translate "Первое занятие бесплатное: смотрим, где именно пробел, и составляем план." %}
       </p>
+
+      {% if price.promo %}
+        {% translate "j E" as day %}
+        <p class="mt-6 max-w-[40ch] border-l-4 border-sun pl-4 text-lead">
+          {% filter tidy %}{% blocktranslate with price=price.hour|floatformat:"0u" regular=price.regular|floatformat:"0u" currency=price.currency day=price.promo.until|date:day %}Дальше {{ price }} {{ currency }} за час вместо {{ regular }} {{ currency }}, если оставить заявку по {{ day }} включительно.{% endblocktranslate %}{% endfilter %}
+        </p>
+      {% endif %}
 
       {# Кому проще написать напрямую — две прямые кнопки рядом с формой. #}
       {% if settings.whatsapp_number or settings.telegram_username or settings.vk_url or settings.contact_email %}

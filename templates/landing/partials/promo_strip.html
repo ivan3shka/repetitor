@@ -1,0 +1,11 @@
+{% load i18n landing %}
+{# Полоса над шапкой: видна сразу и уезжает при прокрутке, экран не занимает. #}
+{% translate "j E" as day %}
+<a href="#price" class="promo-strip">
+  <span class="font-semibold">{% firstof settings|loc:"promo_title" _("Цена по акции") %}</span>
+  <span class="whitespace-nowrap">
+    <b>{{ price.hour|floatformat:"0u" }} {{ price.currency }}</b>
+    <s><span class="sr-only">{% translate "вместо" %} </span>{{ price.regular|floatformat:"0u" }} {{ price.currency }}</s>
+  </span>
+  <span class="whitespace-nowrap">{% if price.promo.is_last_day %}{% translate "сегодня последний день" %}{% else %}{% blocktranslate with day=price.promo.until|date:day %}по {{ day }}{% endblocktranslate %}{% endif %}</span>
+</a>

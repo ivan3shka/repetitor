@@ -22,20 +22,20 @@ def _landing_context(request, direction=None):
     направления свои заголовок, цена и вопросы, остальное общее.
     """
     site = SiteSettings.load()
+    # На главной цена есть, только если она одна на все страницы: рубли и
+    # доллары рядом путают. Иначе вместо цифры ссылки на страницы.
+    price = (
+        services.common_price(site)
+        if direction is None
+        else services.lesson_price(direction, site)
+    )
     context = {
         "settings": site,
         "page": direction,
         "hero_title": loc(site, "hero_title"),
         "hero_subtitle": loc(site, "hero_subtitle"),
-        "price": {
-            "hour": site.price_hour_usd,
-            "currency": "USD",
-            "note": loc(site, "price_note"),
-        },
-        # Есть свои цены — на главной вместо одной цифры ссылки на страницы:
-        # цена в рублях и цена в долларах рядом только путают.
-        "has_own_prices": direction is None
-        and Direction.objects.exclude(slug=None).exclude(price_hour=None).exists(),
+        "price": price,
+        "price_note": loc(site, "price_note"),
         "credentials": CredentialItem.objects.all(),
         "directions": Direction.objects.all(),
         "faq_items": FaqItem.objects.filter(direction=None),
@@ -52,11 +52,7 @@ def _landing_context(request, direction=None):
         context["hero_title"] = loc(direction, "page_title") or loc(direction, "title")
         context["hero_subtitle"] = loc(direction, "page_subtitle") or loc(direction, "text")
         if direction.price_hour is not None:
-            context["price"] = {
-                "hour": direction.price_hour,
-                "currency": direction.get_price_currency_display(),
-                "note": loc(direction, "price_note"),
-            }
+            context["price_note"] = loc(direction, "price_note")
         context["exam"] = EXAMS.get(direction.slug)
         # Сначала вопросы про само направление, потом общие.
         context["faq_items"] = FaqItem.objects.filter(

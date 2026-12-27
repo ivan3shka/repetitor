@@ -223,7 +223,8 @@ def review_invite(reader):
 # --- Репетитору ---------------------------------------------------------------
 
 
-def new_lead(reader, lead):
+def new_lead(reader, lead, promised=None):
+    """promised — цена по акции: её человеку обещал сайт, и её надо сдержать."""
     with user_context(reader):
         lines = [
             gettext("Заявка с сайта: %(name)s") % {"name": lead.name},
@@ -231,6 +232,11 @@ def new_lead(reader, lead):
         ]
         if lead.direction:
             lines.append(loc(lead.direction, "title"))
+        if promised:
+            lines.append(
+                gettext("Цена по акции: %(price)s %(currency)s")
+                % {"price": f"{promised.hour:.0f}", "currency": promised.currency}
+            )
         if lead.goal:
             lines.append(_preview(lead.goal))
         return "\n".join(lines)

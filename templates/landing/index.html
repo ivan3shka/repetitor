@@ -14,6 +14,11 @@
 <script src="{% static 'core/landing.js' %}" defer></script>
 {% endblock %}
 
+{% block header %}
+  {% if price.promo %}{% include "landing/partials/promo_strip.html" %}{% endif %}
+  {{ block.super }}
+{% endblock %}
+
 {% comment %}
   Одна страница на два случая: главная и страница направления (page).
   Отличается только вторая секция: список направлений или программа занятий.

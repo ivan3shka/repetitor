@@ -4,6 +4,7 @@
 """
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -62,6 +63,40 @@ class SiteSettings(models.Model):
         _("Примечание к цене (ES)"), max_length=255, blank=True
     )
 
+    # Акция: временная цена вместо обычной. Обычная остаётся в направлениях и
+    # после срока возвращается на сайт сама, поэтому перечёркнутая цена честная.
+    promo_price = models.DecimalField(
+        _("Цена по акции, ₽"),
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_(
+            "Заменит на сайте все цены в рублях, которые выше неё. Пусто — акции нет"
+        ),
+    )
+    promo_until = models.DateField(
+        _("Последний день акции"),
+        null=True,
+        blank=True,
+        help_text=_(
+            "В полночь по Москве сайт сам вернёт обычную цену. "
+            "Перечёркнутой показываем только цену, которая потом правда будет"
+        ),
+    )
+    promo_title_ru = models.CharField(
+        _("Название акции (RU)"), max_length=60, blank=True
+    )
+    promo_title_es = models.CharField(
+        _("Название акции (ES)"), max_length=60, blank=True
+    )
+    promo_note_ru = models.CharField(
+        _("Условия акции (RU)"), max_length=255, blank=True
+    )
+    promo_note_es = models.CharField(
+        _("Условия акции (ES)"), max_length=255, blank=True
+    )
+
     whatsapp_number = models.CharField(_("WhatsApp"), max_length=32, blank=True)
     telegram_username = models.CharField(_("Telegram"), max_length=64, blank=True)
     instagram_url = models.URLField(_("Instagram"), blank=True)
@@ -99,6 +134,11 @@ class SiteSettings(models.Model):
 
     def __str__(self):
         return "Настройки сайта"
+
+    def clean(self):
+        # Скидка без конца — это уже не скидка, а неправда в рекламе.
+        if self.promo_price is not None and self.promo_until is None:
+            raise ValidationError({"promo_until": _("Укажите, до какого дня акция")})
 
     def save(self, *args, **kwargs):
         # Запись всегда одна: жёстко держим pk=1, сколько бы раз ни сохраняли.
