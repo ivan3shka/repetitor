@@ -21,6 +21,3 @@
   {% filter tidy %}{% blocktranslate with day=price.promo.after|date:day regular=price.regular|floatformat:"0u" currency=price.currency %}С {{ day }} новым ученикам — {{ regular }} {{ currency }}.{% endblocktranslate %}{% endfilter %}
   {{ settings|loc:"promo_note"|tidy }}
 </p>
-{% if settings.is_accepting_students %}
-  <a href="#lead" class="btn btn-blue mt-7 text-lead">{% translate "Начать с бесплатного занятия" %}</a>
-{% endif %}

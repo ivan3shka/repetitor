@@ -97,7 +97,20 @@ class PromoTests(TestCase):
 
     def test_without_promo_the_common_price_is_on_the_home_page(self):
         SiteSettings.objects.update(promo_price=None)
-        self.assertIn(">2000</span>", self.page("/ru/"))
+        page = self.page("/ru/")
+        self.assertIn(">2000</span>", page)
+        for trace in ("promo-", "</s>", "Экономия"):
+            with self.subTest(trace=trace):
+                self.assertNotIn(trace, page)
+
+    def test_button_under_the_price_does_not_depend_on_the_promo(self):
+        button = "Начать с бесплатного занятия"
+        with at(2027, 1, 5, 12):
+            self.assertEqual(self.page().count(button), 1)
+        SiteSettings.objects.update(promo_price=None)
+        self.assertEqual(self.page().count(button), 1)
+        SiteSettings.objects.update(is_accepting_students=False)
+        self.assertNotIn(button, self.page())
 
     def test_promo_must_have_an_end(self):
         site = SiteSettings.load()
