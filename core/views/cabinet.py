@@ -84,6 +84,9 @@ class ScheduleView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["weeks"] = services.schedule_weeks(self.request.user)
+        # Табличка абонемента: прошло, осталось, когда платить (§17 ТЗ).
+        context["balance"] = services.subscription_balance(self.request.user)
+        context["lessons_done"] = services.lessons_done(self.request.user)
         context.update(_past_page(self.request.user))
         # Отменённые уроки в расписание не попадают, но пока их можно вернуть,
         # до карточки нужен путь (§5 ТЗ).

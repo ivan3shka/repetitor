@@ -35,6 +35,7 @@ from core.forms import (
     TutorLessonNotesForm,
     TutorNotesForm,
     TutorSeriesForm,
+    TutorSubscriptionForm,
     TutorWindowForm,
 )
 from core.models import Homework
@@ -54,6 +55,8 @@ class TutorHomeView(TutorOnlyMixin, TemplateView):
         # Запросы — первым делом: пока репетитор молчит, у ученика в
         # расписании висит неясность, а слот держится и никому не достаётся.
         context["requests"] = services.pending_requests()
+        # Без отметки урок не попадёт в абонемент (§17 ТЗ).
+        context["unmarked"] = services.unmarked_lessons()
         context["overlaps"] = services.overlapping_lessons()[:OVERLAPS_SHOWN]
         # Два дня: сегодня и завтра. День считается по поясу репетитора —
         # вечерний урок иначе уезжает во «вчера» (§15 ТЗ).
@@ -491,6 +494,22 @@ class TutorLessonDoneView(TutorLessonMixin, View):
             messages.error(request, " ".join(error.messages))
         else:
             messages.success(request, _("Урок отмечен проведённым."))
+        # С «Сегодня» отмечают по нескольку уроков подряд: туда и возвращаем.
+        if request.POST.get("back") == "today":
+            return redirect("tutor_home")
+        return redirect(self.get_success_url())
+
+
+class TutorLessonUndoDoneView(TutorLessonMixin, View):
+    """Снять ошибочную отметку «проведён». Только POST: меняет счёт занятий."""
+
+    def post(self, request, pk):
+        try:
+            services.undo_lesson_done(self.lesson)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(request, _("Отметка снята, урок больше не считается."))
         return redirect(self.get_success_url())
 
 
@@ -607,6 +626,76 @@ class TutorLessonCreateView(TutorOnlyMixin, FormView):
 
         messages.success(self.request, _("Урок поставлен."))
         return redirect("tutor_lesson", pk=lesson.pk)
+
+
+# --- Абонементы. §17 ТЗ --------------------------------------------------------
+
+
+class TutorSubscriptionView(TutorOnlyMixin, FormView):
+    """Вписать оплату ученика или исправить уже вписанную.
+
+    Адресов два, а страница одна: у новой оплаты в адресе ученик, у
+    существующей — номер абонемента, и ученик берётся из него.
+    """
+
+    form_class = TutorSubscriptionForm
+    template_name = "cabinet/tutor/subscription_form.html"
+
+    @cached_property
+    def subscription(self):
+        if "student_pk" in self.kwargs:
+            return None
+        subscription = services.get_subscription(self.kwargs["pk"])
+        if subscription is None:
+            raise Http404
+        return subscription
+
+    @cached_property
+    def student(self):
+        if self.subscription is not None:
+            return self.subscription.student
+        student = services.any_student(self.kwargs["student_pk"])
+        if student is None:
+            raise Http404
+        return student
+
+    def get_initial(self):
+        if self.subscription is None:
+            return {"starts_on": services.subscription_start_hint(self.student)}
+        return {
+            "lessons": self.subscription.lessons,
+            "starts_on": self.subscription.starts_on,
+            "next_payment_on": self.subscription.next_payment_on,
+        }
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["student"] = self.student
+        context["subscription"] = self.subscription
+        return context
+
+    def form_valid(self, form):
+        try:
+            services.save_subscription(
+                self.student, subscription=self.subscription, **form.cleaned_data
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Абонемент сохранён."))
+        return redirect("tutor_student", pk=self.student.pk)
+
+
+class TutorSubscriptionDeleteView(TutorOnlyMixin, View):
+    """Убрать ошибочную оплату. Только POST."""
+
+    def post(self, request, pk):
+        subscription = services.get_subscription(pk)
+        if subscription is None:
+            raise Http404
+        services.delete_subscription(subscription)
+        messages.success(request, _("Абонемент удалён."))
+        return redirect("tutor_student", pk=subscription.student_id)
 
 
 # --- Серии занятий. §16 ТЗ ----------------------------------------------------

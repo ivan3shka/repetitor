@@ -33,6 +33,7 @@ from core.models import (
     SiteSettings,
     User,
 )
+from core.models.payments import MAX_SUBSCRIPTION_LESSONS
 
 # Одинаковое оформление полей: белый фон, обводка, при фокусе рамка потолще.
 # Утолщение рисуем внутренней тенью, а не увеличением border с 1px до 2px:
@@ -1025,6 +1026,35 @@ class TutorSeriesForm(forms.Form):
             "До этой даты расписание останется прежним: прошедшие и уже "
             "перенесённые уроки правка не трогает."
         )
+
+
+class TutorSubscriptionForm(forms.Form):
+    """Оплата абонемента: сколько занятий, с какой даты, когда следующая. §17 ТЗ."""
+
+    lessons = forms.IntegerField(
+        label=_("Сколько занятий оплачено"),
+        min_value=1,
+        max_value=MAX_SUBSCRIPTION_LESSONS,
+        widget=forms.NumberInput(attrs={"class": INPUT_CLASSES, "inputmode": "numeric"}),
+        help_text=_("Один урок считается за одно занятие, сколько бы он ни длился."),
+    )
+    starts_on = forms.DateField(
+        label=_("Считать уроки с"),
+        input_formats=[DATE_LOCAL, "%d.%m.%Y"],
+        widget=forms.DateInput(
+            attrs={"class": INPUT_CLASSES, "type": "date"}, format=DATE_LOCAL
+        ),
+        help_text=_("Уроки до этой даты в абонемент не попадут."),
+    )
+    next_payment_on = forms.DateField(
+        label=_("Следующая оплата"),
+        required=False,
+        input_formats=[DATE_LOCAL, "%d.%m.%Y"],
+        widget=forms.DateInput(
+            attrs={"class": INPUT_CLASSES, "type": "date"}, format=DATE_LOCAL
+        ),
+        help_text=_("Ученик увидит эту дату. Можно оставить пустой."),
+    )
 
 
 class DurationAdminForm(forms.ModelForm):

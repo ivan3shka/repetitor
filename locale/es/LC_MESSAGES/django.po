@@ -636,3 +636,138 @@ msgstr "Después, %(price)s %(currency)s por clase en lugar de %(regular)s %(cur
 #, python-format
 msgid "Цена по акции: %(price)s %(currency)s"
 msgstr "Precio promocional: %(price)s %(currency)s"
+
+msgid "Абонемент"
+msgstr "Abono"
+
+msgid "Прошло занятий"
+msgstr "Clases dadas"
+
+msgid "Осталось занятий"
+msgstr "Clases restantes"
+
+msgid "Следующая оплата"
+msgstr "Próximo pago"
+
+#, python-format
+msgid "Проведено сверх оплаченного: %(n)s"
+msgstr "Clases dadas por encima de lo pago: %(n)s"
+
+msgid "Занятие считается, когда репетитор отметил урок проведённым. Отменённые не считаются."
+msgstr "La clase se cuenta cuando el profesor la marca como dada. Las canceladas no se cuentan."
+
+#, python-format
+msgid "Всего проведено уроков: %(lessons_done)s."
+msgstr "Total de clases dadas: %(lessons_done)s."
+
+msgid "Вписать оплату"
+msgstr "Anotar un pago"
+
+msgid "Прошлые абонементы"
+msgstr "Abonos anteriores"
+
+msgid "Абонемента нет. Впишите, сколько занятий оплачено, и сайт сам посчитает, сколько осталось."
+msgstr "No hay abono. Anotá cuántas clases están pagas y el sitio cuenta solo cuántas quedan."
+
+msgid "Прошли, но не отмечены и пока не посчитаны:"
+msgstr "Ya pasaron, pero no están marcadas ni contadas:"
+
+#, python-format
+msgid "Оплачено занятий: %(n)s, считаем с %(day)s"
+msgstr "Clases pagas: %(n)s, desde el %(day)s"
+
+msgid "Посчитаны уроки:"
+msgstr "Clases contadas:"
+
+msgid "Пока не посчитано ни одного урока."
+msgstr "Todavía no se contó ninguna clase."
+
+msgid "изменить"
+msgstr "editar"
+
+msgid "Новая оплата"
+msgstr "Nuevo pago"
+
+msgid "Если с прошлой оплаты остались занятия, они не сгорят: сначала потратятся они."
+msgstr "Si quedaron clases del pago anterior, no se pierden: se usan primero."
+
+msgid "Удалить абонемент"
+msgstr "Borrar el abono"
+
+msgid "Если вписали по ошибке. Уроки и отметки о них останутся."
+msgstr "Si lo anotaste por error. Las clases y sus marcas quedan como están."
+
+msgid "Удалить"
+msgstr "Borrar"
+
+msgid "Сколько занятий оплачено"
+msgstr "Cuántas clases están pagas"
+
+msgid "Один урок считается за одно занятие, сколько бы он ни длился."
+msgstr "Cada clase cuenta como una, dure lo que dure."
+
+msgid "Считать уроки с"
+msgstr "Contar clases desde"
+
+msgid "Уроки до этой даты в абонемент не попадут."
+msgstr "Las clases anteriores a esta fecha no entran en el abono."
+
+msgid "Ученик увидит эту дату. Можно оставить пустой."
+msgstr "El alumno ve esta fecha. Se puede dejar vacía."
+
+msgid "Абонемент сохранён."
+msgstr "Abono guardado."
+
+msgid "Абонемент удалён."
+msgstr "Abono borrado."
+
+msgid "Отметка снята, урок больше не считается."
+msgstr "Se quitó la marca: la clase ya no se cuenta."
+
+msgid "Этот урок не отмечен проведённым."
+msgstr "Esta clase no está marcada como dada."
+
+msgid "Следующая оплата должна быть позже, чем начало абонемента."
+msgstr "El próximo pago tiene que ser posterior al inicio del abono."
+
+msgid "Абонемент с этой даты у ученика уже есть. Исправьте его."
+msgstr "El alumno ya tiene un abono desde esta fecha. Corregí ese."
+
+#, python-format
+msgid "Осталось занятий: %(left)s из %(paid)s"
+msgstr "Quedan %(left)s de %(paid)s clases"
+
+#, python-format
+msgid "оплата %(day)s"
+msgstr "pago: %(day)s"
+
+msgid "Урок состоялся?"
+msgstr "¿Se dio la clase?"
+
+msgid "Эти уроки прошли, но не отмечены. Без отметки они не считаются в абонементе."
+msgstr "Estas clases ya pasaron, pero no están marcadas. Sin la marca no se cuentan en el abono."
+
+msgid "Проведён"
+msgstr "Dada"
+
+msgid "Не состоялся"
+msgstr "No se dio"
+
+msgid "Снять отметку «проведён»"
+msgstr "Quitar la marca «dada»"
+
+msgid "Если отметили по ошибке: урок вернётся в расписание и не будет считаться в абонементе."
+msgstr "Si la marcaste por error: la clase vuelve al calendario y no se cuenta en el abono."
+
+msgid "Абонементы"
+msgstr "Abonos"
+
+msgid "Оплачено занятий"
+msgstr "Clases pagas"
+
+msgid "Дата в календаре репетитора"
+msgstr "Fecha en el calendario del profesor"
+
+#, python-format
+msgid "проведено: %(n)s"
+msgstr "dadas: %(n)s"

@@ -5,7 +5,7 @@
   от репетитора (§11 ТЗ).
 {% endcomment %}
 <a href="{% url 'tutor_chat' row.student.pk %}"
-   class="block rounded-card border border-grid bg-surface p-5 hover:border-ink">
+   class="block min-w-0 rounded-card border border-grid bg-surface p-5 hover:border-ink">
 
   <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
     <span class="font-head text-lead font-semibold text-ink">{{ row.student.full_name }}</span>

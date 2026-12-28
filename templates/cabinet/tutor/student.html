@@ -47,6 +47,10 @@
     </a>
   </div>
 
+  {# --- Абонемент --------------------------------------------------------- #}
+
+  {% include "cabinet/tutor/partials/subscription.html" with balance=card.balance student=card.student unmarked=card.unmarked %}
+
   {# --- Мои заметки -------------------------------------------------------- #}
 
   <h2 id="notes" class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Мои заметки об ученике" %}</h2>
@@ -116,7 +120,7 @@
     </div>
     <div>
       <dt class="text-small text-ink-soft">{% translate "Проведено уроков" %}</dt>
-      <dd class="text-ink">{{ card.profile.lessons_done_count|default:"0" }}</dd>
+      <dd class="text-ink">{{ card.lessons_done }}</dd>
     </div>
     <div>
       <dt class="text-small text-ink-soft">{% translate "Правится" %}</dt>

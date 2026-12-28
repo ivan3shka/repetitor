@@ -1,0 +1,18 @@
+{% load i18n %}
+{# Одна оплата и уроки, которые в неё попали. #}
+<div class="text-small text-ink-soft">
+  <p class="flex flex-wrap gap-x-3 gap-y-1">
+    <span class="text-ink">
+      {% blocktranslate with n=use.paid day=use.subscription.starts_on|date:"j E Y" %}Оплачено занятий: {{ n }}, считаем с {{ day }}{% endblocktranslate %}
+    </span>
+    <a href="{% url 'tutor_subscription' use.subscription.pk %}" class="ml-auto underline decoration-grid underline-offset-4 hover:text-ink">{% translate "изменить" %}</a>
+  </p>
+  <p class="mt-1 max-w-measure">
+    {% if use.lessons %}
+      {% translate "Посчитаны уроки:" %}
+      {% for lesson in use.lessons %}<a href="{% url 'tutor_lesson' lesson.pk %}" class="underline decoration-grid underline-offset-4 hover:text-ink">{{ lesson.starts_at_utc|date:"j E" }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+    {% else %}
+      {% translate "Пока не посчитано ни одного урока." %}
+    {% endif %}
+  </p>
+</div>

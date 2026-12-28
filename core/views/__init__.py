@@ -51,6 +51,7 @@ from core.views.tutor import (
     TutorLessonCreateView,
     TutorLessonDoneView,
     TutorLessonMoveView,
+    TutorLessonUndoDoneView,
     TutorLessonView,
     TutorResolveView,
     TutorSeriesStopView,
@@ -58,6 +59,8 @@ from core.views.tutor import (
     TutorStudentPasswordView,
     TutorStudentsView,
     TutorStudentView,
+    TutorSubscriptionDeleteView,
+    TutorSubscriptionView,
     TutorWindowDeleteView,
     TutorWindowView,
 )

@@ -130,6 +130,18 @@
     </div>
   {% endif %}
 
+  {% if lesson.status == "done" %}
+    <form method="post" action="{% url 'tutor_lesson_undone' lesson.pk %}" class="mt-4">
+      {% csrf_token %}
+      <button type="submit" class="rounded-ctl border border-grid px-5 py-2.5 text-base text-ink hover:border-ink">
+        {% translate "Снять отметку «проведён»" %}
+      </button>
+      <p class="mt-2 max-w-measure text-small text-ink-soft">
+        {% translate "Если отметили по ошибке: урок вернётся в расписание и не будет считаться в абонементе." %}
+      </p>
+    </form>
+  {% endif %}
+
   {# --- Домашка к уроку --------------------------------------------------- #}
 
   <h2 class="mt-10 font-head text-d3 font-semibold text-ink">{% translate "Домашнее задание" %}</h2>

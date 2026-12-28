@@ -37,6 +37,7 @@ from core.models import (
     Review,
     SiteSettings,
     StudentProfile,
+    Subscription,
     Thread,
     User,
 )
@@ -123,6 +124,7 @@ class Command(BaseCommand):
         self._create_availability()
         students = [self._create_student(data) for data in STUDENTS]
         lessons = self._create_lessons(students)
+        self._create_subscription(students[0])
         self._create_homework(lessons)
         self._create_thread_messages(tutor, students)
         self._create_reviews(students)
@@ -248,6 +250,17 @@ class Command(BaseCommand):
                 lessons_done_count=done_count
             )
         return created
+
+    def _create_subscription(self, student):
+        """Абонемент одному ученику: у остальных видно, как выглядит без него."""
+        today = timezone.now().date()
+        if not student.subscriptions.exists():
+            Subscription.objects.create(
+                student=student,
+                lessons=8,
+                starts_on=today - timedelta(days=WEEKS_AHEAD * 7),
+                next_payment_on=today + timedelta(days=WEEKS_AHEAD * 7),
+            )
 
     def _create_homework(self, lessons):
         """Пара домашек к ближайшим будущим урокам."""

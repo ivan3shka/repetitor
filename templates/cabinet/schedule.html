@@ -9,6 +9,8 @@
   <h1 class="font-head text-d2 font-semibold tracking-tight text-ink">{% translate "Расписание" %}</h1>
   <p class="mt-2 text-small text-ink-soft">{% translate "Ближайшие четыре недели. Время — в вашем часовом поясе." %}</p>
 
+  {% include "cabinet/partials/balance.html" %}
+
   {% for week in weeks %}
     <h2 class="mt-8 font-head text-d3 font-semibold text-ink">
       {% blocktranslate with monday=week.monday|date:"j E" %}Неделя с {{ monday }}{% endblocktranslate %}

@@ -24,8 +24,8 @@ from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
-from django.db import connection, transaction
-from django.db.models import Case, Q, Sum, Value, When
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Case, F, Q, Sum, Value, When
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.crypto import get_random_string
@@ -70,6 +70,7 @@ from core.models import (
     Review,
     SiteSettings,
     StudentProfile,
+    Subscription,
     TelegramLinkCode,
     Thread,
     User,
@@ -2415,13 +2416,18 @@ class StudentProgress:
     checked: int
 
 
-def student_progress(student):
-    """Прогресс для главной кабинета. None — показывать пока нечего.
+def lessons_done(student):
+    """Сколько уроков проведено. Только с отметкой «проведён».
 
-    Уроки считаем по самим урокам, а не по lessons_done_count: тот счётчик
-    нужен для приглашения оставить отзыв и правится руками в админке.
+    Считаем по самим урокам, а не по lessons_done_count: тот счётчик нужен
+    для приглашения оставить отзыв и правится руками в админке.
     """
-    lessons = Lesson.objects.filter(student=student, status=LessonStatus.DONE).count()
+    return Lesson.objects.filter(student=student, status=LessonStatus.DONE).count()
+
+
+def student_progress(student):
+    """Прогресс для главной кабинета. None — показывать пока нечего."""
+    lessons = lessons_done(student)
     cards = homework_cards(student)
     if not lessons and not cards:
         return None
@@ -2661,6 +2667,9 @@ class StudentRow:
     next_lesson: object
     unread: int
     debts: int
+    # None — абонемента нет: платит по одному занятию или ещё не начал.
+    balance: object = None
+    lessons_done: int = 0
 
     @property
     def profile(self):
@@ -2721,6 +2730,12 @@ def students_overview(now=None):
     # Долги считаем той же функцией, что и экран «Сегодня»: иначе на двух
     # страницах кабинета окажутся разные ответы на вопрос «кто не сдал».
     debts = Counter(card.lesson.student_id for card in overdue_homework(now=now))
+    balances = subscription_balances(ids, now=now)
+    done = Counter(
+        Lesson.objects.filter(
+            student_id__in=ids, status=LessonStatus.DONE
+        ).values_list("student_id", flat=True)
+    )
 
     rows = [
         StudentRow(
@@ -2728,6 +2743,8 @@ def students_overview(now=None):
             next_lesson=next_lessons.get(student.pk),
             unread=unread.get(student.pk, 0),
             debts=debts.get(student.pk, 0),
+            balance=balances.get(student.pk),
+            lessons_done=done[student.pk],
         )
         for student in students
     ]
@@ -2753,6 +2770,10 @@ class StudentCard:
     # уроку, а не человеку, и без подсказки её пришлось бы искать в общем
     # списке всех уроков всех учеников.
     lesson_for_homework: object
+    lessons_done: int
+    balance: object
+    # Прошли, но без отметки: пока её нет, в абонементе они не посчитаны.
+    unmarked: list
 
     @property
     def profile(self):
@@ -2794,6 +2815,9 @@ def student_card(student, now=None):
         # Последний прошедший урок, а не ближайший будущий: задание дают по
         # тому, что уже прошло. Уроков нет вовсе — подставлять нечего.
         lesson_for_homework=past[0] if past else (upcoming[0] if upcoming else None),
+        lessons_done=lessons_done(student),
+        balance=subscription_balance(student, now=now),
+        unmarked=unmarked_lessons(student=student, now=now),
     )
 
 
@@ -2900,6 +2924,215 @@ def cancel_lesson(lesson, by, reason=""):
             link=_cabinet_link(lesson.student, "schedule"),
         )
     return lesson
+
+
+@transaction.atomic
+def undo_lesson_done(lesson):
+    """Снять отметку «проведён», если её поставили по ошибке.
+
+    Урок возвращается в «запланирован» и перестаёт считаться в абонементе.
+    Дальше его можно отметить снова, перенести или отменить.
+    """
+    Lesson.objects.select_for_update().get(pk=lesson.pk)
+    lesson.refresh_from_db(fields=["status"])
+    if lesson.status != LessonStatus.DONE:
+        raise LessonStateError(_("Этот урок не отмечен проведённым."))
+
+    lesson.status = LessonStatus.PLANNED
+    lesson.save(update_fields=["status"])
+    StudentProfile.objects.filter(
+        user_id=lesson.student_id, lessons_done_count__gt=0
+    ).update(lessons_done_count=F("lessons_done_count") - 1)
+    return lesson
+
+
+def unmarked_lessons(student=None, now=None):
+    """Уроки, которые уже закончились, а отметки «проведён» или отмены нет.
+
+    Сайт не решает за репетитора, состоялся ли урок: ученик мог не прийти.
+    Но без отметки урок не попадает в абонемент, поэтому такие уроки видны
+    на «Сегодня», пока их не разберут. Старые сверху.
+    """
+    now = now or timezone.now()
+    lessons = Lesson.objects.filter(
+        status=LessonStatus.PLANNED, starts_at_utc__lt=now
+    )
+    if student is not None:
+        lessons = lessons.filter(student=student)
+    lessons = lessons.select_related("student").order_by("starts_at_utc")
+    return [lesson for lesson in lessons if lesson.ends_at_utc <= now]
+
+
+# --- Абонементы. §17 ТЗ --------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SubscriptionUse:
+    """Абонемент и проведённые уроки, которые в него попали."""
+
+    subscription: object
+    lessons: list
+
+    @property
+    def paid(self):
+        return self.subscription.lessons
+
+    @property
+    def used(self):
+        return len(self.lessons)
+
+    @property
+    def left(self):
+        return self.paid - self.used
+
+
+@dataclass(frozen=True)
+class SubscriptionBalance:
+    """Сколько оплачено, сколько прошло и сколько осталось на сегодня."""
+
+    # Те, где ещё есть занятия. Все кончились — последний, чтобы было видно
+    # «8 из 8», а не пустое место.
+    current: list
+    # Израсходованные до конца: в счёт уже не входят.
+    closed: list
+    # Проведены после того, как оплаченные занятия кончились.
+    extra: list
+    next_payment_on: object
+    today: date
+
+    @property
+    def paid(self):
+        return sum(use.paid for use in self.current)
+
+    @property
+    def used(self):
+        return sum(use.used for use in self.current)
+
+    @property
+    def left(self):
+        return self.paid - self.used
+
+    @property
+    def is_payment_due(self):
+        """День оплаты настал или прошёл, а новой оплаты ещё не вписали."""
+        return self.next_payment_on is not None and self.next_payment_on <= self.today
+
+    @property
+    def needs_attention(self):
+        return self.left == 0 or self.is_payment_due
+
+
+def _balance(subscriptions, lessons, today, tz):
+    """Разложить проведённые уроки по абонементам: и те и другие по порядку.
+
+    Урок списывается с самого раннего абонемента, в котором ещё есть место,
+    но не раньше даты, с которой тот действует. Поэтому остаток прошлой
+    оплаты не сгорает, а бесплатное первое занятие не считается.
+    """
+    taken = {subscription.pk: [] for subscription in subscriptions}
+    not_covered = []
+    for lesson in lessons:
+        day = lesson.starts_at_utc.astimezone(tz).date()
+        for subscription in subscriptions:
+            if (
+                subscription.starts_on <= day
+                and len(taken[subscription.pk]) < subscription.lessons
+            ):
+                taken[subscription.pk].append(lesson)
+                break
+        else:
+            not_covered.append((day, lesson))
+
+    uses = [SubscriptionUse(item, taken[item.pk]) for item in subscriptions]
+    current = [use for use in uses if use.left] or uses[-1:]
+    # Сверх оплаты — только после начала последнего действующего абонемента.
+    # Уроки между двумя абонементами репетитор сам оставил за датой начала:
+    # значит, за них заплатили отдельно.
+    started = [item.starts_on for item in subscriptions if item.starts_on <= today]
+    since = started[-1] if started else None
+    return SubscriptionBalance(
+        current=current,
+        closed=[use for use in uses if use not in current],
+        extra=[lesson for day, lesson in not_covered if since and day >= since],
+        next_payment_on=subscriptions[-1].next_payment_on,
+        today=today,
+    )
+
+
+def subscription_balances(student_ids, now=None):
+    """Остатки сразу по многим ученикам: {id ученика: остаток}. Два запроса."""
+    subscriptions = {}
+    for item in Subscription.objects.filter(student_id__in=student_ids).order_by(
+        "starts_on"
+    ):
+        subscriptions.setdefault(item.student_id, []).append(item)
+    if not subscriptions:
+        return {}
+
+    # Только «проведён»: запланированные, отменённые и старые копии
+    # перенесённых уроков в абонемент не попадают.
+    lessons = {}
+    for lesson in Lesson.objects.filter(
+        student_id__in=subscriptions, status=LessonStatus.DONE
+    ).order_by("starts_at_utc", "pk"):
+        lessons.setdefault(lesson.student_id, []).append(lesson)
+
+    tz = ZoneInfo(tutor_timezone())
+    today = (now or timezone.now()).astimezone(tz).date()
+    return {
+        student_id: _balance(items, lessons.get(student_id, []), today, tz)
+        for student_id, items in subscriptions.items()
+    }
+
+
+def subscription_balance(student, now=None):
+    """Остаток одного ученика или None, если абонементов у него не было."""
+    return subscription_balances([student.pk], now=now).get(student.pk)
+
+
+def subscription_start_hint(student, now=None):
+    """С какой даты предложить считать новый абонемент.
+
+    Есть уроки сверх оплаты — с первого из них: новая оплата их и закрывает.
+    Иначе с сегодняшнего дня.
+    """
+    now = now or timezone.now()
+    balance = subscription_balance(student, now=now)
+    if balance and balance.extra:
+        return tutor_local_date(balance.extra[0].starts_at_utc)
+    return tutor_local_date(now)
+
+
+def get_subscription(pk):
+    """Абонемент по номеру. Только для кабинета репетитора."""
+    return Subscription.objects.filter(pk=pk).select_related("student").first()
+
+
+def save_subscription(
+    student, lessons, starts_on, next_payment_on=None, subscription=None
+):
+    """Вписать оплату или исправить её. Один ученик — одна оплата на дату."""
+    if next_payment_on is not None and next_payment_on <= starts_on:
+        raise ValidationError(
+            _("Следующая оплата должна быть позже, чем начало абонемента.")
+        )
+    subscription = subscription or Subscription(student=student)
+    subscription.lessons = lessons
+    subscription.starts_on = starts_on
+    subscription.next_payment_on = next_payment_on
+    try:
+        with transaction.atomic():
+            subscription.save()
+    except IntegrityError as error:
+        raise ValidationError(
+            _("Абонемент с этой даты у ученика уже есть. Исправьте его.")
+        ) from error
+    return subscription
+
+
+def delete_subscription(subscription):
+    """Убрать ошибочно вписанную оплату. Уроки остаются как были."""
+    subscription.delete()
 
 
 # --- Переносы и отмены. §5 ТЗ ------------------------------------------------

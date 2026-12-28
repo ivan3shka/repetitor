@@ -63,6 +63,21 @@ urlpatterns = [
         name="tutor_student_password",
     ),
     path(
+        "cabinet/tutor/students/<int:student_pk>/subscription/new/",
+        views.TutorSubscriptionView.as_view(),
+        name="tutor_subscription_new",
+    ),
+    path(
+        "cabinet/tutor/subscription/<int:pk>/",
+        views.TutorSubscriptionView.as_view(),
+        name="tutor_subscription",
+    ),
+    path(
+        "cabinet/tutor/subscription/<int:pk>/delete/",
+        views.TutorSubscriptionDeleteView.as_view(),
+        name="tutor_subscription_delete",
+    ),
+    path(
         "cabinet/tutor/calendar/",
         views.TutorCalendarView.as_view(),
         name="tutor_calendar",
@@ -95,6 +110,11 @@ urlpatterns = [
         "cabinet/tutor/lesson/<int:pk>/done/",
         views.TutorLessonDoneView.as_view(),
         name="tutor_lesson_done",
+    ),
+    path(
+        "cabinet/tutor/lesson/<int:pk>/undone/",
+        views.TutorLessonUndoDoneView.as_view(),
+        name="tutor_lesson_undone",
     ),
     # Серии занятий: главное действие при новом ученике (§16 ТЗ). «new»
     # раньше номера — как и у уроков, ради читаемости.

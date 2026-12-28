@@ -27,7 +27,14 @@
     {% else %}
       {% translate "Ближайших уроков нет" %}
     {% endif %}
+    · {% blocktranslate with n=row.lessons_done %}проведено: {{ n }}{% endblocktranslate %}
   </p>
+
+  {% if row.balance %}
+    <p class="mt-1 text-small {% if row.balance.needs_attention %}text-pen{% else %}text-ink-soft{% endif %}">
+      {% blocktranslate with left=row.balance.left paid=row.balance.paid %}Осталось занятий: {{ left }} из {{ paid }}{% endblocktranslate %}{% if row.balance.next_payment_on %} · {% blocktranslate with day=row.balance.next_payment_on|date:"j E" %}оплата {{ day }}{% endblocktranslate %}{% endif %}
+    </p>
+  {% endif %}
 
   {% if row.unread or row.debts %}
     <p class="mt-2 flex flex-wrap gap-x-4 text-small text-pen">

@@ -1,0 +1,72 @@
+{% load i18n %}
+{% comment %}
+  Абонемент в карточке ученика: остаток, дата оплаты и какие именно уроки
+  посчитаны (§17 ТЗ). Список уроков нужен, чтобы счёт можно было проверить.
+{% endcomment %}
+<div class="mt-10 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+  <h2 class="font-head text-d3 font-semibold text-ink">{% translate "Абонемент" %}</h2>
+  <a href="{% url 'tutor_subscription_new' student.pk %}"
+     class="ml-auto rounded-ctl bg-blue px-4 py-2 text-small text-white font-semibold hover:bg-ink">
+    {% translate "Вписать оплату" %}
+  </a>
+</div>
+
+{% if balance %}
+  <div class="mt-3 rounded-card border border-grid bg-surface p-5">
+    <dl class="grid gap-x-8 gap-y-3 sm:grid-cols-3">
+      <div>
+        <dt class="text-small text-ink-soft">{% translate "Прошло занятий" %}</dt>
+        <dd class="text-d3 font-bold tabular-nums text-ink">
+          {% blocktranslate with done=balance.used total=balance.paid %}{{ done }} из {{ total }}{% endblocktranslate %}
+        </dd>
+      </div>
+      <div>
+        <dt class="text-small text-ink-soft">{% translate "Осталось занятий" %}</dt>
+        <dd class="text-d3 font-bold tabular-nums {% if balance.left %}text-ink{% else %}text-pen{% endif %}">{{ balance.left }}</dd>
+      </div>
+      <div>
+        <dt class="text-small text-ink-soft">{% translate "Следующая оплата" %}</dt>
+        <dd class="text-d3 font-bold {% if balance.is_payment_due %}text-pen{% else %}text-ink{% endif %}">
+          {% if balance.next_payment_on %}{{ balance.next_payment_on|date:"j E" }}{% else %}—{% endif %}
+        </dd>
+      </div>
+    </dl>
+
+    {% if balance.extra %}
+      <p class="mt-3 text-small text-pen">
+        {% blocktranslate with n=balance.extra|length %}Проведено сверх оплаченного: {{ n }}{% endblocktranslate %}:
+        {% for lesson in balance.extra %}<a href="{% url 'tutor_lesson' lesson.pk %}" class="underline underline-offset-4">{{ lesson.starts_at_utc|date:"j E" }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
+    {% endif %}
+
+    <div class="mt-4 grid gap-3 border-t border-grid pt-4">
+      {% for use in balance.current %}
+        {% include "cabinet/tutor/partials/subscription_use.html" %}
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if balance.closed %}
+    <details class="mt-2 rounded-card border border-grid bg-surface p-5">
+      <summary class="cursor-pointer text-small text-ink">{% translate "Прошлые абонементы" %}</summary>
+      <div class="mt-3 grid gap-3">
+        {% for use in balance.closed reversed %}
+          {% include "cabinet/tutor/partials/subscription_use.html" %}
+        {% endfor %}
+      </div>
+    </details>
+  {% endif %}
+{% else %}
+  <div class="mt-3 rounded-card border border-grid bg-surface p-6">
+    <p class="max-w-measure text-ink-soft">
+      {% translate "Абонемента нет. Впишите, сколько занятий оплачено, и сайт сам посчитает, сколько осталось." %}
+    </p>
+  </div>
+{% endif %}
+
+{% if unmarked %}
+  <p class="mt-2 max-w-measure text-small text-pen">
+    {% translate "Прошли, но не отмечены и пока не посчитаны:" %}
+    {% for lesson in unmarked %}<a href="{% url 'tutor_lesson' lesson.pk %}" class="underline underline-offset-4">{{ lesson.starts_at_utc|date:"j E" }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+  </p>
+{% endif %}
