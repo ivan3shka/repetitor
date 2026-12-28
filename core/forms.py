@@ -22,7 +22,7 @@ from core import files as files_module
 from core import devices, services
 from core.ip import client_ip
 from core.templatetags.landing import loc
-from core.choices import AuthorRole, Duration, ExceptionType, Mode, Weekday
+from core.choices import AuthorRole, ContactType, Duration, ExceptionType, Mode, Weekday
 from core.models import (
     Availability,
     AvailabilityException,
@@ -30,6 +30,7 @@ from core.models import (
     Homework,
     Lead,
     Lesson,
+    SiteSettings,
     User,
 )
 
@@ -110,6 +111,14 @@ class LeadForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["direction"].queryset = Direction.objects.exclude(slug=None)
+        # ВКонтакте предлагаем, только когда у репетитора самого есть там страница:
+        # иначе человек оставит контакт, по которому ему не ответят.
+        if not SiteSettings.load().vk_url:
+            self.fields["contact_type"].choices = [
+                choice
+                for choice in ContactType.choices
+                if choice[0] != ContactType.VK
+            ]
         # Без галочки согласия заявку принимать нельзя — §13 ТЗ.
         self.fields["consent"].required = True
         # Подсказка из модели написана для админки, посетителю она не нужна.

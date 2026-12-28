@@ -133,8 +133,8 @@ class PromoTests(TestCase):
         make_tutor()
         payload = {
             "name": "Мария",
-            "contact_type": ContactType.VK,
-            "contact": "vk.com/maria",
+            "contact_type": ContactType.TELEGRAM,
+            "contact": "@maria",
             "consent": "on",
             "direction": Direction.objects.get(slug="oge").pk,
         }

@@ -126,11 +126,11 @@ def lead_create(request):
 
 
 def privacy(request):
-    servers = settings.PRIVACY_SERVER
+    addresses, servers = settings.PRIVACY_ADDRESS, settings.PRIVACY_SERVER
     details = {
-        "address": settings.PRIVACY_ADDRESS,
+        "address": addresses.get(get_language(), ""),
         "server": servers.get(get_language(), ""),
-        "is_ready": bool(settings.PRIVACY_ADDRESS and all(servers.values())),
+        "is_ready": all([*addresses.values(), *servers.values()]),
     }
     return render(
         request,

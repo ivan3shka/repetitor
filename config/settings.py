@@ -198,9 +198,12 @@ TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", default="")
 SITE_URL = env("SITE_URL", default="http://localhost:8000")
 
 # Что знает только владелец сайта, для политики конфиденциальности. Адрес
-# оператора требует закон 25.326 (ст. 6). Пока хоть что-то пусто, на странице
+# оператора требует закон 25.326 (ст. 6), на странице город, полный по запросу. Пока хоть что-то пусто, на странице
 # политики висит плашка «Черновик».
-PRIVACY_ADDRESS = env("PRIVACY_ADDRESS", default="")
+PRIVACY_ADDRESS = {
+    "ru": env("PRIVACY_ADDRESS_RU", default=""),
+    "es": env("PRIVACY_ADDRESS_ES", default=""),
+}
 PRIVACY_SERVER = {
     "ru": env("PRIVACY_SERVER_RU", default=""),
     "es": env("PRIVACY_SERVER_ES", default=""),

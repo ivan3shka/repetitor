@@ -51,8 +51,9 @@
             <dl class="mt-4 border-t-2 border-ink">
               {% for item in credentials %}
                 <div class="grid gap-x-6 gap-y-1 border-b border-grid py-5 sm:grid-cols-[8.5rem_1fr]">
-                  <dt class="tabular-nums text-ink-soft">{{ item.period|tidy }}</dt>
-                  <dd class="text-lead font-medium leading-snug text-ink">{{ item|loc:"text"|tidy }}</dd>
+                  {# Без периода текст занимает всю строку, а не жмётся к пустой колонке. #}
+                  {% if item.period %}<dt class="tabular-nums text-ink-soft">{{ item.period|tidy }}</dt>{% endif %}
+                  <dd class="text-lead font-medium leading-snug text-ink{% if not item.period %} sm:col-span-2{% endif %}">{{ item|loc:"text"|tidy }}</dd>
                 </div>
               {% endfor %}
             </dl>

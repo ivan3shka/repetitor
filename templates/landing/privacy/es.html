@@ -1,9 +1,9 @@
-<p>Acá explico qué datos recopila este sitio, para qué se usan, quién los ve y cómo pedir que se borren. Actualizado el 24 de diciembre de 2026.</p>
+<p>Acá explico qué datos recopila este sitio, para qué se usan, quién los ve y cómo pedir que se borren. Actualizado el 28 de diciembre de 2026.</p>
 
 <h2>Quién es responsable de los datos</h2>
 <p>El responsable soy yo, {{ settings.owner_name|default:"[nombre]" }}, profesor particular de matemática e informática.</p>
 <ul>
-  <li>Domicilio: {{ privacy.address|default:"[completar domicilio]" }}.</li>
+  <li>Domicilio: {{ privacy.address|default:"[completar ciudad]" }}. El domicilio completo lo informo a pedido.</li>
   <li>Contacto para cualquier consulta sobre los datos: {% include "landing/privacy/contacts.html" %}.</li>
 </ul>
 
@@ -40,10 +40,10 @@
 <h2>Quién más recibe los datos</h2>
 <ul>
   <li><strong>Telegram.</strong> Por ahí me llegan las solicitudes, los mensajes nuevos y los pedidos de cambio de horario, y al alumno que conectó el bot, los avisos. Ahí también se guardan las copias de seguridad del sitio, cifradas con contraseña.</li>
-  <li><strong>WhatsApp, Telegram, VK o el servicio de correo</strong>, si me escribís por ahí.</li>
+  <li><strong>WhatsApp, Telegram{% if settings.vk_url %}, VK{% endif %} o el servicio de correo</strong>, si me escribís por ahí.</li>
   <li><strong>El servicio de videollamadas</strong>, si la clase es en línea.</li>
 </ul>
-<p>El sitio y la base de datos están acá: {{ privacy.server|default:"[completar país y proveedor]" }}. Los servidores de los servicios mencionados pueden estar en otros países, con otras reglas de protección de datos. Al enviar la solicitud o conectar el bot, aceptás esa transferencia.</p>
+<p>El sitio y la base de datos están acá: {{ privacy.server|default:"[completar país y proveedor]" }}. Yo vivo en la Argentina y trabajo con los datos desde acá. Los servidores de los servicios mencionados pueden estar en otros países, con otras reglas de protección de datos. Al enviar la solicitud o conectar el bot, aceptás esa transferencia.</p>
 
 <h2>Reseñas</h2>
 <p>Una reseña aparece en el sitio solo si la publico. Lleva el nombre sin apellido o una firma como «Mamá de Ana, 3.º año». Si es anónima, no lleva nombre. Podés pedir que la quite en cualquier momento.</p>
@@ -59,7 +59,7 @@
 <p>Después de borrarlos, los datos siguen un tiempo en las copias de seguridad cifradas, que solo se usan si hay una falla. Si hay que recuperar el sitio desde una copia, vuelvo a borrar esos datos.</p>
 
 <h2>Cookies</h2>
-<p>El sitio usa solo las cookies necesarias: para mantener la sesión abierta, para proteger los formularios contra falsificaciones para recordar el idioma y para reconocer el navegador desde el que ya entraste: así, si alguien intenta adivinar tu contraseña, no te deja afuera a vos. No hay cookies de publicidad ni de análisis.</p>
+<p>El sitio usa solo las cookies necesarias: para mantener la sesión abierta, para proteger los formularios contra falsificaciones, para recordar el idioma y para reconocer el navegador desde el que ya entraste: así, si alguien intenta adivinar tu contraseña, no te deja afuera a vos. No hay cookies de publicidad ni de análisis.</p>
 
 <h2>Tus derechos</h2>
 <p>Podés saber qué datos tuyos se guardan, corregirlos, pedir que se borren o retirar tu consentimiento. Escribime: {% include "landing/privacy/contacts.html" %}. Es gratis. Puedo pedirte que confirmes que los datos son tuyos o de tu hijo o hija.</p>
@@ -68,7 +68,7 @@
   <li>Si pedís corregirlos o borrarlos, lo hago dentro de los 5 días hábiles.</li>
 </ul>
 <p>Sin algunos datos no es posible dar las clases: por ejemplo, sin correo no se puede entrar a la cuenta.</p>
-<p>El sitio se rige por la Ley 25.326 de Protección de los Datos Personales de la Argentina. LA AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales. Los reclamos se presentan <a href="https://www.argentina.gob.ar/aaip/datospersonales" rel="noopener">en el sitio de la agencia</a>. Si vivís en otro país, también podés acudir a su autoridad de protección de datos.</p>
+<p>El sitio se rige por la Ley 25.326 de Protección de los Datos Personales de la Argentina. LA AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales. Los reclamos se presentan <a href="https://www.argentina.gob.ar/aaip/datospersonales" rel="noopener">en el sitio de la agencia</a>. Si vivís en Rusia, también tenés los derechos de la ley rusa N.º 152-FZ de datos personales y podés reclamar ante Roskomnadzor. En otros países, ante la autoridad local de protección de datos.</p>
 
 <h2>Cambios</h2>
 <p>Si el sitio empieza a recopilar otros datos o a compartirlos con alguien más, actualizo esta página y la fecha de arriba. Los cambios importantes se los aviso a los alumnos y a sus familias.</p>

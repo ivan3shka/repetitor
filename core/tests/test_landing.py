@@ -120,11 +120,14 @@ class PrivacyPageTests(TestCase):
 
     def test_draft_mark_stays_until_the_owner_fills_everything(self):
         full = {"ru": "Аргентина", "es": "Argentina"}
+        none = {"ru": "", "es": ""}
+        half = {"ru": "Аргентина", "es": ""}
         for address, server, is_draft in (
-            ("", {"ru": "", "es": ""}, True),
-            ("Calle 1", {"ru": "Аргентина", "es": ""}, True),
-            ("", full, True),
-            ("Calle 1", full, False),
+            (none, none, True),
+            (full, half, True),
+            (half, full, True),
+            (none, full, True),
+            (full, full, False),
         ):
             with (
                 self.subTest(address=address, server=server),
@@ -147,6 +150,31 @@ class PrivacyPageTests(TestCase):
             for response in map(self.client.get, ["/ru/privacy/", "/es/privacy/"])
         ]
         self.assertEqual(*counts)
+
+
+class VkontakteTests(TestCase):
+    """Пока у репетитора нет страницы ВКонтакте, её нигде не предлагаем."""
+
+    def test_vk_appears_only_with_the_tutors_own_page(self):
+        for vk_url, is_shown in (("", False), ("https://vk.com/tutor", True)):
+            SiteSettings.load()
+            SiteSettings.objects.update(vk_url=vk_url)
+            for url in ("/ru/", "/ru/privacy/"):
+                with self.subTest(url=url, vk_url=vk_url):
+                    page = self.client.get(url).content.decode()
+                    self.assertEqual("ВКонтакте" in page, is_shown)
+
+    def test_vk_request_is_refused_without_the_page(self):
+        response = self.client.post(
+            reverse("lead_create"),
+            {
+                "name": "Мария",
+                "contact_type": ContactType.VK,
+                "contact": "vk.com/maria",
+                "consent": "on",
+            },
+        )
+        self.assertIn("contact_type", response.context["form"].errors)
 
 
 class LeadFormTests(TestCase):
