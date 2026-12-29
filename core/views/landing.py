@@ -8,6 +8,7 @@ from django.urls import reverse, translate_url
 from django.utils.translation import get_language
 
 from core import services
+from core.choices import CredentialSection
 from core.exams import EXAMS
 from core.forms import LeadForm
 from core.ip import client_ip
@@ -36,7 +37,7 @@ def _landing_context(request, direction=None):
         "hero_subtitle": loc(site, "hero_subtitle"),
         "price": price,
         "price_note": loc(site, "price_note"),
-        "credentials": CredentialItem.objects.all(),
+        "credentials": _credential_groups(),
         "directions": Direction.objects.all(),
         "faq_items": FaqItem.objects.filter(direction=None),
         # Отзывы показываем все опубликованные, независимо от языка текста.
@@ -59,6 +60,16 @@ def _landing_context(request, direction=None):
             Q(direction=direction) | Q(direction=None)
         ).order_by(F("direction").asc(nulls_last=True), "order", "id")
     return context
+
+
+def _credential_groups():
+    """Опыт и образование отдельными списками. Пустой раздел не показываем."""
+    items = list(CredentialItem.objects.all())
+    groups = [
+        (label, [item for item in items if item.section == section])
+        for section, label in CredentialSection.choices
+    ]
+    return [(label, rows) for label, rows in groups if rows]
 
 
 def index(request):

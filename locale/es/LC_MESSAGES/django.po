@@ -74,6 +74,12 @@ msgstr "Arrastrá el punto blanco: la igualdad vale para cualquier par de cateto
 msgid "Образование и опыт"
 msgstr "Formación y experiencia"
 
+msgid "Опыт"
+msgstr "Experiencia"
+
+msgid "Образование"
+msgstr "Formación"
+
 msgid "С чем помогаю"
 msgstr "En qué te ayudo"
 

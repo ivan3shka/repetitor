@@ -259,6 +259,24 @@ class AboutSectionTests(TestCase):
         self.assertContains(response, "Преподаю математику школьникам.")
         self.assertContains(response, 'data-about-layout="split"')
 
+    def test_experience_goes_first_and_apart_from_education(self):
+        from core.choices import CredentialSection
+        from core.models import CredentialItem
+
+        # Без раздела в списке пустой заголовок «Опыт» не висит.
+        self.assertNotContains(self.client.get("/ru/"), ">Опыт</h3>")
+
+        CredentialItem.objects.create(
+            text_ru="Помог сдать ОГЭ", order=5, section=CredentialSection.EXPERIENCE
+        )
+        body = self.client.get("/ru/").content.decode()
+        places = [
+            body.index(text)
+            for text in (">Опыт</h3>", "Помог сдать ОГЭ", ">Образование</h3>", "ИТБА")
+        ]
+        self.assertEqual(places, sorted(places))
+        self.assertContains(self.client.get("/es/"), ">Experiencia</h3>")
+
     def test_with_text_and_photo_the_photo_gets_its_own_column(self):
         # Файл не нужен: страница выводит только адрес фото.
         settings_obj = SiteSettings.load()

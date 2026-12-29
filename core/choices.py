@@ -165,3 +165,10 @@ class ActionKind(models.TextChoices):
     LOGIN_DEVICE = "login_device", _("Неудачный вход со знакомого устройства")
     LESSON_CHANGE = "lesson_change", _("Отмена или перенос урока")
     UPLOAD = "upload", _("Присланный файл")
+
+
+class CredentialSection(models.TextChoices):
+    """Под каким заголовком стоит строка в «Обо мне». Порядок здесь — порядок на сайте."""
+
+    EXPERIENCE = "experience", _("Опыт")
+    EDUCATION = "education", _("Образование")

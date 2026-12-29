@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.choices import Currency, Role
+from core.choices import CredentialSection, Currency, Role
 
 
 class SortableItem(models.Model):
@@ -162,6 +162,12 @@ class SiteSettings(models.Model):
 class CredentialItem(SortableItem):
     """Строчка в списке образования и опыта."""
 
+    section = models.CharField(
+        _("Раздел"),
+        max_length=20,
+        choices=CredentialSection.choices,
+        default=CredentialSection.EDUCATION,
+    )
     text_ru = models.CharField(_("Текст (RU)"), max_length=255)
     text_es = models.CharField(_("Текст (ES)"), max_length=255, blank=True)
     period = models.CharField(

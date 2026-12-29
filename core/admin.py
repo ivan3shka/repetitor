@@ -151,7 +151,8 @@ class SiteSettingsAdmin(CleanPhotosMixin, admin.ModelAdmin):
 
 @admin.register(CredentialItem)
 class CredentialItemAdmin(SortableAdminMixin, admin.ModelAdmin):
-    list_display = ("text_ru", "period")
+    list_display = ("text_ru", "section", "period")
+    list_filter = ("section",)
     search_fields = ("text_ru", "text_es")
 
 
