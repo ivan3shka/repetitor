@@ -10,16 +10,22 @@
       {% comment %}
         Когда рассказа о себе ещё нет, список опыта занимает всю ширину —
         иначе половина экрана остаётся пустой. Разметку различает
-        data-about-layout, по нему же проверяет тест.
+        data-about-layout, по нему же проверяет тест. С фото на широком экране
+        три колонки: фото, рассказ, образование. На телефоне фото после рассказа.
       {% endcomment %}
-      {% if about or settings.about_photo %}
+      {% if about and settings.about_photo %}
+        <div data-about-layout="photo" class="mt-10 grid gap-12 lg:grid-cols-2 xl:grid-cols-[280px_minmax(0,1fr)_minmax(0,1.1fr)] xl:gap-14">
+      {% elif about or settings.about_photo %}
         <div data-about-layout="split" class="mt-10 grid gap-12 lg:grid-cols-2 lg:gap-20">
       {% else %}
         <div data-about-layout="wide" class="mt-10 grid gap-12">
       {% endif %}
 
         {% if about or settings.about_photo %}
-          <div>
+          {# xl:contents убирает обёртку: фото и рассказ становятся колонками общей сетки. #}
+          <div class="{% if about and settings.about_photo %}xl:contents{% endif %}">
+            {% if about %}
+            <div>
             {# text_blocks разбирает текст из админки: строки с дефиса — это список. #}
             {% for block in about|text_blocks %}
               {% if block.points %}
@@ -37,10 +43,12 @@
                 <p class="mt-4 max-w-[30ch] text-d3 font-medium text-ink first:mt-0">{{ block.text }}</p>
               {% endif %}
             {% endfor %}
+            </div>
+            {% endif %}
 
             {% if settings.about_photo %}
               <img src="{{ settings.about_photo.url }}" alt="{{ settings.owner_name }}" loading="lazy"
-                   class="mt-10 w-full rounded-card object-cover">
+                   class="{% if about %}mt-10 {% endif %}aspect-[4/5] w-full max-w-[24rem] rounded-card object-cover xl:order-first xl:mt-0">
             {% endif %}
           </div>
         {% endif %}

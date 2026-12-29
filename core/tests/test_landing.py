@@ -259,6 +259,18 @@ class AboutSectionTests(TestCase):
         self.assertContains(response, "Преподаю математику школьникам.")
         self.assertContains(response, 'data-about-layout="split"')
 
+    def test_with_text_and_photo_the_photo_gets_its_own_column(self):
+        # Файл не нужен: страница выводит только адрес фото.
+        settings_obj = SiteSettings.load()
+        settings_obj.about_text_ru = "Преподаю математику школьникам."
+        settings_obj.about_photo = "site/portrait.jpg"
+        settings_obj.save()
+
+        response = self.client.get("/ru/")
+        self.assertContains(response, 'data-about-layout="photo"')
+        self.assertContains(response, "/media/site/portrait.jpg")
+        self.assertContains(response, "Преподаю математику школьникам.")
+
 
 class TemplateHygieneTests(TestCase):
     """Многострочный {# … #} в Django не работает и утекает в HTML как текст."""
